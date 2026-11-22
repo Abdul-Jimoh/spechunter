@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.*
+.claude/
+*.db
+# planning stays private; Kiro specs, hooks and steering must be public
+*.md
+!README.md
+!AGENTS.md
+!.kiro/**
