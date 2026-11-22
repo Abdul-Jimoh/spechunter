@@ -1,0 +1,203 @@
+# Requirements Document
+
+## Introduction
+
+The EARS Compiler is the foundation component of SpecHunter that transforms EARS (Easy Approach to Requirements Syntax) requirements into executable runtime checks over OpenTelemetry telemetry. It consists of two major subsystems: the EARS Parser, which extracts structured requirement data from markdown files, and the Check Compiler, which determines observability and produces intermediate check representations for later evaluation against live traces.
+
+This component enables SpecHunter to bridge the gap between aerospace-grade requirements notation and production observability, making requirements written during development enforceable in running systems.
+
+## Glossary
+
+- **EARS**: Easy Approach to Requirements Syntax, a structured requirements notation from aerospace (Rolls-Royce)
+- **EARS_Parser**: The subsystem that parses EARS requirements from markdown text into structured requirement objects
+- **Check_Compiler**: The subsystem that analyzes parsed requirements and generates executable check definitions
+- **Requirement**: A single EARS statement following one of six patterns (ubiquitous, event-driven, state-driven, unwanted event, optional feature, complex)
+- **Check**: An executable representation of an observable requirement that can be evaluated against telemetry spans
+- **Observable_Requirement**: A requirement whose satisfaction can be determined from OpenTelemetry span attributes and timing
+- **Unobservable_Requirement**: A requirement that cannot be verified from available telemetry data
+- **Check_Shape**: A category of runtime check (latency, error rate, sequence)
+- **Binding_File**: A configuration file that maps requirement phrases to specific OpenTelemetry span names and attributes
+- **Unbound_Requirement**: A requirement that references systems or events not defined in the binding file
+- **Reference_Evaluator**: A pure function that evaluates checks against synthetic trace data, defining canonical check semantics
+- **Intermediate_Form**: The compiled check representation consumed by the evaluator in later phases
+- **Round_Trip**: The property that parse(print(requirement)) produces an equivalent requirement
+- **Pretty_Printer**: A function that formats a parsed requirement back into valid EARS markdown text
+
+## Requirements
+
+### Requirement 1: Parse EARS Requirements from Markdown
+
+**User Story:** As a SpecHunter user, I want the system to parse EARS requirements from my Kiro spec files, so that my requirements can be evaluated against production telemetry.
+
+#### Acceptance Criteria
+
+1. WHEN a markdown file containing EARS requirements is provided, THE EARS_Parser SHALL extract all requirement statements
+2. WHEN a requirement follows the ubiquitous pattern "THE <system> SHALL <response>", THE EARS_Parser SHALL parse it into a structured requirement object with pattern type "ubiquitous"
+3. WHEN a requirement follows the event-driven pattern "WHEN <trigger>, THE <system> SHALL <response>", THE EARS_Parser SHALL parse it into a structured requirement object with pattern type "event-driven"
+4. WHEN a requirement follows the state-driven pattern "WHILE <condition>, THE <system> SHALL <response>", THE EARS_Parser SHALL parse it into a structured requirement object with pattern type "state-driven"
+5. WHEN a requirement follows the unwanted event pattern "IF <condition>, THEN THE <system> SHALL <response>", THE EARS_Parser SHALL parse it into a structured requirement object with pattern type "unwanted-event"
+6. WHEN a requirement follows the optional feature pattern "WHERE <option>, THE <system> SHALL <response>", THE EARS_Parser SHALL parse it into a structured requirement object with pattern type "optional-feature"
+7. WHEN a requirement follows the complex pattern with multiple clauses, THE EARS_Parser SHALL parse it into a structured requirement object preserving the clause order WHERE → WHILE → WHEN/IF → THE → SHALL
+8. WHEN a requirement statement contains malformed EARS syntax, THE EARS_Parser SHALL return a descriptive parse error with line number and position
+9. WHEN a requirement contains timing constraints like "within 2 seconds" or "within 200ms", THE EARS_Parser SHALL extract the numeric value and time unit
+10. WHEN acceptance criteria are numbered under a requirement heading, THE EARS_Parser SHALL associate each criterion with its parent requirement
+
+### Requirement 2: Pretty Print Requirements
+
+**User Story:** As a developer, I want to format parsed requirements back into valid EARS markdown, so that I can verify parsing correctness and regenerate requirement documents.
+
+#### Acceptance Criteria
+
+1. WHEN a parsed requirement object is provided, THE Pretty_Printer SHALL format it into valid EARS markdown text
+2. WHEN a requirement with the ubiquitous pattern is printed, THE Pretty_Printer SHALL produce the format "THE <system> SHALL <response>"
+3. WHEN a requirement with the event-driven pattern is printed, THE Pretty_Printer SHALL produce the format "WHEN <trigger>, THE <system> SHALL <response>"
+4. WHEN a requirement with the state-driven pattern is printed, THE Pretty_Printer SHALL produce the format "WHILE <condition>, THE <system> SHALL <response>"
+5. WHEN a requirement with the unwanted event pattern is printed, THE Pretty_Printer SHALL produce the format "IF <condition>, THEN THE <system> SHALL <response>"
+6. WHEN a requirement with the optional feature pattern is printed, THE Pretty_Printer SHALL produce the format "WHERE <option>, THE <system> SHALL <response>"
+7. WHEN a requirement with the complex pattern is printed, THE Pretty_Printer SHALL preserve the clause order WHERE → WHILE → WHEN/IF → THE → SHALL
+8. WHEN timing constraints are present in a requirement, THE Pretty_Printer SHALL format them with the original time unit
+
+### Requirement 3: Round-Trip Property
+
+**User Story:** As a developer, I want parsing and printing to be perfectly reversible, so that I can trust the parser's correctness.
+
+#### Acceptance Criteria
+
+1. FOR ALL valid EARS requirement objects, parsing then printing then parsing SHALL produce an equivalent requirement object (structural round-trip property)
+2. FOR ALL EARS requirements in this repository's specs, THE EARS_Parser SHALL successfully parse them without errors (dogfooding property)
+3. FOR ALL successfully parsed requirements from this repository's specs, printing then parsing SHALL produce an equivalent object (round-trip on real data)
+
+### Requirement 4: Load and Validate Binding Files
+
+**User Story:** As a SpecHunter user, I want to explicitly define how requirement phrases map to telemetry, so that checks operate on the correct spans and attributes without guessing.
+
+#### Acceptance Criteria
+
+1. WHEN a binding file is provided, THE Check_Compiler SHALL parse it into a mapping of phrase names to span names and attributes
+2. WHEN a binding file contains a phrase mapping with span name and optional attribute filters, THE Check_Compiler SHALL store the complete binding
+3. WHEN a binding file is syntactically invalid, THE Check_Compiler SHALL return a descriptive error with line number
+4. WHEN a requirement references a phrase not defined in the binding file, THE Check_Compiler SHALL classify the requirement as unbound
+5. THE Check_Compiler SHALL require an explicit binding for every system name and event name mentioned in requirements
+6. THE binding file format SHALL be simple, deterministic, and human-readable (JSON or YAML)
+
+### Requirement 5: Classify Requirement Observability
+
+**User Story:** As a SpecHunter user, I want to know which requirements can be checked in production, so that I have realistic expectations about coverage.
+
+#### Acceptance Criteria
+
+1. WHEN a parsed requirement is provided, THE Check_Compiler SHALL classify it as observable or unobservable
+2. WHEN a requirement contains latency constraints like "within N seconds" or "within N milliseconds", THE Check_Compiler SHALL classify it as observable with shape "latency"
+3. WHEN a requirement specifies aggregate failure thresholds like "fewer than N% of <operation> fail over <window>", THE Check_Compiler SHALL classify it as observable with shape "error-rate"
+4. WHEN a requirement specifies a sequence like "WHEN <event X>, THE System SHALL <produce event Y> within <time T>", THE Check_Compiler SHALL classify it as observable with shape "sequence"
+5. WHEN a requirement cannot be mapped to any supported check shape, THE Check_Compiler SHALL classify it as unobservable
+6. WHEN a requirement is classified as unobservable, THE Check_Compiler SHALL provide a reason explaining why it cannot be observed
+7. WHEN a requirement references systems or events not defined in the binding file, THE Check_Compiler SHALL classify it as unbound and provide the missing bindings
+
+### Requirement 6: Compile Observable Requirements into Checks
+
+**User Story:** As a SpecHunter developer, I want observable requirements compiled into an intermediate form, so that the evaluator can execute them against telemetry.
+
+#### Acceptance Criteria
+
+1. WHEN a requirement is classified as observable with shape "latency", THE Check_Compiler SHALL produce a latency check with threshold value, time unit, and bound span name
+2. WHEN a requirement is classified as observable with shape "error-rate", THE Check_Compiler SHALL produce an error-rate check with threshold percentage, time window, operation name, and error condition
+3. WHEN a requirement is classified as observable with shape "sequence", THE Check_Compiler SHALL produce a sequence check with event X name, event Y name, and time window
+4. WHEN a latency check is compiled, THE Check_Compiler SHALL extract the operation name from the requirement and resolve it using the binding file
+5. WHEN a sequence check is compiled, THE Check_Compiler SHALL extract the trigger event, response event, and timing constraint, resolving both events using the binding file
+6. WHEN an error-rate check is compiled, THE Check_Compiler SHALL extract the error condition, threshold percentage, and time window from the requirement
+7. THE Check_Compiler SHALL produce intermediate form checks as serializable JSON objects
+
+### Requirement 7: Implement Reference Evaluator
+
+**User Story:** As a developer, I want a pure reference implementation that defines correct check evaluation, so that property tests can verify compiler output and the streaming evaluator can be validated against it.
+
+#### Acceptance Criteria
+
+1. THE Reference_Evaluator SHALL accept a compiled check and a collection of synthetic trace spans as input
+2. THE Reference_Evaluator SHALL perform no I/O operations (no file system access, no network calls, no environment variable reads)
+3. THE Reference_Evaluator SHALL be deterministic (same check and traces always produce same result)
+4. WHEN evaluating a latency check against a trace, THE Reference_Evaluator SHALL return violation if any span exceeds the threshold
+5. WHEN evaluating an error-rate check against a collection of traces within the time window, THE Reference_Evaluator SHALL return violation if the percentage of error spans exceeds the threshold
+6. WHEN evaluating a sequence check against traces, THE Reference_Evaluator SHALL return violation if event Y does not occur within the time window after event X, or if event Y is missing
+7. WHEN a check evaluation succeeds without violations, THE Reference_Evaluator SHALL return a success result
+8. WHEN a check evaluation finds a violation, THE Reference_Evaluator SHALL return the violating trace spans as evidence
+
+### Requirement 8: Validate Compiled Checks with Property-Based Tests
+
+**User Story:** As a developer, I want property-based tests that prove check correctness, so that I can trust the compiler output.
+
+#### Acceptance Criteria
+
+1. FOR ALL generated latency checks, a synthetic trace violating the latency threshold SHALL be detected as a violation by the Reference_Evaluator
+2. FOR ALL generated latency checks, a synthetic trace satisfying the latency threshold SHALL NOT be detected as a violation by the Reference_Evaluator
+3. FOR ALL generated error-rate checks, a synthetic collection of traces where the error percentage exceeds the threshold over the time window SHALL be detected as a violation by the Reference_Evaluator
+4. FOR ALL generated error-rate checks, a synthetic collection of traces where the error percentage is below the threshold over the time window SHALL NOT be detected as a violation by the Reference_Evaluator
+5. FOR ALL generated sequence checks, a synthetic trace where event Y occurs after the time window SHALL be detected as a violation by the Reference_Evaluator
+6. FOR ALL generated sequence checks, a synthetic trace where event Y occurs within the time window SHALL NOT be detected as a violation by the Reference_Evaluator
+7. FOR ALL generated sequence checks, a synthetic trace missing event Y SHALL be detected as a violation by the Reference_Evaluator
+
+### Requirement 9: Handle Invalid or Ambiguous Requirements
+
+**User Story:** As a SpecHunter user, I want clear error messages when requirements cannot be processed, so that I can fix them.
+
+#### Acceptance Criteria
+
+1. WHEN a requirement statement is syntactically invalid, THE EARS_Parser SHALL return an error with the line number and specific syntax issue
+2. WHEN a requirement is missing required EARS keywords like "SHALL", THE EARS_Parser SHALL return an error indicating the missing keyword
+3. WHEN a requirement contains ambiguous timing constraints like "quickly" or "reasonable time", THE Check_Compiler SHALL classify it as unobservable with reason "ambiguous timing constraint"
+4. WHEN a requirement references systems or events not defined in the binding file, THE Check_Compiler SHALL report the requirement as unbound and SHALL NOT compile a check for it
+5. WHEN the Check_Compiler encounters an internal error during compilation, THE Check_Compiler SHALL return a descriptive error message with the requirement text
+
+### Requirement 10: Support Batch Processing
+
+**User Story:** As a SpecHunter system, I want to process all requirements from a spec file in one operation, so that I can efficiently compile checks for an entire project.
+
+#### Acceptance Criteria
+
+1. WHEN a complete requirements.md file is provided, THE EARS_Parser SHALL parse all requirements in a single operation
+2. WHEN batch parsing completes, THE EARS_Parser SHALL return a collection of all parsed requirements and any parse errors
+3. WHEN a collection of parsed requirements is provided, THE Check_Compiler SHALL compile all observable requirements into checks
+4. WHEN batch compilation completes, THE Check_Compiler SHALL return all compiled checks, unobservable requirements with reasons, and any compilation errors
+5. WHEN parsing or compilation errors occur in batch mode, THE system SHALL continue processing remaining requirements rather than stopping at the first error
+
+### Requirement 11: Maintain Traceability
+
+**User Story:** As a SpecHunter user, I want each compiled check linked to its source requirement, so that violations can reference the original requirement.
+
+#### Acceptance Criteria
+
+1. WHEN a check is compiled from a requirement, THE Check_Compiler SHALL include the original requirement text in the check metadata
+2. WHEN a check is compiled from a requirement, THE Check_Compiler SHALL include the requirement's file path in the check metadata
+3. WHEN a check is compiled from a requirement, THE Check_Compiler SHALL include the requirement's line number in the check metadata
+4. WHEN a check is compiled from a numbered acceptance criterion, THE Check_Compiler SHALL include the requirement number and criterion number in the check metadata
+5. THE Check_Compiler SHALL assign a unique identifier to each compiled check
+
+### Requirement 12: Ensure Type Safety and Purity
+
+**User Story:** As a developer, I want the parser and compiler to be pure functions, so that they can be property-tested and reasoned about easily.
+
+#### Acceptance Criteria
+
+1. THE EARS_Parser SHALL perform no I/O operations (no file system access, no network calls, no environment variable reads)
+2. THE Check_Compiler SHALL perform no I/O operations (no file system access, no network calls, no environment variable reads)
+3. THE Reference_Evaluator SHALL perform no I/O operations (no file system access, no network calls, no environment variable reads)
+4. THE EARS_Parser SHALL be deterministic (same input always produces same output)
+5. THE Check_Compiler SHALL be deterministic (same input always produces same output)
+6. THE Reference_Evaluator SHALL be deterministic (same input always produces same output)
+7. THE EARS_Parser SHALL operate on string input and return structured data or errors
+8. THE Check_Compiler SHALL operate on parsed requirement objects and return check objects or errors
+9. THE Reference_Evaluator SHALL operate on check objects and trace data and return evaluation results
+10. THE system SHALL enforce strict TypeScript typing with no use of `any` types in parser, compiler, or evaluator code
+
+### Requirement 13: Define Canonical Evaluation Semantics
+
+**User Story:** As a developer, I want the reference evaluator to define the correct behavior for check evaluation, so that the streaming evaluator in phase 2 can be validated against it.
+
+#### Acceptance Criteria
+
+1. FOR ALL compiled checks and synthetic trace collections, THE Reference_Evaluator SHALL produce a deterministic evaluation result
+2. WHEN the phase 2 streaming evaluator is implemented, it SHALL agree with the Reference_Evaluator on all synthetic trace collections (consistency property)
+3. THE Reference_Evaluator SHALL serve as the source of truth for check evaluation semantics
+4. THE Reference_Evaluator SHALL be simple and obviously correct, prioritizing clarity over performance
+5. THE system SHALL include property-based tests that generate random traces and verify streaming evaluator consistency with the Reference_Evaluator

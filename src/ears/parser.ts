@@ -1,0 +1,184 @@
+import type {
+  ParseInput,
+  ParseResult,
+  Requirement,
+  ParseError,
+  EARSPattern,
+  RequirementClauses,
+  TimingConstraint,
+  TimeUnit,
+} from './types.js';
+
+let requirementIdCounter = 0;
+
+export function parseRequirements(input: ParseInput): ParseResult {
+  const requirements: Requirement[] = [];
+  const errors: ParseError[] = [];
+  
+  const lines = input.markdown.split('\n');
+  let currentLineNumber = 0;
+  
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    currentLineNumber = i + 1;
+    
+    if (line.length === 0 || line.startsWith('#')) {
+      continue;
+    }
+    
+    if (line.match(/^\d+\./)) {
+      const result = parseRequirementStatement(line, currentLineNumber);
+      if ('type' in result && result.type === 'parse') {
+        errors.push(result);
+      } else {
+        if (input.filePath) {
+          result.metadata.filePath = input.filePath;
+        }
+        requirements.push(result);
+      }
+    }
+  }
+  
+  return { requirements, errors };
+}
+
+export function parseRequirementStatement(
+  text: string,
+  lineNumber: number
+): Requirement | ParseError {
+  const trimmed = text.replace(/^\d+\.\s*/, '');
+  
+  if (!trimmed.includes('SHALL')) {
+    return {
+      type: 'parse',
+      message: "Missing required keyword 'SHALL'",
+      lineNumber,
+      context: text,
+    };
+  }
+  
+  try {
+    const clauses = extractClauses(trimmed);
+    const pattern = determinePattern(clauses);
+    const timingConstraint = extractTimingConstraint(trimmed);
+    
+    if (timingConstraint) {
+      clauses.timingConstraint = timingConstraint;
+    }
+    
+    const requirement: Requirement = {
+      id: `req-${++requirementIdCounter}`,
+      pattern,
+      clauses,
+      metadata: {
+        lineNumber,
+      },
+    };
+    
+    return requirement;
+  } catch (error) {
+    return {
+      type: 'parse',
+      message: error instanceof Error ? error.message : 'Parse error',
+      lineNumber,
+      context: text,
+    };
+  }
+}
+
+function extractClauses(text: string): RequirementClauses {
+  const clauses: Partial<RequirementClauses> = {};
+  
+  const whereMatch = text.match(/WHERE\s+(.+?),\s*(WHILE|WHEN|IF|THE)/i);
+  if (whereMatch) {
+    clauses.where = whereMatch[1].trim();
+  }
+  
+  const whileMatch = text.match(/WHILE\s+(.+?),\s*(WHEN|IF|THE)/i);
+  if (whileMatch) {
+    clauses.while = whileMatch[1].trim();
+  }
+  
+  const whenMatch = text.match(/WHEN\s+(.+?),\s*THE/i);
+  if (whenMatch) {
+    clauses.when = whenMatch[1].trim();
+  }
+  
+  const ifMatch = text.match(/IF\s+(.+?),\s*THEN\s+THE/i);
+  if (ifMatch) {
+    clauses.if = ifMatch[1].trim();
+  }
+  
+  const theMatch = text.match(/THE\s+(.+?)\s+SHALL/i);
+  if (!theMatch) {
+    throw new Error('Could not extract system from THE clause');
+  }
+  clauses.system = theMatch[1].trim();
+  
+  const shallMatch = text.match(/SHALL\s+(.+)/i);
+  if (!shallMatch) {
+    throw new Error('Could not extract response from SHALL clause');
+  }
+  clauses.response = shallMatch[1].trim();
+  
+  return clauses as RequirementClauses;
+}
+
+export function extractTimingConstraint(text: string): TimingConstraint | null {
+  const match = text.match(/within\s+(\d+(?:\.\d+)?)\s*(milliseconds?|seconds?|minutes?|ms|s|m)\b/i);
+  
+  if (!match) {
+    return null;
+  }
+  
+  const value = parseFloat(match[1]);
+  const unitText = match[2].toLowerCase();
+  let unit: TimeUnit;
+  
+  if (unitText === 'ms' || unitText === 'millisecond' || unitText === 'milliseconds') {
+    unit = 'ms';
+  } else if (unitText === 's' || unitText === 'second' || unitText === 'seconds') {
+    unit = 's';
+  } else if (unitText === 'm' || unitText === 'minute' || unitText === 'minutes') {
+    unit = 'm';
+  } else {
+    return null;
+  }
+  
+  return {
+    value,
+    unit,
+    rawText: match[0],
+  };
+}
+
+export function determinePattern(clauses: RequirementClauses): EARSPattern {
+  const hasWhere = !!clauses.where;
+  const hasWhile = !!clauses.while;
+  const hasWhen = !!clauses.when;
+  const hasIf = !!clauses.if;
+  
+  const clauseCount = [hasWhere, hasWhile, hasWhen, hasIf].filter(Boolean).length;
+  
+  if (clauseCount > 1) {
+    return 'complex';
+  }
+  
+  if (hasWhere) {
+    return 'optional-feature';
+  }
+  
+  if (hasWhile) {
+    return 'state-driven';
+  }
+  
+  if (hasWhen) {
+    return 'event-driven';
+  }
+  
+  if (hasIf) {
+    return 'unwanted-event';
+  }
+  
+  return 'ubiquitous';
+}
