@@ -1,14 +1,14 @@
-import type { Requirement, RequirementClauses, EARSPattern } from './types.js';
+import type { Requirement, RequirementClauses } from './types.js';
 
 export function prettyPrint(requirement: Requirement): string {
-  return formatClauses(requirement.clauses, requirement.pattern);
+  return formatClauses(requirement.clauses);
 }
 
 export function prettyPrintAll(requirements: Requirement[]): string {
   return requirements.map((req, index) => `${index + 1}. ${prettyPrint(req)}`).join('\n');
 }
 
-export function formatClauses(clauses: RequirementClauses, pattern: EARSPattern): string {
+export function formatClauses(clauses: RequirementClauses): string {
   const parts: string[] = [];
   
   if (clauses.where) {

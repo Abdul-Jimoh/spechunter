@@ -9,7 +9,7 @@
     "test": "test"
   },
   "scripts": {
-    "test": "vitest --run",
+    "test": "npm run typecheck && vitest --run",
     "test:watch": "vitest",
     "build": "tsc",
     "typecheck": "tsc --noEmit"

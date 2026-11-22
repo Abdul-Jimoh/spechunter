@@ -28,7 +28,7 @@ export function parseRequirements(input: ParseInput): ParseResult {
     
     if (line.match(/^\d+\./)) {
       const result = parseRequirementStatement(line, currentLineNumber);
-      if ('type' in result && result.type === 'parse') {
+      if ('type' in result) {
         errors.push(result);
       } else {
         if (input.filePath) {

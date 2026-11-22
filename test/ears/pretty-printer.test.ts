@@ -9,7 +9,7 @@ describe('Pretty Printer', () => {
         system: 'system',
         response: 'respond',
       };
-      const result = formatClauses(clauses, 'ubiquitous');
+      const result = formatClauses(clauses);
       expect(result).toBe('THE system SHALL respond');
     });
 
@@ -19,7 +19,7 @@ describe('Pretty Printer', () => {
         system: 'system',
         response: 'authenticate',
       };
-      const result = formatClauses(clauses, 'event-driven');
+      const result = formatClauses(clauses);
       expect(result).toBe('WHEN a user logs in, THE system SHALL authenticate');
     });
 
@@ -29,7 +29,7 @@ describe('Pretty Printer', () => {
         system: 'system',
         response: 'reject requests',
       };
-      const result = formatClauses(clauses, 'state-driven');
+      const result = formatClauses(clauses);
       expect(result).toBe('WHILE in maintenance mode, THE system SHALL reject requests');
     });
 
@@ -39,7 +39,7 @@ describe('Pretty Printer', () => {
         system: 'system',
         response: 'log the attempt',
       };
-      const result = formatClauses(clauses, 'unwanted-event');
+      const result = formatClauses(clauses);
       expect(result).toBe('IF authentication fails, THEN, THE system SHALL log the attempt');
     });
 
@@ -49,7 +49,7 @@ describe('Pretty Printer', () => {
         system: 'system',
         response: 'show debug info',
       };
-      const result = formatClauses(clauses, 'optional-feature');
+      const result = formatClauses(clauses);
       expect(result).toBe('WHERE admin mode is enabled, THE system SHALL show debug info');
     });
 
@@ -60,7 +60,7 @@ describe('Pretty Printer', () => {
         system: 'system',
         response: 'validate',
       };
-      const result = formatClauses(clauses, 'complex');
+      const result = formatClauses(clauses);
       expect(result).toBe('WHERE feature flag is on, WHEN a user submits data, THE system SHALL validate');
     });
 
@@ -71,7 +71,7 @@ describe('Pretty Printer', () => {
         response: 'respond within 2 seconds',
         timingConstraint: { value: 2, unit: 's', rawText: 'within 2 seconds' },
       };
-      const result = formatClauses(clauses, 'event-driven');
+      const result = formatClauses(clauses);
       expect(result).toContain('within 2 seconds');
     });
   });
