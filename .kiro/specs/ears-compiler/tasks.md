@@ -6,7 +6,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
 
 ## Tasks
 
-- [ ] 1. Set up project structure and type definitions
+- [x] 1. Set up project structure and type definitions
   - Create directory structure: `src/ears/`, `src/checks/`, `src/evaluator/`, `test/ears/`, `test/checks/`, `test/evaluator/`, `test/fixtures/`
   - Define core types in `src/ears/types.ts`: `Requirement`, `EARSPattern`, `RequirementClauses`, `TimingConstraint`, `RequirementMetadata`, `ParseResult`, `ParseError`
   - Define check types in `src/checks/types.ts`: `CompiledCheck`, `LatencyCheck`, `ErrorRateCheck`, `SequenceCheck`, `CheckMetadata`, `BindingFile`, `SpanBinding`, `CompileResult`, `UnobservableRequirement`, `UnboundRequirement`
@@ -15,8 +15,8 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
   - Configure Vitest and fast-check in package.json
   - _Requirements: 12.7, 12.8, 12.9, 12.10_
 
-- [ ] 2. Implement EARS Parser
-  - [ ] 2.1 Implement core parsing functions
+- [x] 2. Implement EARS Parser
+  - [x] 2.1 Implement core parsing functions
     - Write `parseRequirements(input: ParseInput): ParseResult` in `src/ears/parser.ts`
     - Write `parseRequirementStatement(text: string, lineNumber: number): Requirement | ParseError`
     - Write `extractTimingConstraint(text: string): TimingConstraint | null` to extract timing phrases
@@ -25,7 +25,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - Track line numbers throughout parsing for error reporting
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10_
   
-  - [ ] 2.2 Write unit tests for parser
+  - [x] 2.2 Write unit tests for parser
     - Test parsing ubiquitous pattern requirements
     - Test parsing event-driven, state-driven, unwanted-event, optional-feature, and complex patterns
     - Test timing constraint extraction for "within N seconds", "within N milliseconds", "within N ms"
@@ -33,7 +33,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - Test acceptance criteria numbering and parent requirement association
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10_
   
-  - [ ] 2.3 Write property test for timing constraint extraction
+  - [x] 2.3 Write property test for timing constraint extraction
     - **Property 3: Timing constraint extraction**
     - **Validates: Requirements 1.9**
     - Generate random timing phrases matching "within N (seconds|milliseconds|ms|s)"
@@ -42,7 +42,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/ears/parser.property.test.ts`
     - _Requirements: 1.9_
   
-  - [ ] 2.4 Write property test for pattern classification completeness
+  - [x] 2.4 Write property test for pattern classification completeness
     - **Property 2: Pattern classification completeness**
     - **Validates: Requirements 1.2, 1.3, 1.4, 1.5, 1.6, 1.7**
     - Generate random EARS requirement strings with various clause combinations
@@ -51,7 +51,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/ears/parser.property.test.ts`
     - _Requirements: 1.2, 1.3, 1.4, 1.5, 1.6, 1.7_
   
-  - [ ] 2.5 Write property test for error reporting
+  - [x] 2.5 Write property test for error reporting
     - **Property 4: Error reporting for malformed requirements**
     - **Validates: Requirements 1.8, 9.1, 9.2**
     - Generate requirements missing SHALL keyword or with invalid EARS syntax
@@ -60,22 +60,22 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/ears/parser.property.test.ts`
     - _Requirements: 1.8, 9.1, 9.2_
 
-- [ ] 3. Implement Pretty Printer
-  - [ ] 3.1 Implement pretty printing functions
+- [x] 3. Implement Pretty Printer
+  - [x] 3.1 Implement pretty printing functions
     - Write `prettyPrint(requirement: Requirement): string` in `src/ears/pretty-printer.ts`
     - Write `prettyPrintAll(requirements: Requirement[]): string`
     - Write `formatClauses(clauses: RequirementClauses, pattern: EARSPattern): string` to ensure correct clause order
     - Handle timing constraint formatting with original time unit
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8_
   
-  - [ ] 3.2 Write unit tests for pretty printer
+  - [x] 3.2 Write unit tests for pretty printer
     - Test formatting ubiquitous pattern requirements
     - Test formatting event-driven, state-driven, unwanted-event, optional-feature, and complex patterns
     - Test clause order preservation (WHERE → WHILE → WHEN/IF → THE → SHALL)
     - Test timing constraint formatting with original time unit
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8_
   
-  - [ ] 3.3 Write property test for round-trip preservation
+  - [x] 3.3 Write property test for round-trip preservation
     - **Property 1: Round-trip preservation**
     - **Validates: Requirements 3.1**
     - Generate random valid EARS requirement objects
@@ -84,28 +84,28 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/ears/pretty-printer.property.test.ts`
     - _Requirements: 3.1_
 
-- [ ] 4. Checkpoint - Parser and pretty printer complete
+- [x] 4. Checkpoint - Parser and pretty printer complete
   - Run all tests: `npm test`
   - Verify all tests pass
   - Make a local commit: `git add -A && git commit -m "Phase 1: EARS parser and pretty printer"`
   - Report tests passing and credits used
 
-- [ ] 5. Implement Binding File Loader
-  - [ ] 5.1 Implement binding file functions
+- [x] 5. Implement Binding File Loader
+  - [x] 5.1 Implement binding file functions
     - Write `loadBindings(json: string): BindingFile | BindingError` in `src/checks/bindings.ts`
     - Write `resolveBinding(phrase: string, bindings: BindingFile): SpanBinding | null`
     - Validate binding file JSON schema
     - Handle invalid binding file format with descriptive errors
     - _Requirements: 4.1, 4.2, 4.3, 4.6_
   
-  - [ ] 5.2 Write unit tests for binding loader
+  - [x] 5.2 Write unit tests for binding loader
     - Test loading valid binding files
     - Test binding resolution for phrases
     - Test error handling for invalid JSON
     - Test error handling for schema violations
     - _Requirements: 4.1, 4.2, 4.3, 4.6_
   
-  - [ ] 5.3 Write property test for binding resolution determinism
+  - [x] 5.3 Write property test for binding resolution determinism
     - **Property 5: Binding resolution determinism**
     - **Validates: Requirements 4.1, 4.2, 4.4, 5.7**
     - Generate random requirements and binding files
@@ -114,8 +114,8 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/checks/bindings.property.test.ts`
     - _Requirements: 4.1, 4.2, 4.4, 5.7_
 
-- [ ] 6. Implement Check Compiler
-  - [ ] 6.1 Implement classification and compilation functions
+- [x] 6. Implement Check Compiler
+  - [x] 6.1 Implement classification and compilation functions
     - Write `compileRequirements(input: CompileInput): CompileResult` in `src/checks/compiler.ts`
     - Write `classifyRequirement(req: Requirement, bindings: BindingFile)` to determine observability
     - Write `compileLatencyCheck(req: Requirement, bindings: BindingFile): LatencyCheck | CompileError`
@@ -127,7 +127,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - Generate unbound classifications with missing bindings
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 4.4, 4.5, 9.3, 9.4_
   
-  - [ ] 6.2 Write unit tests for compiler
+  - [x] 6.2 Write unit tests for compiler
     - Test latency check compilation from requirements with "within N seconds"
     - Test error-rate check compilation from requirements with "fewer than N% ... over N minutes"
     - Test sequence check compilation from "WHEN X, THE system SHALL Y within N seconds"
@@ -136,7 +136,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - Test phrase extraction and binding resolution
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6_
   
-  - [ ] 6.3 Write property test for check shape classification
+  - [x] 6.3 Write property test for check shape classification
     - **Property 6: Check shape classification**
     - **Validates: Requirements 5.1, 5.2, 5.3, 5.4, 5.5**
     - Generate random parsed requirements with explicit bindings
@@ -145,7 +145,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/checks/compiler.property.test.ts`
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
   
-  - [ ] 6.4 Write property test for unobservable requirements include reasons
+  - [x] 6.4 Write property test for unobservable requirements include reasons
     - **Property 7: Unobservable requirements include reasons**
     - **Validates: Requirements 5.6, 9.3**
     - Generate requirements classified as unobservable
@@ -154,7 +154,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/checks/compiler.property.test.ts`
     - _Requirements: 5.6, 9.3_
   
-  - [ ] 6.5 Write property test for compiled check completeness
+  - [x] 6.5 Write property test for compiled check completeness
     - **Property 8: Compiled check completeness**
     - **Validates: Requirements 6.1, 6.2, 6.3**
     - Generate observable requirements
@@ -163,7 +163,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/checks/compiler.property.test.ts`
     - _Requirements: 6.1, 6.2, 6.3_
   
-  - [ ] 6.6 Write property test for metadata traceability
+  - [x] 6.6 Write property test for metadata traceability
     - **Property 10: Metadata traceability**
     - **Validates: Requirements 11.1, 11.2, 11.3, 11.4, 11.5**
     - Generate compiled checks
@@ -172,20 +172,20 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/checks/compiler.property.test.ts`
     - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5_
 
-- [ ] 7. Implement Check Serialization
-  - [ ] 7.1 Implement serialization functions
+- [x] 7. Implement Check Serialization
+  - [x] 7.1 Implement serialization functions
     - Write `serializeCheck(check: CompiledCheck): string` in `src/checks/serializer.ts`
     - Write `deserializeCheck(json: string): CompiledCheck | Error`
     - Ensure JSON schema includes version field
     - _Requirements: 6.7_
   
-  - [ ] 7.2 Write unit tests for serialization
+  - [x] 7.2 Write unit tests for serialization
     - Test serializing latency, error-rate, and sequence checks
     - Test deserializing checks from JSON
     - Test version field presence
     - _Requirements: 6.7_
   
-  - [ ] 7.3 Write property test for check serialization round-trip
+  - [x] 7.3 Write property test for check serialization round-trip
     - **Property 9: Check serialization round-trip**
     - **Validates: Requirements 6.7**
     - Generate random compiled checks
@@ -193,8 +193,38 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - Use fast-check with minimum 100 iterations
     - File: `test/checks/serializer.property.test.ts`
     - _Requirements: 6.7_
+  
+  - [x] 7.4 Fill BindingError.lineNumber
+    - When `loadBindings` gets invalid JSON, set `BindingError.lineNumber` to the line of the syntax error (derived from the JSON.parse position)
+    - Add unit tests in `test/checks/bindings.test.ts` asserting the line number for errors on line 1 and on a later line
+    - _Requirements: 4.3_
+  
+  - [x] 7.5 Keep original requirement text verbatim
+    - Store the original source line verbatim as `CheckMetadata.requirementText` instead of rebuilding it from parsed clauses
+    - Add a unit test with odd spacing and lowercase words that must survive unchanged
+    - _Requirements: 11.1_
+  
+  - [x] 7.6 Write property test for unique check ids
+    - **Property 10: Metadata traceability** (uniqueness part)
+    - **Validates: Requirements 11.5**
+    - Generate compiled specs with many requirements; verify every check id is unique across the compile result
+    - Use fast-check with minimum 100 iterations
+    - File: `test/checks/compiler.property.test.ts`
+    - _Requirements: 11.5_
+  
+  - [x] 7.7 Tighten binding file schema validation
+    - `bindings` must be a plain object, not an array
+    - `attributes` must be an object whose values are strings
+    - `errorCondition` and `correlationAttribute` must be strings when present
+    - Add a unit test for each rejection in `test/checks/bindings.test.ts`
+    - _Requirements: 4.3, 4.6_
+  
+  - [x] 7.8 Update design for ambiguous binding results
+    - Add the `ambiguous` result of `classifyRequirement` and the `ambiguousBindings` field of `resolveRequirementBindings` to design.md
+    - Remove the stale hour-window conversion comment in `src/checks/compiler.ts`
+    - _Requirements: 4.4, 4.5_
 
-- [ ] 8. Checkpoint - Compiler and serialization complete
+- [-] 8. Checkpoint - Compiler and serialization complete
   - Run all tests: `npm test`
   - Verify all tests pass
   - Make a local commit: `git add -A && git commit -m "Phase 2: Check compiler and serialization"`
@@ -438,18 +468,20 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     { "id": 6, "tasks": ["5.2", "5.3", "6.1"] },
     { "id": 7, "tasks": ["6.2", "6.3", "6.4", "6.5", "6.6", "7.1"] },
     { "id": 8, "tasks": ["7.2", "7.3"] },
-    { "id": 9, "tasks": ["8"] },
-    { "id": 10, "tasks": ["9.1"] },
-    { "id": 11, "tasks": ["9.2", "9.3", "10.1"] },
-    { "id": 12, "tasks": ["10.2", "10.3", "11.1"] },
-    { "id": 13, "tasks": ["11.2", "11.3", "12.1"] },
-    { "id": 14, "tasks": ["12.2", "12.3", "12.4", "12.5"] },
-    { "id": 15, "tasks": ["13"] },
-    { "id": 16, "tasks": ["14.1"] },
-    { "id": 17, "tasks": ["14.2", "14.3", "14.4", "15.1"] },
-    { "id": 18, "tasks": ["15.2", "16.1"] },
-    { "id": 19, "tasks": ["16.2", "16.3"] },
-    { "id": 20, "tasks": ["17"] }
+    { "id": 9, "tasks": ["7.4", "7.5"] },
+    { "id": 10, "tasks": ["7.6", "7.7", "7.8"] },
+    { "id": 11, "tasks": ["8"] },
+    { "id": 12, "tasks": ["9.1"] },
+    { "id": 13, "tasks": ["9.2", "9.3", "10.1"] },
+    { "id": 14, "tasks": ["10.2", "10.3", "11.1"] },
+    { "id": 15, "tasks": ["11.2", "11.3", "12.1"] },
+    { "id": 16, "tasks": ["12.2", "12.3", "12.4", "12.5"] },
+    { "id": 17, "tasks": ["13"] },
+    { "id": 18, "tasks": ["14.1"] },
+    { "id": 19, "tasks": ["14.2", "14.3", "14.4", "15.1"] },
+    { "id": 20, "tasks": ["15.2", "16.1"] },
+    { "id": 21, "tasks": ["16.2", "16.3"] },
+    { "id": 22, "tasks": ["17"] }
   ]
 }
 ```

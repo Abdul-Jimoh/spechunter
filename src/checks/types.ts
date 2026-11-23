@@ -19,7 +19,13 @@ export interface BindingMap {
 export interface BindingFile {
   version: string;
   bindings: BindingMap;
+  completionVerbs?: string[];
 }
+
+export type BindingResolution =
+  | { status: 'bound'; key: string; binding: SpanBinding }
+  | { status: 'missing' }
+  | { status: 'ambiguous'; keys: string[] };
 
 export interface BindingError {
   type: 'binding';

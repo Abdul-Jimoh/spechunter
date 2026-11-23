@@ -167,4 +167,80 @@ describe('EARS Parser', () => {
       expect(result.errors.length).toBe(1);
     });
   });
+
+  describe('demo shop sentences with lowercase "the" inside clauses', () => {
+    it('product page load: the WHEN clause keeps "the product page"', () => {
+      const result = parseRequirementStatement(
+        'WHEN a customer loads the product page, THE system SHALL respond within 2 seconds',
+        1
+      );
+      expect(result).toMatchObject({
+        pattern: 'event-driven',
+        clauses: {
+          when: 'a customer loads the product page',
+          system: 'system',
+          response: 'respond within 2 seconds',
+          timingConstraint: { value: 2, unit: 's' },
+        },
+      });
+    });
+
+    it('failing payment: lowercase "the" in the response does not move the system name', () => {
+      const result = parseRequirementStatement(
+        'THE payment service SHALL keep the failure rate of payment requests below 1% over any 5-minute window',
+        1
+      );
+      expect(result).toMatchObject({
+        pattern: 'ubiquitous',
+        clauses: {
+          system: 'payment service',
+          response: 'keep the failure rate of payment requests below 1% over any 5-minute window',
+        },
+      });
+    });
+
+    it('failing payment: an IF clause starting with "the" keeps it', () => {
+      const result = parseRequirementStatement(
+        'IF the payment provider rejects the card, THEN THE system SHALL show the error within 1 second',
+        1
+      );
+      expect(result).toMatchObject({
+        pattern: 'unwanted-event',
+        clauses: {
+          if: 'the payment provider rejects the card',
+          system: 'system',
+          response: 'show the error within 1 second',
+        },
+      });
+    });
+
+    it('confirmation email: "the" in the WHEN clause and the response', () => {
+      const result = parseRequirementStatement(
+        'WHEN the customer places an order, THE system SHALL send a confirmation email to the customer within 5 seconds',
+        1
+      );
+      expect(result).toMatchObject({
+        pattern: 'event-driven',
+        clauses: {
+          when: 'the customer places an order',
+          system: 'system',
+          response: 'send a confirmation email to the customer within 5 seconds',
+          timingConstraint: { value: 5, unit: 's' },
+        },
+      });
+    });
+
+    it('rejects a blank system name or response', () => {
+      expect(parseRequirementStatement('THE   SHALL respond', 3)).toMatchObject({
+        type: 'parse',
+        lineNumber: 3,
+        message: expect.stringContaining('system'),
+      });
+      expect(parseRequirementStatement('WHEN an order is placed, THE system SHALL ', 4)).toMatchObject({
+        type: 'parse',
+        lineNumber: 4,
+        message: expect.stringContaining('response'),
+      });
+    });
+  });
 });

@@ -27,6 +27,8 @@ export interface RequirementClauses {
 export interface RequirementMetadata {
   filePath?: string;
   lineNumber: number;
+  /** The statement exactly as written in the source, without the list number. */
+  sourceText?: string;
   requirementNumber?: string;
   parentRequirement?: string;
   userStory?: string;

@@ -1,0 +1,237 @@
+{
+  "pbtResults": {
+    "6.4 Write property test for unobservable requirements include reasons": {
+      "status": "passed",
+      "lastRunTimestamp": 1795438966119
+    },
+    "6.5 Write property test for compiled check completeness": {
+      "status": "passed",
+      "lastRunTimestamp": 1795438954350
+    },
+    "6.6 Write property test for metadata traceability": {
+      "status": "passed",
+      "lastRunTimestamp": 1795438954653
+    },
+    "5.3 Write property test for binding resolution determinism": {
+      "status": "passed",
+      "lastRunTimestamp": 1795438961073
+    },
+    "7.3 Write property test for check serialization round-trip": {
+      "status": "passed",
+      "lastRunTimestamp": 1795441770986
+    },
+    "7.6 Write property test for unique check ids": {
+      "status": "passed",
+      "lastRunTimestamp": 1795448266304
+    }
+  },
+  "executionHistory": {
+    "5. Implement Binding File Loader": [
+      {
+        "executionId": "0a0ca512-5dfd-418e-ba2e-62a29d628c03",
+        "chatSessionId": "sess_00d825b1-af8f-4eb9-b4b2-44d652205cc0",
+        "timestamp": 1795374608861
+      },
+      {
+        "executionId": "0a0ca512-5dfd-418e-ba2e-62a29d628c03",
+        "chatSessionId": "sess_00d825b1-af8f-4eb9-b4b2-44d652205cc0",
+        "timestamp": 1795374928751
+      }
+    ],
+    "6. Implement Check Compiler": [
+      {
+        "executionId": "5e0e1f12-f60b-4268-bd9e-a1cfc5ea18e4",
+        "chatSessionId": "sess_a75ddfbe-53af-4699-9b8c-915f7c61c3dd",
+        "timestamp": 1795375171433
+      },
+      {
+        "executionId": "5e0e1f12-f60b-4268-bd9e-a1cfc5ea18e4",
+        "chatSessionId": "sess_a75ddfbe-53af-4699-9b8c-915f7c61c3dd",
+        "timestamp": 1795377227806
+      }
+    ],
+    "5.1 Implement binding file functions": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795438706512
+      },
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795438990634
+      }
+    ],
+    "5.2 Write unit tests for binding loader": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795438996476
+      }
+    ],
+    "5.3 Write property test for binding resolution determinism": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795438997707
+      }
+    ],
+    "6.1 Implement classification and compilation functions": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795438997941
+      }
+    ],
+    "6.2 Write unit tests for compiler": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795439002809
+      }
+    ],
+    "6.3 Write property test for check shape classification": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795439003806
+      }
+    ],
+    "6.4 Write property test for unobservable requirements include reasons": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795439004873
+      }
+    ],
+    "6.5 Write property test for compiled check completeness": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795439005820
+      }
+    ],
+    "6.6 Write property test for metadata traceability": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795439006791
+      }
+    ],
+    "7.1 Implement serialization functions": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795439007189
+      },
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795439211921
+      }
+    ],
+    "7.2 Write unit tests for serialization": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795439217705
+      },
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795441798852
+      }
+    ],
+    "7.3 Write property test for check serialization round-trip": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795439218261
+      },
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795441798979
+      }
+    ],
+    "7. Implement Check Serialization": [
+      {
+        "executionId": "15354326-9b1d-4efc-a9da-0167f8b83f18",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795441799059
+      },
+      {
+        "executionId": "98c03c73-a71b-4de3-8d8d-bd338b37ee73",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795449331193
+      }
+    ],
+    "7.4 Fill BindingError.lineNumber": [
+      {
+        "executionId": "98c03c73-a71b-4de3-8d8d-bd338b37ee73",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795446664389
+      },
+      {
+        "executionId": "98c03c73-a71b-4de3-8d8d-bd338b37ee73",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795447914722
+      }
+    ],
+    "7.5 Keep original requirement text verbatim": [
+      {
+        "executionId": "98c03c73-a71b-4de3-8d8d-bd338b37ee73",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795446664698
+      },
+      {
+        "executionId": "98c03c73-a71b-4de3-8d8d-bd338b37ee73",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795447915187
+      }
+    ],
+    "7.6 Write property test for unique check ids": [
+      {
+        "executionId": "98c03c73-a71b-4de3-8d8d-bd338b37ee73",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795447920807
+      },
+      {
+        "executionId": "98c03c73-a71b-4de3-8d8d-bd338b37ee73",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795448504760
+      }
+    ],
+    "7.7 Tighten binding file schema validation": [
+      {
+        "executionId": "98c03c73-a71b-4de3-8d8d-bd338b37ee73",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795447921743
+      },
+      {
+        "executionId": "98c03c73-a71b-4de3-8d8d-bd338b37ee73",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795449330966
+      }
+    ],
+    "7.8 Update design for ambiguous binding results": [
+      {
+        "executionId": "98c03c73-a71b-4de3-8d8d-bd338b37ee73",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795447922179
+      },
+      {
+        "executionId": "98c03c73-a71b-4de3-8d8d-bd338b37ee73",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795448504920
+      }
+    ],
+    "8. Checkpoint - Compiler and serialization complete": [
+      {
+        "executionId": "98c03c73-a71b-4de3-8d8d-bd338b37ee73",
+        "chatSessionId": "sess_cf18a93a-4bb8-40c4-bd58-c221ccf5ade3",
+        "timestamp": 1795449341569
+      }
+    ]
+  }
+}

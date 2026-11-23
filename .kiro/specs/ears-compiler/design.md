@@ -206,6 +206,7 @@ Define explicit mappings from requirement phrases to OpenTelemetry span names an
 interface BindingFile {
   version: string;            // Binding schema version (e.g., "1.0")
   bindings: BindingMap;
+  completionVerbs?: string[]; // Extra completion verbs, added to the default list
 }
 
 interface BindingMap {
@@ -229,6 +230,7 @@ interface AttributeFilter {
 ```json
 {
   "version": "1.0",
+  "completionVerbs": ["render"],
   "bindings": {
     "user authentication": {
       "spanName": "auth.login",
@@ -262,9 +264,16 @@ interface AttributeFilter {
 // Load and parse binding file
 function loadBindings(json: string): BindingFile | BindingError;
 
-// Resolve a phrase to a span binding
-function resolveBinding(phrase: string, bindings: BindingFile): SpanBinding | null;
+type BindingResolution =
+  | { status: 'bound'; key: string; binding: SpanBinding }
+  | { status: 'missing' }
+  | { status: 'ambiguous'; keys: string[] };
+
+// Resolve a clause to a span binding (matching rules under "Binding Resolution" in section 4)
+function resolveBinding(clause: string, bindings: BindingFile): BindingResolution;
 ```
+
+`completionVerbs` is optional. Each entry must be a non-empty single word (no whitespace). `loadBindings` returns a `BindingError` for any other value, including a non-array.
 
 ### 4. Check Compiler
 
@@ -349,13 +358,20 @@ type CompileError =
 // Main compilation function
 function compileRequirements(input: CompileInput): CompileResult;
 
-// Classify a single requirement
+// Classify a single requirement (decides shape and binding status; does not build the check)
 function classifyRequirement(req: Requirement, bindings: BindingFile): 
-  { observable: true; shape: CheckShape; check: CompiledCheck } |
+  { observable: true; shape: CheckShape } |
   { observable: false; reason: string } |
-  { unbound: true; missingBindings: string[] };
+  { unbound: true; missingBindings: string[] } |
+  { ambiguous: true; ambiguousBindings: AmbiguousBinding[] };
 
 type CheckShape = 'latency' | 'error-rate' | 'sequence';
+
+// A required phrase whose longest matching binding keys tie
+interface AmbiguousBinding {
+  phrase: string;             // Clause text that was resolved
+  keys: string[];             // The tied keys
+}
 
 // Extract latency check from requirement
 function compileLatencyCheck(req: Requirement, bindings: BindingFile): LatencyCheck | CompileError;
@@ -369,15 +385,17 @@ function compileSequenceCheck(req: Requirement, bindings: BindingFile): Sequence
 // Resolve phrases in requirement to bindings
 function resolveRequirementBindings(req: Requirement, bindings: BindingFile): 
   { bound: true; bindings: SpanBinding[] } |
-  { bound: false; missingBindings: string[] };
+  { bound: false; missingBindings: string[]; ambiguousBindings: AmbiguousBinding[] };
 ```
+
+`classifyRequirement` returns `observable: true` with only the shape. `compileRequirements` then calls the matching `compile*Check` function to build the check. When `resolveRequirementBindings` reports any ambiguous phrase, `classifyRequirement` returns the `ambiguous` result, even if other phrases are also missing. It returns `unbound` only when nothing is ambiguous. `compileRequirements` turns each entry of `ambiguousBindings` into one compile error, `ambiguous binding: "<phrase>" matches keys "<key>", "<key>" of equal length`, and does not list the requirement as unbound.
 
 #### Classification Logic
 
 **Latency Check Detection:**
 - Requirement contains timing constraint like "within N seconds/milliseconds"
 - Response clause mentions a single operation (maps to one span)
-- Example: "WHEN a user authenticates, THE system SHALL respond within 2 seconds"
+- Example: "WHEN a user authenticates, THE system SHALL respond within 2 seconds". The response is a completion response and there is a WHEN clause, so this is a latency check measured on the trigger span (user authentication).
 
 **Error Rate Check Detection:**
 - Requirement mentions failure threshold like "fewer than N%" or "below N%"
@@ -397,13 +415,35 @@ function resolveRequirementBindings(req: Requirement, bindings: BindingFile):
 
 #### Binding Resolution
 
-The compiler extracts phrases from requirements and resolves them against the binding file:
+**Matching.** A binding key matches a clause when the key appears in the clause as whole words, case-insensitive. Runs of whitespace in both key and clause count as one space. The characters immediately before and after the match must not be letters, digits or underscore. A key need not equal the whole clause: key "payment" matches the clause "a customer submits a payment".
 
-1. **System name** from the `system` clause
-2. **Event names** from `when`, `if`, or `response` clauses
-3. **Operation names** from `response` clause
+**Choosing a key.** If several keys match, the longest key wins. If two or more distinct keys tie at the longest length, the result is `ambiguous`. The compiler then reports an "ambiguous binding" compile error naming the phrase and the tied keys, instead of guessing.
 
-If any phrase lacks a binding, the requirement is classified as **unbound**.
+**Generic system names.** The system names system, service, application and app need no binding. They are compared case-insensitively after removing a leading "the". Only the phrases that decide what to measure need bindings.
+
+**Completion verbs.** The default list is respond, complete, return, finish, load, plus any `completionVerbs` from the binding file. A response is a completion response when its first word, after removing the timing constraint text, is in that list (case-insensitive).
+
+**Shape first, then bindings.** The compiler decides the shape first, then resolves only the phrases that shape needs:
+
+| Clauses present | Shape | Phrases resolved |
+|---|---|---|
+| WHEN or IF + timing constraint + completion response | latency | operation from the trigger (WHEN, else IF) |
+| WHEN or IF + timing constraint + any other response | sequence | trigger from WHEN/IF; response event from the response clause with timing text removed |
+| Timing constraint, no WHEN/IF | latency | operation from the system name, or from the response clause when the system name is generic |
+| Error-rate wording (percentage, failure language, time window) | error-rate | operation from the system name, or from the response clause when the system name is generic |
+| Anything else | unobservable, with a reason | none |
+
+**Unbound.** If a required phrase has no matching key, the requirement is unbound. `missingBindings` lists that phrase's clause text.
+
+**Examples from the demo shop faults:**
+
+| Fault | Requirement | Keys | Result |
+|---|---|---|---|
+| Slow DB | WHEN a customer loads the product page, THE system SHALL respond within 2 seconds | "product page" | latency on the trigger; "product page" matches the WHEN clause; "system" is generic |
+| Slow DB | THE database SHALL complete each query within 200 ms | "database" | latency on the system name "database" |
+| Failing payment | THE payment service SHALL keep the failure rate of payment requests below 1% over any 5-minute window | "payment" | error-rate on "payment" (matched in the system name "payment service") |
+| Skipped confirmation email | WHEN an order is placed, THE system SHALL send a confirmation email within 5 seconds | "order", "confirmation email" | sequence; trigger "order", response event "confirmation email"; "send" is not a completion verb |
+| Ambiguous | IF a payment receipt fails, THE system SHALL respond within 2 seconds | "payment", "receipt" | both 7 characters and both match the IF clause; "ambiguous binding" compile error naming "a payment receipt fails" and both keys |
 
 ### 5. Reference Evaluator
 
@@ -810,7 +850,7 @@ The parser, compiler, and evaluator have **zero runtime dependencies** beyond No
 
 ### Property 5: Binding resolution determinism
 
-*For any* requirement and binding file, resolving phrases should consistently produce the same binding result or unbound classification
+*For any* clause and binding file whose keys are generated as substrings (whole-word runs) of the clause, resolution is deterministic, returns the longest matching key, and reports ambiguous when distinct keys tie at the longest length
 
 **Validates: Requirements 4.1, 4.2, 4.4, 5.7**
 

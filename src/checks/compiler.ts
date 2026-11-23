@@ -1,0 +1,400 @@
+import type { Requirement, TimingConstraint } from '../ears/types.js';
+import type {
+  CompileInput,
+  CompileResult,
+  CompiledCheck,
+  LatencyCheck,
+  ErrorRateCheck,
+  SequenceCheck,
+  UnobservableRequirement,
+  UnboundRequirement,
+  CompileError,
+  BindingFile,
+  SpanBinding,
+  CheckMetadata,
+} from './types.js';
+import { DEFAULT_COMPLETION_VERBS, normalizePhrase, resolveBinding } from './bindings.js';
+
+type CheckShape = 'latency' | 'error-rate' | 'sequence';
+
+interface ObservableClassification {
+  observable: true;
+  shape: CheckShape;
+}
+
+interface UnobservableClassification {
+  observable: false;
+  reason: string;
+}
+
+interface UnboundClassification {
+  unbound: true;
+  missingBindings: string[];
+}
+
+export interface AmbiguousBinding {
+  phrase: string;
+  keys: string[];
+}
+
+interface AmbiguousClassification {
+  ambiguous: true;
+  ambiguousBindings: AmbiguousBinding[];
+}
+
+type Classification =
+  | ObservableClassification
+  | UnobservableClassification
+  | UnboundClassification
+  | AmbiguousClassification;
+
+export const GENERIC_SYSTEM_NAMES: readonly string[] = ['system', 'service', 'application', 'app'];
+
+export function isGenericSystemName(system: string): boolean {
+  const name = normalizePhrase(system).replace(/^the /, '');
+  return GENERIC_SYSTEM_NAMES.includes(name);
+}
+
+export function compileRequirements(input: CompileInput): CompileResult {
+  const checks: CompiledCheck[] = [];
+  const unobservable: UnobservableRequirement[] = [];
+  const unbound: UnboundRequirement[] = [];
+  const errors: CompileError[] = [];
+  const usedCheckIds = new Set<string>();
+
+  for (const req of input.requirements) {
+    const classification = classifyRequirement(req, input.bindings);
+
+    if ('ambiguous' in classification) {
+      for (const ambiguity of classification.ambiguousBindings) {
+        errors.push(ambiguousBindingError(req, ambiguity));
+      }
+    } else if ('unbound' in classification) {
+      unbound.push({
+        requirement: req,
+        missingBindings: classification.missingBindings,
+      });
+    } else if (!classification.observable) {
+      unobservable.push({
+        requirement: req,
+        reason: classification.reason,
+      });
+    } else {
+      let checkResult: CompiledCheck | CompileError;
+      
+      switch (classification.shape) {
+        case 'latency':
+          checkResult = compileLatencyCheck(req, input.bindings);
+          break;
+        case 'error-rate':
+          checkResult = compileErrorRateCheck(req, input.bindings);
+          break;
+        case 'sequence':
+          checkResult = compileSequenceCheck(req, input.bindings);
+          break;
+      }
+
+      if (checkResult.type === 'compile') {
+        errors.push(checkResult);
+      } else {
+        checks.push({ ...checkResult, id: uniqueCheckId(checkResult.id, usedCheckIds) });
+      }
+    }
+  }
+
+  return { checks, unobservable, unbound, errors };
+}
+
+// Requirement ids come from the caller and can repeat (the same requirement listed
+// twice, or ids built from requirement numbers that recur across files), so the
+// check id is made unique within the result; metadata.requirementId keeps the original.
+function uniqueCheckId(base: string, used: Set<string>): string {
+  let id = base;
+  for (let n = 2; used.has(id); n++) id = `${base}#${n}`;
+  used.add(id);
+  return id;
+}
+
+export function classifyRequirement(req: Requirement, bindings: BindingFile): Classification {
+  const shape = detectShape(req, bindings);
+  if (shape === null) {
+    return {
+      observable: false,
+      reason: 'No supported check shape matches this requirement',
+    };
+  }
+
+  const bindingResult = resolveRequirementBindings(req, bindings);
+  if (!bindingResult.bound) {
+    if (bindingResult.ambiguousBindings.length > 0) {
+      return { ambiguous: true, ambiguousBindings: bindingResult.ambiguousBindings };
+    }
+    return { unbound: true, missingBindings: bindingResult.missingBindings };
+  }
+
+  return { observable: true, shape };
+}
+
+export function compileLatencyCheck(req: Requirement, bindings: BindingFile): LatencyCheck | CompileError {
+  if (!req.clauses.timingConstraint) {
+    return {
+      type: 'compile',
+      requirementId: req.id,
+      message: 'Latency check requires a timing constraint',
+    };
+  }
+
+  const operationPhrase = latencyOperationPhrase(req);
+  const spanBinding = resolveOrError(req, operationPhrase, 'operation', bindings);
+  if ('type' in spanBinding) return spanBinding;
+
+  return {
+    type: 'latency',
+    id: req.id,
+    threshold: req.clauses.timingConstraint,
+    spanBinding,
+    metadata: buildCheckMetadata(req),
+  };
+}
+
+export function compileErrorRateCheck(req: Requirement, bindings: BindingFile): ErrorRateCheck | CompileError {
+  const responseText = req.clauses.response;
+
+  // Extract threshold percentage
+  const percentMatch = responseText.match(/(\d+)\s*%/);
+  if (!percentMatch) {
+    return {
+      type: 'compile',
+      requirementId: req.id,
+      message: 'Cannot extract threshold percentage from error-rate requirement',
+    };
+  }
+  const thresholdPercentage = parseInt(percentMatch[1], 10);
+
+  // Extract time window
+  const timeWindowMatch = responseText.match(/over\s+(?:any\s+)?(\d+)-?(\w+)\s+window|over\s+(\d+)\s+(minute|second|hour)s?|per\s+(\d+)-?(minute|second|hour)\s+window/i);
+  if (!timeWindowMatch) {
+    return {
+      type: 'compile',
+      requirementId: req.id,
+      message: 'Cannot extract time window from error-rate requirement',
+    };
+  }
+
+  const windowValue = parseInt(timeWindowMatch[1] || timeWindowMatch[3] || timeWindowMatch[5], 10);
+  const windowUnit = (timeWindowMatch[2] || timeWindowMatch[4] || timeWindowMatch[6]).toLowerCase();
+  
+  // Convert to standard time unit
+  let unit: 'ms' | 'milliseconds' | 's' | 'seconds' | 'm' | 'minutes';
+  if (windowUnit === 'second' || windowUnit === 's') {
+    unit = 's';
+  } else if (windowUnit === 'minute' || windowUnit === 'm') {
+    unit = 'm';
+  } else {
+    unit = 'm'; // hours are stored as minutes; the value is multiplied by 60 below
+  }
+
+  const timeWindow: TimingConstraint = {
+    value: windowUnit === 'hour' ? windowValue * 60 : windowValue,
+    unit,
+    rawText: timeWindowMatch[0],
+  };
+
+  const operationPhrase = errorRateOperationPhrase(req);
+  const spanBinding = resolveOrError(req, operationPhrase, 'operation', bindings);
+  if ('type' in spanBinding) return spanBinding;
+
+  if (!spanBinding.errorCondition) {
+    return {
+      type: 'compile',
+      requirementId: req.id,
+      message: `Span binding for "${operationPhrase}" must specify an errorCondition for error-rate checks`,
+    };
+  }
+
+  const metadata = buildCheckMetadata(req);
+
+  return {
+    type: 'error-rate',
+    id: req.id,
+    thresholdPercentage,
+    timeWindow,
+    minRequestCount: 20, // Default minimum request count
+    spanBinding,
+    errorCondition: spanBinding.errorCondition,
+    metadata,
+  };
+}
+
+export function compileSequenceCheck(req: Requirement, bindings: BindingFile): SequenceCheck | CompileError {
+  if (!req.clauses.timingConstraint) {
+    return {
+      type: 'compile',
+      requirementId: req.id,
+      message: 'Sequence check requires a timing constraint',
+    };
+  }
+
+  const triggerBinding = resolveOrError(req, triggerPhrase(req), 'trigger', bindings);
+  if ('type' in triggerBinding) return triggerBinding;
+
+  const responseBinding = resolveOrError(req, responsePhrase(req), 'response', bindings);
+  if ('type' in responseBinding) return responseBinding;
+
+  return {
+    type: 'sequence',
+    id: req.id,
+    triggerEvent: triggerBinding,
+    responseEvent: responseBinding,
+    timeWindow: req.clauses.timingConstraint,
+    metadata: buildCheckMetadata(req),
+  };
+}
+
+export function resolveRequirementBindings(
+  req: Requirement,
+  bindings: BindingFile
+):
+  | { bound: true; bindings: SpanBinding[] }
+  | { bound: false; missingBindings: string[]; ambiguousBindings: AmbiguousBinding[] } {
+  const missingBindings: string[] = [];
+  const ambiguousBindings: AmbiguousBinding[] = [];
+  const resolvedBindings: SpanBinding[] = [];
+
+  for (const phrase of requiredPhrases(req, bindings)) {
+    const resolution = resolveBinding(phrase, bindings);
+    if (resolution.status === 'bound') {
+      resolvedBindings.push(resolution.binding);
+    } else if (resolution.status === 'ambiguous') {
+      ambiguousBindings.push({ phrase, keys: resolution.keys });
+    } else {
+      missingBindings.push(phrase);
+    }
+  }
+
+  if (missingBindings.length > 0 || ambiguousBindings.length > 0) {
+    return { bound: false, missingBindings, ambiguousBindings };
+  }
+
+  return { bound: true, bindings: resolvedBindings };
+}
+
+// Helper functions
+
+function hasTrigger(req: Requirement): boolean {
+  return Boolean(req.clauses.when || req.clauses.if);
+}
+
+function detectShape(req: Requirement, bindings: BindingFile): CheckShape | null {
+  if (req.clauses.timingConstraint) {
+    if (hasTrigger(req) && !isCompletionResponse(req, bindings)) {
+      return 'sequence';
+    }
+    return 'latency';
+  }
+
+  const responseText = req.clauses.response.toLowerCase();
+  const hasPercentage = /\b\d+\s*%/.test(responseText) || /fewer than|below|less than/.test(responseText);
+  const hasTimeWindow = /over|per|within/.test(responseText) && /minute|hour|second/.test(responseText);
+  const hasFailureLanguage = /fail|error|unsuccessful/.test(responseText);
+  if (hasPercentage && hasTimeWindow && hasFailureLanguage) {
+    return 'error-rate';
+  }
+
+  return null;
+}
+
+function requiredPhrases(req: Requirement, bindings: BindingFile): string[] {
+  switch (detectShape(req, bindings)) {
+    case 'latency':
+      return [latencyOperationPhrase(req)];
+    case 'error-rate':
+      return [errorRateOperationPhrase(req)];
+    case 'sequence':
+      return [triggerPhrase(req), responsePhrase(req)];
+    case null:
+      return [];
+  }
+}
+
+export function isCompletionResponse(req: Requirement, bindings: BindingFile): boolean {
+  const firstWord = normalizePhrase(responsePhrase(req)).split(' ')[0] ?? '';
+  const verbs = [...DEFAULT_COMPLETION_VERBS, ...(bindings.completionVerbs ?? [])];
+  return verbs.some(verb => normalizePhrase(verb) === firstWord);
+}
+
+function latencyOperationPhrase(req: Requirement): string {
+  if (hasTrigger(req)) return triggerPhrase(req);
+  return systemOrResponsePhrase(req);
+}
+
+function errorRateOperationPhrase(req: Requirement): string {
+  return systemOrResponsePhrase(req);
+}
+
+function systemOrResponsePhrase(req: Requirement): string {
+  return isGenericSystemName(req.clauses.system) ? responsePhrase(req) : req.clauses.system.trim();
+}
+
+function triggerPhrase(req: Requirement): string {
+  return (req.clauses.when || req.clauses.if || '').trim();
+}
+
+// Same timing pattern the parser extracts; rawText is not trusted to be a
+// substring of the response.
+const TIMING_PATTERN = /within\s+\d+(?:\.\d+)?\s*(?:milliseconds?|seconds?|minutes?|ms|s|m)\b/gi;
+
+function responsePhrase(req: Requirement): string {
+  return req.clauses.response.replace(TIMING_PATTERN, ' ').trim().replace(/\s+/g, ' ');
+}
+
+function resolveOrError(
+  req: Requirement,
+  phrase: string,
+  role: 'operation' | 'trigger' | 'response',
+  bindings: BindingFile
+): SpanBinding | CompileError {
+  const resolution = resolveBinding(phrase, bindings);
+  if (resolution.status === 'bound') return resolution.binding;
+  if (resolution.status === 'ambiguous') {
+    return ambiguousBindingError(req, { phrase, keys: resolution.keys });
+  }
+  return {
+    type: 'compile',
+    requirementId: req.id,
+    message: `Cannot resolve ${role} phrase "${phrase}" to a span binding`,
+  };
+}
+
+function ambiguousBindingError(req: Requirement, ambiguity: AmbiguousBinding): CompileError {
+  const keys = ambiguity.keys.map(k => `"${k}"`).join(', ');
+  return {
+    type: 'compile',
+    requirementId: req.id,
+    message: `ambiguous binding: "${ambiguity.phrase}" matches keys ${keys} of equal length`,
+  };
+}
+
+function buildCheckMetadata(req: Requirement): CheckMetadata {
+  return {
+    requirementId: req.id,
+    requirementText: req.metadata.sourceText ?? rebuildRequirementText(req),
+    filePath: req.metadata.filePath,
+    lineNumber: req.metadata.lineNumber,
+    requirementNumber: req.metadata.requirementNumber,
+    criterionNumber: req.metadata.parentRequirement,
+  };
+}
+
+// Only for requirements built in code rather than parsed from a spec file.
+function rebuildRequirementText(req: Requirement): string {
+  const clauses = req.clauses;
+  let text = '';
+
+  if (clauses.where) text += `WHERE ${clauses.where}, `;
+  if (clauses.while) text += `WHILE ${clauses.while}, `;
+  if (clauses.when) text += `WHEN ${clauses.when}, `;
+  if (clauses.if) text += `IF ${clauses.if}, THEN `;
+
+  return text + `THE ${clauses.system} SHALL ${clauses.response}`;
+}

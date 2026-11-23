@@ -72,6 +72,7 @@ export function parseRequirementStatement(
       clauses,
       metadata: {
         lineNumber,
+        sourceText: trimmed,
       },
     };
     
@@ -99,27 +100,32 @@ function extractClauses(text: string): RequirementClauses {
     clauses.while = whileMatch[1].trim();
   }
   
-  const whenMatch = text.match(/WHEN\s+(.+?),\s*THE/i);
+  const whenMatch = text.match(/\bWHEN\s+(.+?),\s*THE\s/);
   if (whenMatch) {
     clauses.when = whenMatch[1].trim();
   }
   
-  const ifMatch = text.match(/IF\s+(.+?),\s*THEN\s+THE/i);
+  const ifMatch = text.match(/\bIF\s+(.+?),\s*THEN\s*,?\s*THE\s/);
   if (ifMatch) {
     clauses.if = ifMatch[1].trim();
   }
   
-  const theMatch = text.match(/THE\s+(.+?)\s+SHALL/i);
+  // Case-sensitive on purpose: only uppercase THE, at the start or after a
+  // clause comma, opens the system name, so a lowercase "the" inside a
+  // WHEN/IF clause stays part of that clause.
+  const theMatch = text.match(/(?:^|,\s*(?:THEN\s*,?\s*)?)THE\s(.*?)\bSHALL\b(.*)$/);
   if (!theMatch) {
     throw new Error('Could not extract system from THE clause');
   }
   clauses.system = theMatch[1].trim();
-  
-  const shallMatch = text.match(/SHALL\s+(.+)/i);
-  if (!shallMatch) {
-    throw new Error('Could not extract response from SHALL clause');
+  if (clauses.system.length === 0) {
+    throw new Error('Missing system name between THE and SHALL');
   }
-  clauses.response = shallMatch[1].trim();
+
+  clauses.response = theMatch[2].trim();
+  if (clauses.response.length === 0) {
+    throw new Error('Missing response after SHALL');
+  }
   
   return clauses as RequirementClauses;
 }

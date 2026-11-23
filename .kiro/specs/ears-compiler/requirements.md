@@ -77,7 +77,7 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 2. WHEN a binding file contains a phrase mapping with span name and optional attribute filters, THE Check_Compiler SHALL store the complete binding
 3. WHEN a binding file is syntactically invalid, THE Check_Compiler SHALL return a descriptive error with line number
 4. WHEN a requirement references a phrase not defined in the binding file, THE Check_Compiler SHALL classify the requirement as unbound
-5. THE Check_Compiler SHALL require an explicit binding for every system name and event name mentioned in requirements
+5. THE Check_Compiler SHALL require an explicit binding for every phrase that decides what a check measures (the operation, trigger event or response event), and SHALL NOT require a binding for a generic system name ("system", "service", "application", "app", with or without a leading "the")
 6. THE binding file format SHALL be simple, deterministic, and human-readable (JSON or YAML)
 
 ### Requirement 5: Classify Requirement Observability
