@@ -52,4 +52,36 @@ describe('Dogfooding: this repository\'s own specs', () => {
       }
     });
   });
+
+  // **Validates: Requirements 1.16, 1.17**
+  describe('criterion numbers in the ears-compiler spec', () => {
+    const file = join(specsDir, 'ears-compiler', 'requirements.md');
+    const { requirements } = parseRequirements({ markdown: readFileSync(file, 'utf8') });
+
+    it('gives every requirement an "N.M" number with parent N, unique within the file', () => {
+      expect(requirements.length).toBeGreaterThan(0);
+      for (const req of requirements) {
+        const where = `line ${req.metadata.lineNumber}: ${req.metadata.sourceText}`;
+        expect(req.metadata.requirementNumber, where).toMatch(/^\d+\.\d+$/);
+        expect(req.metadata.parentRequirement, where).toBe(req.metadata.requirementNumber?.split('.')[0]);
+      }
+      const numbers = requirements.map(r => r.metadata.requirementNumber);
+      expect(new Set(numbers).size).toBe(numbers.length);
+    });
+  });
+
+  // **Validates: Requirements 1.9, 1.18**
+  describe('quoted timing examples in the ears-compiler spec', () => {
+    const file = join(specsDir, 'ears-compiler', 'requirements.md');
+    const { requirements } = parseRequirements({ markdown: readFileSync(file, 'utf8') });
+
+    it.each([
+      ['1.9', 'WHEN a requirement contains timing constraints like "within 2 seconds"'],
+      ['1.18', 'WHEN a timing phrase such as "within 2 seconds" appears only inside double-quoted text'],
+    ])('criterion %s has no timing constraint', (_criterion, prefix) => {
+      const matches = requirements.filter(req => req.metadata.sourceText?.startsWith(prefix));
+      expect(matches).toHaveLength(1);
+      expect(matches[0].clauses.timingConstraint).toBeUndefined();
+    });
+  });
 });

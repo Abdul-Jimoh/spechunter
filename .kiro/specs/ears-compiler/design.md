@@ -123,8 +123,9 @@ type TimeUnit = 'ms' | 'milliseconds' | 's' | 'seconds' | 'm' | 'minutes';
 interface RequirementMetadata {
   filePath?: string;
   lineNumber: number;
-  requirementNumber?: string; // e.g., "1", "3.2"
-  parentRequirement?: string; // For acceptance criteria
+  sourceText?: string;        // The statement verbatim, list number removed
+  requirementNumber?: string; // Criterion number "N.M", e.g. "3.2" (see "Criterion Numbers")
+  parentRequirement?: string; // Requirement number "N", e.g. "3"
   userStory?: string;         // Parent user story text
 }
 ```
@@ -182,6 +183,40 @@ Decisions:
 - Skipped lines do not consume a requirement id.
 
 On this spec's own requirements.md the rule gives 0 parse errors and 12 skipped lines (3.1, 3.2, 3.3, 6.9, 8.1–8.7, 13.1).
+
+#### Criterion Numbers
+
+Before this rule the parser never set `requirementNumber` or `parentRequirement`, so a check could not say which criterion it came from (requirements 1.10, 11.4). `parseRequirements` now tracks the current requirement number while it walks the lines:
+
+1. A heading line matching `/^#{1,6}\s+Requirement\s+(\d+)\b/` (case-sensitive "Requirement", any heading level) sets the current requirement number to N.
+2. Any other heading of level 1 to 3 (`/^#{1,3}\s/`, for example "## Glossary" or "### Notes") clears it. Headings of level 4 to 6, such as "#### Acceptance Criteria", leave it unchanged.
+3. For each numbered line that becomes a requirement, M is the list number from `/^(\d+)\./`. When a current requirement number N exists, the parser sets `metadata.requirementNumber = "N.M"` and `metadata.parentRequirement = "N"`.
+4. **Criteria outside any requirement heading** (before the first Requirement_Heading, or after a level 1–3 heading that is not one) get neither field. Both stay `undefined`; the parser does not invent a number, and the compiler copies the absence through. (Requirements 1.16, 1.17)
+
+Skipped property lines and parse errors carry no numbers; `SkippedLine` and `ParseError` are unchanged. `parseRequirementStatement` is unchanged, because a single statement has no surrounding headings. Requirement ids stay `req-K`; the numbers are metadata, not ids. Two lists under one heading can repeat a number such as "2.1"; the parser reports what the markdown says and does not deduplicate.
+
+On this spec's requirements.md every parsed requirement sits under a "### Requirement N" heading, so every one gets a number.
+
+#### IF Without THEN
+
+A statement such as `IF the gateway is down, THE system SHALL retry` used to parse as **ubiquitous**: the IF clause regex needs `, THEN`, failed silently, and the THE rule then matched after the comma, dropping the condition. The parser now treats it as malformed (requirement 1.15):
+
+- In `parseRequirementStatement`, after the missing-SHALL check and after masking double-quoted text (the same masking `extractClauses` uses), if the masked statement matches `/^IF\s/` (uppercase, case-sensitive) and contains no `/\bTHEN\b/`, return a `ParseError` with the line number, the line as `context`, and the message `Unwanted-event requirement starting with IF requires THEN: expected "IF <condition>, THEN THE <system> SHALL <response>"`.
+- A THEN that appears only inside double quotes does not count.
+- Lowercase "if" at the start is not an IF clause and parses as before.
+- Scope: only statements that **start** with IF. An IF clause later in a complex statement (`WHERE x, IF y, THE …`) is not covered by this rule; that gap is listed under Open Questions.
+
+Requirements 1.5 and 1.8 need no rewording: 1.5 already defines the pattern with THEN, and 1.8 already requires a descriptive error for malformed syntax; 1.15 makes this case explicit. A search of this spec's requirements.md, the steering files and `test/fixtures/requirements.md` found no numbered IF line without THEN, so dogfooding keeps 0 errors.
+
+#### Quoted Text Holds No Timing Constraint
+
+`extractTimingConstraint` matched the raw statement, so criterion 1.9 (`… timing constraints like "within 2 seconds" or "within 200ms", THE EARS_Parser SHALL …`) got a 2-second timing constraint from its own example. Since task 15.2, clause extraction masks double-quoted text; `extractTimingConstraint` now applies the same masking before matching (requirement 1.18):
+
+- The masking is one shared helper in `src/ears/parser.ts` (replace each `"[^"]*"` with a placeholder) used by both `extractClauses` and `extractTimingConstraint`.
+- A timing phrase inside double quotes is ignored; an unquoted one in the same statement is still extracted, and its `rawText` is the unquoted match.
+- On this spec, criteria 1.9 and 1.18 get no timing constraint.
+
+The compiler's `responsePhrase` still strips every `within N unit` match, quoted or not, before binding resolution. That only affects the text used to look up a binding, and is left as is.
 
 ### 2. Pretty Printer
 
@@ -405,8 +440,8 @@ interface CheckMetadata {
   requirementText: string;
   filePath?: string;
   lineNumber?: number;
-  requirementNumber?: string;
-  criterionNumber?: string;
+  requirementNumber?: string;   // From Requirement.metadata.parentRequirement, e.g. "3"
+  criterionNumber?: string;     // From Requirement.metadata.requirementNumber, e.g. "3.1"
 }
 
 interface UnobservableRequirement {
@@ -419,10 +454,12 @@ interface UnboundRequirement {
   missingBindings: string[];    // Phrase names not found in binding file
 }
 
-type CompileError = 
-  | ParseError 
-  | BindingError 
-  | { type: 'compile'; requirementId: string; message: string };
+interface CompileError {
+  type: 'compile';
+  requirementId: string;
+  requirementText: string;      // Same text as CheckMetadata.requirementText (see below)
+  message: string;
+}
 ```
 
 #### Core Functions
@@ -436,7 +473,7 @@ function classifyRequirement(req: Requirement, bindings: BindingFile):
   { observable: true; shape: CheckShape } |
   { observable: false; reason: string } |
   { unbound: true; missingBindings: string[] } |
-  { ambiguous: true; ambiguousBindings: AmbiguousBinding[] };
+  { ambiguous: true; ambiguousBindings: AmbiguousBinding[]; missingBindings: string[] };
 
 type CheckShape = 'latency' | 'error-rate' | 'sequence';
 
@@ -462,6 +499,65 @@ function resolveRequirementBindings(req: Requirement, bindings: BindingFile):
 ```
 
 `classifyRequirement` returns `observable: true` with only the shape. `compileRequirements` then calls the matching `compile*Check` function to build the check. When `resolveRequirementBindings` reports any ambiguous phrase, `classifyRequirement` returns the `ambiguous` result, even if other phrases are also missing. It returns `unbound` only when nothing is ambiguous. `compileRequirements` turns each entry of `ambiguousBindings` into one compile error, `ambiguous binding: "<phrase>" matches keys "<key>", "<key>" of equal length`, and does not list the requirement as unbound.
+
+**Ambiguous and missing phrases together.** Before this rule, a requirement with one ambiguous phrase and one missing phrase reported only the ambiguity, and the missing phrase was lost. Now the `ambiguous` result also carries `missingBindings` (empty when nothing is missing), and `compileRequirements` emits, in this order:
+
+1. one `ambiguous binding: …` compile error per ambiguous phrase, in phrase order;
+2. one compile error per missing phrase, in phrase order, with the message `missing binding: "<phrase>" matches no binding key`.
+
+The requirement goes only into `errors`. It is **not** also listed in `unbound`, so Property 21's rule is unchanged: every requirement lands in exactly one of `checks`, `unobservable`, `unbound` or `errors`, and a requirement in `errors` may contribute several entries. A requirement whose phrases are all missing (nothing ambiguous) is still `unbound`, not an error. (Requirements 4.12, 4.13)
+
+This option was chosen over "ambiguity errors plus an `unbound` entry" because that would put one requirement in two buckets and break the exclusive-bucket rule that the dashboard's counts rely on, and over "one combined error" because the existing one-error-per-ambiguous-phrase format and its tests stay unchanged.
+
+**Compile error text.** Every `CompileError` carries `requirementText`, built by the same helper as `CheckMetadata.requirementText`: `req.metadata.sourceText` when present (the verbatim statement), otherwise the text rebuilt from the clauses (requirements 9.5, 9.6). The compile errors are built in these places in `src/checks/compiler.ts`, and all of them set it:
+
+| Builder | Message (start) |
+|---|---|
+| `compileLatencyCheck` | `Latency check requires a timing constraint` |
+| `compileErrorRateCheck` | `Cannot extract threshold percentage from error-rate requirement` |
+| `compileErrorRateCheck` | `Cannot extract time window from error-rate requirement` |
+| `compileSequenceCheck` | `Sequence check requires a timing constraint` |
+| `compileSequenceCheck` | `conflicting correlation attributes for requirement …` |
+| `resolveOrError` (called by all three `compile*Check` functions) | `Cannot resolve <role> phrase "<phrase>" to a span binding` |
+| `ambiguousBindingError` (from `compileRequirements` and `resolveOrError`) | `ambiguous binding: …` |
+| missing-binding error helper (from `compileRequirements`, new with 4.12) | `missing binding: …` |
+
+The "must specify an errorCondition" compile error was removed in task 7.9 and no longer exists. A shared constructor, for example `compileError(req, message)`, keeps the field from being forgotten at a new site.
+
+**Error-rate window parsing.** The old window regex captured any word after the number (`(\w+)`), so "over any 2-hours window" captured "hours", failed the `=== 'hour'` test and became 2 minutes, and "over any 5-day window" became 5 minutes. `compileErrorRateCheck` now uses one pattern for every form (requirement 6.13):
+
+```
+/\b(?:over\s+(?:any\s+)?|per\s+)(\d+)(?:\s*-\s*|\s+)(second|minute|hour)s?\b(?:\s+window)?/i
+```
+
+- Lead-ins: "over N …", "over any N …", "per N …"; the word "window" after the unit is optional.
+- Joiner between number and unit: a hyphen (spaces around it allowed) or whitespace.
+- Unit: second, minute or hour, singular or plural, case-insensitive. The unit is normalised by dropping the trailing "s" and lowercasing before it is compared.
+- Result: seconds give `{ value: N, unit: 's' }`; minutes give `{ value: N, unit: 'm' }`; hours give `{ value: N * 60, unit: 'm' }`. `rawText` is the matched text.
+
+| Text | timeWindow |
+|---|---|
+| over any 2-hour window | 120 m |
+| over 2 hours | 120 m |
+| over any 2-hours window | 120 m |
+| per 5-minute window | 5 m |
+| over any 5 minutes window | 5 m |
+| over 30 seconds | 30 s |
+
+Any other unit (day, week, ms) does not match, so the compiler returns the existing `Cannot extract time window from error-rate requirement` compile error instead of silently using minutes (requirement 6.14). Classification (`detectShape`) is unchanged.
+
+**Ambiguous timing.** When `detectShape` finds no shape, `classifyRequirement` checks the response clause for an Ambiguous_Timing_Word before choosing the reason (requirement 9.3):
+
+- Word list (`AMBIGUOUS_TIMING_WORDS` in `src/checks/compiler.ts`): `quickly`, `promptly`, `fast`, `as soon as possible`, `immediately`, `in a timely manner`, `reasonable time`. The task list named the first six; `reasonable time` is included because requirement 9.3 named it from the start.
+- Matching: case-insensitive; whole words, so the characters before and after the match must not be a letter, digit, underscore or hyphen ("breakfast" and "fast-check" do not match); runs of whitespace inside a multi-word entry match any whitespace run; double-quoted text in the response is masked first.
+- Reason: exactly `ambiguous timing constraint`. Otherwise the reason stays `No supported check shape matches this requirement`.
+- Only unobservable requirements are affected. "SHALL respond quickly within 2 seconds" has a timing constraint, so it is still a latency check.
+
+Example: fixture requirement 2.3, "IF the payment gateway is unreachable, THEN THE system SHALL tell the shopper quickly", is unobservable with reason `ambiguous timing constraint`.
+
+**Check ids for repeated requirement ids.** Requirement ids come from the caller and can repeat (the same requirement listed twice, or ids built from numbers that recur across files). `compileRequirements` keeps check ids unique within one result: the first check for an id uses the id itself, and later ones get `#2`, `#3`, … (the counter keeps going until it finds an unused id, so a literal input id such as `x#2` cannot collide). `metadata.requirementId` always keeps the original, unsuffixed id. Suffixing is per call, so compiling the same input twice gives the same ids. (Requirement 11.5) Covered by `test/batch.test.ts` ("gives a repeated requirement a #2 check id and keeps the original requirement id in metadata"), the Property 10 unique-id tests and "handles repeated requirement ids entry by entry and suffixes repeated check ids" in `test/checks/compiler.property.test.ts`, and the repeated-requirement case in `test/determinism.property.test.ts`.
+
+**Check metadata numbers.** `buildCheckMetadata` copies `parentRequirement` into `CheckMetadata.requirementNumber` and `requirementNumber` into `CheckMetadata.criterionNumber`, so a check from criterion 3.1 has `requirementNumber: "3"` and `criterionNumber: "3.1"`. Each field is left absent when its source is absent. (The code before this change copied the two fields the other way round. No parser output set them, so only tests that build requirements in code depended on the old mapping: the metadata test in `test/checks/compiler.test.ts` and Property 10 in `test/checks/compiler.property.test.ts`. Task 17.2 updates both.) (Requirement 11.6)
 
 `compileErrorRateCheck` does not require `errorCondition` on the operation's binding. When the binding has a rule, the compiler copies it to `ErrorRateCheck.errorCondition`. When it has none, the field is left absent and the evaluator falls back to span status.
 
@@ -496,11 +592,11 @@ The compile error message has the form `conflicting correlation attributes for r
 - Response clause mentions a distinct event/action
 - Example: "WHEN an order is placed, THE system SHALL send confirmation within 5 seconds"
 
-**Unobservable Reasons:**
-- "No supported check shape matches this requirement"
-- "Timing constraint is ambiguous (e.g., 'quickly', 'reasonable time')"
-- "Requirement describes internal state not exposed in telemetry"
-- "Requirement is organizational/process-oriented, not system behavior"
+**Unobservable Reasons** (exact strings the compiler returns today):
+- `ambiguous timing constraint`: no shape matched and the response clause contains an Ambiguous_Timing_Word (see "Ambiguous timing" above)
+- `No supported check shape matches this requirement`: every other unobservable requirement
+
+Reasons such as "describes internal state not exposed in telemetry" or "organizational, not system behavior" would need a classifier the compiler does not have; they are not produced.
 
 #### Binding Resolution
 
@@ -715,7 +811,7 @@ Example serialized latency check:
       "filePath": ".kiro/specs/auth/requirements.md",
       "lineNumber": 42,
       "requirementNumber": "3",
-      "criterionNumber": "1"
+      "criterionNumber": "3.1"
     }
   }
 }
@@ -808,7 +904,7 @@ A second config, `tsconfig.test.json`, closes the gap:
 ```
 test/
   ears/
-    parser.test.ts                  # Parser unit tests (incl. FOR ALL skipping, own-spec error/skip counts)
+    parser.test.ts                  # Parser unit tests (incl. FOR ALL skipping, own-spec error/skip counts, criterion numbers, IF without THEN, quoted timing)
     parser.property.test.ts         # Properties 2, 3, 4, 20
     pretty-printer.test.ts
     pretty-printer.property.test.ts # Property 1
@@ -816,7 +912,7 @@ test/
     bindings.test.ts                # Binding loader unit tests
     bindings.property.test.ts       # Properties 5, 23
     binding-resolution.test.ts      # Binding resolution examples
-    compiler.test.ts                # Compiler unit tests (incl. decimal percentages, correlation conflicts)
+    compiler.test.ts                # Compiler unit tests (incl. decimal percentages, correlation conflicts, window units, ambiguous timing, compile error text, mixed ambiguous/missing, metadata numbers)
     compiler.property.test.ts       # Properties 6, 7, 8, 10, 21, 24
     serializer.test.ts
     serializer.property.test.ts     # Property 9
@@ -884,7 +980,14 @@ interface BindingError {
   lineNumber?: number;
 }
 
-type EARSCompilerError = ParseError | BindingError | { type: 'compile'; requirementId: string; message: string };
+interface CompileError {
+  type: 'compile';
+  requirementId: string;
+  requirementText: string;    // Verbatim source text, or text rebuilt from clauses
+  message: string;
+}
+
+type EARSCompilerError = ParseError | BindingError | CompileError;
 ```
 
 ### Error Examples
@@ -906,10 +1009,21 @@ Expected: { "spanName": "...", "attributes": [...] }
 Invalid errorCondition for phrase "checkout": expected exactly one of equals, notEquals, gte, lte; found gte, lte
 ```
 
+**Parse Error (IF without THEN):**
+```
+Parse error at line 12: Unwanted-event requirement starting with IF requires THEN: expected "IF <condition>, THEN THE <system> SHALL <response>"
+Context: "3. IF the gateway is down, THE system SHALL retry the charge"
+```
+
 **Compile Error:**
 ```
-Compile error for requirement req-001: Cannot extract timing constraint from ambiguous phrase "quickly"
+Compile error for requirement req-006: missing binding: "a refund is issued" matches no binding key
+Requirement: "WHEN a refund is issued, THE system SHALL notify the cart item owner within 10 seconds"
 ```
+
+With keys "cart" and "item" bound and nothing matching "a refund is issued", this is the second of two errors for the requirement; the first is `ambiguous binding: "notify the cart item owner" matches keys "cart", "item" of equal length`.
+
+A requirement with vague timing such as "quickly" is not a compile error; it is unobservable with reason `ambiguous timing constraint`.
 
 ## Migration and Compatibility
 
@@ -1032,9 +1146,9 @@ The parser, compiler, and evaluator have **zero runtime dependencies** beyond No
 
 ### Property 4: Error reporting for malformed requirements
 
-*For any* requirement string missing the SHALL keyword or with invalid EARS syntax, the parser should return a descriptive error with line number information
+*For any* requirement string missing the SHALL keyword or with invalid EARS syntax, the parser should return a descriptive error with line number information. This includes, *for any* condition, system and response words, a statement starting with IF that has no THEN outside double-quoted text (with or without a THEN inside quotes): the result is a parse error whose message contains "requires THEN", never a requirement
 
-**Validates: Requirements 1.8, 9.1, 9.2**
+**Validates: Requirements 1.8, 1.15, 9.1, 9.2**
 
 ### Property 5: Binding resolution determinism
 
@@ -1068,9 +1182,9 @@ The parser, compiler, and evaluator have **zero runtime dependencies** beyond No
 
 ### Property 10: Metadata traceability
 
-*For any* compiled check, the metadata should include the original requirement text, file path, line number, and a unique identifier
+*For any* compiled check, the metadata should include the original requirement text, file path, line number, and a unique identifier; and *for any* optional `requirementNumber` and `parentRequirement` on the source requirement, the check's `criterionNumber` equals the requirement's `requirementNumber` and the check's `requirementNumber` equals the requirement's `parentRequirement` (each absent when its source is absent)
 
-**Validates: Requirements 11.1, 11.2, 11.3, 11.4, 11.5**
+**Validates: Requirements 11.1, 11.2, 11.3, 11.4, 11.5, 11.6**
 
 ### Property 11: Reference evaluator determinism
 
@@ -1134,9 +1248,9 @@ The parser, compiler, and evaluator have **zero runtime dependencies** beyond No
 
 ### Property 21: Batch compilation completeness
 
-*For any* collection of parsed requirements, batch compilation should return all compiled checks, all unobservable requirements with reasons, all unbound requirements with missing bindings, and all compilation errors
+*For any* collection of parsed requirements, batch compilation should return all compiled checks, all unobservable requirements with reasons, all unbound requirements with missing bindings, and all compilation errors. Every requirement lands in exactly one of `checks`, `unobservable`, `unbound` or `errors`; a requirement in `errors` may contribute several entries (one per ambiguous phrase, then one per missing phrase when both kinds occur), and every compile error's `requirementText` is non-empty
 
-**Validates: Requirements 10.4, 10.5**
+**Validates: Requirements 4.12, 4.13, 9.6, 10.4, 10.5**
 
 ### Property 22: Error span classification
 
@@ -1178,4 +1292,6 @@ The parser, compiler, and evaluator have **zero runtime dependencies** beyond No
 4. **Check ID generation**: Should check IDs be deterministic (hash of requirement text) or random UUIDs?
 
 5. **Phrase extraction heuristics**: How aggressive should the compiler be in extracting phrases from requirements? Should "user authentication" and "authentication" be treated as the same phrase?
+
+6. **IF without THEN inside complex statements**: The IF-without-THEN parse error (requirement 1.15) covers statements that start with IF. A complex statement such as `WHERE x, IF y, THE system SHALL z` still loses its IF clause silently. Should the rule extend to an IF clause after a WHERE or WHILE clause?
 

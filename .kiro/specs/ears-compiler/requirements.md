@@ -30,6 +30,9 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 - **Skipped_Entry**: An item in the `skipped` list of a ParseResult, holding the 1-based line number, the trimmed line text and the reason a line was neither parsed nor reported as an error (reason "property" for a Property_Line)
 - **Related_Response**: For a trigger span of a sequence check, a span matching the response binding that is a different span from the trigger and is in the same trace as the trigger (no correlation attribute) or carries the same correlation attribute value as the trigger
 - **Streaming evaluator**: The phase 2 component that evaluates checks over incoming spans in rolling windows
+- **Requirement_Heading**: A markdown heading whose text starts with the word "Requirement" followed by a whole number N, such as "### Requirement 3: Payments"
+- **Required_Phrase**: A clause phrase that decides what a check measures (the operation, the trigger event or the response event) and therefore needs a binding
+- **Ambiguous_Timing_Word**: One of the words or phrases quickly, promptly, fast, as soon as possible, immediately, in a timely manner and reasonable time, matched case-insensitively as whole words
 
 ## Requirements
 
@@ -53,6 +56,10 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 12. WHEN the EARS_Parser adds a Skipped_Entry, THE EARS_Parser SHALL set the entry's line number to the 1-based line of the Property_Line in the markdown file and the entry's text to the trimmed line
 13. WHEN the EARS_Parser skips a Property_Line, THE EARS_Parser SHALL leave the Property_Line out of the ParseResult's requirements list and errors list
 14. WHEN a markdown file contains no Property_Line, THE EARS_Parser SHALL return an empty skipped list
+15. IF a requirement statement starts with the keyword "IF" and contains no "THEN" keyword outside double-quoted text, THEN THE EARS_Parser SHALL return a parse error with the line number whose message contains "requires THEN"
+16. WHEN a numbered criterion with list number M appears under a Requirement_Heading for requirement N, THE EARS_Parser SHALL set the criterion's requirementNumber to "N.M" and the criterion's parentRequirement to "N"
+17. WHEN a numbered criterion appears before the first Requirement_Heading or after a heading of level 1 to 3 that is not a Requirement_Heading, THE EARS_Parser SHALL leave the criterion's requirementNumber and parentRequirement unset
+18. WHEN a timing phrase such as "within 2 seconds" appears only inside double-quoted text, THE EARS_Parser SHALL leave the requirement without a timing constraint
 
 ### Requirement 2: Pretty Print Requirements
 
@@ -96,6 +103,8 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 9. IF a binding's errorCondition contains zero operators or more than one operator from equals, notEquals, gte and lte, THEN THE Check_Compiler SHALL return a binding error whose message names the phrase and the operators found
 10. IF a binding's errorCondition contains a key other than attribute, equals, notEquals, gte and lte, THEN THE Check_Compiler SHALL return a binding error whose message names the phrase and the unknown key
 11. IF a binding's errorCondition has a gte or lte operand that is not a number, or an equals or notEquals operand that is not a string, number or boolean, THEN THE Check_Compiler SHALL return a binding error whose message names the phrase and the operator
+12. WHEN a requirement has at least one ambiguous Required_Phrase and at least one Required_Phrase with no matching binding key, THE Check_Compiler SHALL return one compile error per ambiguous phrase followed by one compile error per missing phrase
+13. WHEN the Check_Compiler returns one or more compile errors for a requirement, THE Check_Compiler SHALL leave the requirement out of the checks list, the unobservable list and the unbound list
 
 ### Requirement 5: Classify Requirement Observability
 
@@ -129,6 +138,8 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 10. WHEN an error-rate requirement states its threshold as a percentage such as "2%" or "0.5%" or "1.25%", THE Check_Compiler SHALL set the error-rate check's threshold percentage to the full number written before the percent sign including any decimal part (2 or 0.5 or 1.25)
 11. IF the trigger binding and the response binding of a sequence requirement both declare a correlationAttribute and the two values differ, THEN THE Check_Compiler SHALL return a compile error whose message contains "conflicting correlation attributes" and names both attribute values and the requirement id
 12. WHEN the trigger binding and the response binding of a sequence requirement declare equal correlationAttribute values or at most one of the two bindings declares a correlationAttribute, THE Check_Compiler SHALL compile the sequence check with at most one distinct correlation attribute name
+13. WHEN an error-rate requirement states its window as a whole number N followed by the unit second, minute or hour in singular or plural form and joined to N by a space or a hyphen (as in "2-hour", "2 hours", "2-hours", "5-minute" or "30 seconds"), THE Check_Compiler SHALL set the error-rate check's time window to N seconds, N minutes or N × 60 minutes respectively
+14. IF the Check_Compiler compiles an error-rate check and the response clause contains no window phrase in the form given by criterion 6.13, THEN THE Check_Compiler SHALL return a compile error whose message contains "Cannot extract time window"
 
 ### Requirement 7: Implement Reference Evaluator
 
@@ -170,9 +181,10 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 
 1. WHEN a requirement statement is syntactically invalid, THE EARS_Parser SHALL return an error with the line number and specific syntax issue
 2. WHEN a requirement is missing required EARS keywords like "SHALL", THE EARS_Parser SHALL return an error indicating the missing keyword
-3. WHEN a requirement contains ambiguous timing constraints like "quickly" or "reasonable time", THE Check_Compiler SHALL classify it as unobservable with reason "ambiguous timing constraint"
+3. WHEN a requirement matches no supported Check_Shape and the requirement's response clause contains an Ambiguous_Timing_Word outside double-quoted text, THE Check_Compiler SHALL classify the requirement as unobservable with reason "ambiguous timing constraint"
 4. WHEN a requirement references systems or events not defined in the binding file, THE Check_Compiler SHALL report the requirement as unbound and SHALL NOT compile a check for it
 5. WHEN the Check_Compiler encounters an internal error during compilation, THE Check_Compiler SHALL return a descriptive error message with the requirement text
+6. WHEN the Check_Compiler returns a compile error for a requirement, THE Check_Compiler SHALL set the error's requirementText to the requirement's verbatim source text, or to the text rebuilt from the requirement's clauses when the requirement has no source text
 
 ### Requirement 10: Support Batch Processing
 
@@ -197,6 +209,7 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 3. WHEN a check is compiled from a requirement, THE Check_Compiler SHALL include the requirement's line number in the check metadata
 4. WHEN a check is compiled from a numbered acceptance criterion, THE Check_Compiler SHALL include the requirement number and criterion number in the check metadata
 5. THE Check_Compiler SHALL assign a unique identifier to each compiled check
+6. WHEN a check is compiled from a requirement, THE Check_Compiler SHALL set the check metadata's requirementNumber to the requirement's parentRequirement and the check metadata's criterionNumber to the requirement's requirementNumber, leaving each field unset when its source is unset
 
 ### Requirement 12: Ensure Type Safety and Purity
 

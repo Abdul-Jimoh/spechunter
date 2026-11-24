@@ -107,6 +107,36 @@ describe('Parser Property Tests', () => {
       { numRuns: 100 }
     );
   });
+
+  // Feature: ears-compiler, Property 4: Error reporting for malformed requirements
+  // **Validates: Requirements 1.8, 1.15, 9.1, 9.2**
+  it('Property 4: rejects an IF statement with no THEN outside double quotes', () => {
+    // Lowercase words cannot form THEN, so the only THEN is the optional quoted one.
+    const word = fc.stringMatching(/^[a-z]{1,8}$/);
+    const phrase = fc.array(word, { minLength: 1, maxLength: 4 }).map((ws) => ws.join(' '));
+    const quotedThen = fc.constantFrom('', ' "THEN"', ' "IF x, THEN THE y SHALL z"');
+
+    fc.assert(
+      fc.property(
+        phrase,
+        quotedThen,
+        phrase,
+        phrase,
+        fc.integer({ min: 1, max: 500 }),
+        (condition, quote, system, response, lineNumber) => {
+          const text = `IF ${condition}${quote}, THE ${system} SHALL ${response}`;
+          const result = parseRequirementStatement(text, lineNumber);
+          expect('type' in result).toBe(true);
+          if ('type' in result) {
+            expect(result.type).toBe('parse');
+            expect(result.lineNumber).toBe(lineNumber);
+            expect(result.message).toContain('requires THEN');
+          }
+        }
+      ),
+      { numRuns: 100 }
+    );
+  });
 });
 
 // Feature: ears-compiler, Property 20: Batch processing completeness

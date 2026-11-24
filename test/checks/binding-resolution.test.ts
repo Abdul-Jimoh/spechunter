@@ -177,6 +177,7 @@ describe('Longest key and ambiguity', () => {
     expect(classifyRequirement(r, bindings)).toEqual({
       ambiguous: true,
       ambiguousBindings: [{ phrase: 'a payment receipt fails', keys: ['payment', 'receipt'] }],
+      missingBindings: [],
     });
 
     const result = compileRequirements({ requirements: [r], bindings });

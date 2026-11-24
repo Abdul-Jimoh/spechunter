@@ -95,7 +95,7 @@ export interface UnboundRequirement {
 }
 
 export type CompileError =
-  | { type: 'compile'; requirementId: string; message: string };
+  | { type: 'compile'; requirementId: string; requirementText: string; message: string };
 
 export interface CompileResult {
   checks: CompiledCheck[];

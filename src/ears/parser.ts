@@ -17,16 +17,31 @@ export function parseRequirements(input: ParseInput): ParseResult {
   
   const lines = input.markdown.split('\n');
   let currentLineNumber = 0;
+  // "N" from the enclosing "### Requirement N" heading, if any.
+  let currentRequirement: string | undefined;
   
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     currentLineNumber = i + 1;
     
-    if (line.length === 0 || line.startsWith('#')) {
+    if (line.startsWith('#')) {
+      const heading = line.match(/^#{1,6}\s+Requirement\s+(\d+)\b/);
+      if (heading) {
+        currentRequirement = heading[1];
+      } else if (/^#{1,3}\s/.test(line)) {
+        // Level 4-6 headings such as "#### Acceptance Criteria" sit inside a
+        // requirement, so only level 1-3 headings end it.
+        currentRequirement = undefined;
+      }
+      continue;
+    }
+
+    if (line.length === 0) {
       continue;
     }
     
-    if (line.match(/^\d+\./)) {
+    const listNumber = line.match(/^(\d+)\./);
+    if (listNumber) {
       // Correctness properties are not EARS; skip them here rather than in
       // parseRequirementStatement so single-statement parsing stays unchanged.
       const statement = line.replace(/^\d+\.\s*/, '');
@@ -42,6 +57,10 @@ export function parseRequirements(input: ParseInput): ParseResult {
       } else {
         if (input.filePath) {
           result.metadata.filePath = input.filePath;
+        }
+        if (currentRequirement !== undefined) {
+          result.metadata.requirementNumber = `${currentRequirement}.${listNumber[1]}`;
+          result.metadata.parentRequirement = currentRequirement;
         }
         requirements.push(result);
       }
@@ -62,6 +81,18 @@ export function parseRequirementStatement(
     return {
       type: 'parse',
       message: "Missing required keyword 'SHALL'",
+      lineNumber,
+      context: text,
+    };
+  }
+
+  // Without this, the IF clause regex fails silently and the line parses as
+  // ubiquitous with its condition dropped.
+  const masked = maskQuoted(trimmed).text;
+  if (/^IF\s/.test(masked) && !/\bTHEN\b/.test(masked)) {
+    return {
+      type: 'parse',
+      message: 'Unwanted-event requirement starting with IF requires THEN: expected "IF <condition>, THEN THE <system> SHALL <response>"',
       lineNumber,
       context: text,
     };
@@ -97,15 +128,25 @@ export function parseRequirementStatement(
   }
 }
 
-function extractClauses(source: string): RequirementClauses {
-  // Double-quoted text is literal: specs quote EARS templates such as
-  // "IF <condition>, THEN THE <system> SHALL <response>", and their keywords
-  // must not open clauses. Quotes are swapped for placeholders while matching
-  // and put back in every extracted clause.
+export interface MaskedText {
+  text: string;
+  restore: (s: string) => string;
+}
+
+// Double-quoted text is literal: specs quote EARS templates such as
+// "IF <condition>, THEN THE <system> SHALL <response>", and their keywords
+// must not count. Quotes are swapped for placeholders while matching;
+// `restore` puts them back.
+export function maskQuoted(source: string): MaskedText {
   const quoted: string[] = [];
   const text = source.replace(/"[^"]*"/g, match => `\u0000${quoted.push(match) - 1}\u0000`);
-  const clauses = extractMaskedClauses(text);
   const restore = (s: string): string => s.replace(/\u0000(\d+)\u0000/g, (_, i: string) => quoted[Number(i)]);
+  return { text, restore };
+}
+
+function extractClauses(source: string): RequirementClauses {
+  const { text, restore } = maskQuoted(source);
+  const clauses = extractMaskedClauses(text);
   for (const key of ['where', 'while', 'when', 'if', 'system', 'response'] as const) {
     const value = clauses[key];
     if (value !== undefined) {
@@ -159,7 +200,8 @@ function extractMaskedClauses(text: string): RequirementClauses {
 }
 
 export function extractTimingConstraint(text: string): TimingConstraint | null {
-  const match = text.match(/within\s+(\d+(?:\.\d+)?)\s*(milliseconds?|seconds?|minutes?|ms|s|m)\b/i);
+  // A quoted timing phrase is an example, not a constraint (requirement 1.18).
+  const match = maskQuoted(text).text.match(/within\s+(\d+(?:\.\d+)?)\s*(milliseconds?|seconds?|minutes?|ms|s|m)\b/i);
   
   if (!match) {
     return null;

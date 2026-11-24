@@ -509,11 +509,95 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - Verify deterministic behavior in all components
     - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6_
 
-- [-] 17. Final checkpoint - All implementation complete
+- [x] 17. Final checkpoint - All implementation complete
   - Run all tests: `npm test`
   - Verify all tests pass
   - Make a local commit: `git add -A && git commit -m "Phase 4: Batch processing, fixtures, and final integration"`
   - Report tests passing and credits used
+
+**Compiler gap fixes (17.1–17.9)**
+
+- [x] 17.1 Accept plural and hyphenated error-rate window units
+  - In `src/checks/compiler.ts` `compileErrorRateCheck` (about lines 177–194), replace the three-branch window regex and the `windowUnit === 'hour'` test with the single pattern in design.md "Error-rate window parsing": lead-in "over", "over any" or "per"; number; hyphen or whitespace; `second|minute|hour` with optional trailing "s"; optional "window"
+  - Normalise the captured unit (lowercase, trailing "s" removed) before mapping: second → `{ value: N, unit: 's' }`, minute → `{ value: N, unit: 'm' }`, hour → `{ value: N * 60, unit: 'm' }`; keep `rawText` as the matched text
+  - Any other unit (for example "5-day") no longer falls through to minutes; it returns the existing `Cannot extract time window from error-rate requirement` compile error
+  - design.md already describes this change (this spec revision); do not edit it
+  - Tests in `test/checks/compiler.test.ts`: a table-driven test over second/minute/hour × singular/plural × hyphen/space × "over any … window"/"per … window"/"over …", asserting value and unit, including "2-hour", "2 hours", "2-hours" (all 120 m, asserted not to be 2), "5-minute" (5 m) and "30 seconds" (30 s); one test that "over any 5-day window" with "seconds" elsewhere in the response returns the time-window compile error
+  - _Requirements: 6.2, 6.6, 6.13, 6.14_
+
+- [x] 17.2 Set requirement and criterion numbers
+  - Parser: in `src/ears/parser.ts` `parseRequirements`, track the current requirement number as described in design.md "Criterion Numbers": a heading matching `/^#{1,6}\s+Requirement\s+(\d+)\b/` sets N; any other heading of level 1–3 clears it; level 4–6 headings keep it. For each numbered line that becomes a requirement, set `metadata.requirementNumber = "N.M"` (M from the list number) and `metadata.parentRequirement = "N"` when N is set; leave both unset otherwise. `parseRequirementStatement` is unchanged
+  - Compiler: in `src/checks/compiler.ts` `buildCheckMetadata`, set `requirementNumber: req.metadata.parentRequirement` and `criterionNumber: req.metadata.requirementNumber` (the current code has them the other way round)
+  - Update the tests that relied on the old mapping: the metadata test in `test/checks/compiler.test.ts` (around line 751, `requirementNumber: '3'`) and the Property 10 assertion in `test/checks/compiler.property.test.ts` (around line 422)
+  - Extend Property 10 in `test/checks/compiler.property.test.ts`: generate optional `requirementNumber` and `parentRequirement` and assert `check.metadata.criterionNumber === req.metadata.requirementNumber` and `check.metadata.requirementNumber === req.metadata.parentRequirement`; keep at least 100 runs
+  - design.md already describes this change (this spec revision); do not edit it
+  - Tests in `test/ears/parser.test.ts`: criteria under "### Requirement 3: X" get "3.1", "3.2" and parent "3"; a second heading switches N; "#### Acceptance Criteria" keeps N; a criterion before any requirement heading and one after "## Glossary" get neither field; parse errors and skipped lines are unaffected; update any existing `toEqual` on parsed metadata that now gains the two fields
+  - Compiler metadata test in `test/checks/compiler.test.ts`: parse a markdown snippet with "### Requirement 3" and criterion 1, compile it, and assert `requirementNumber: "3"`, `criterionNumber: "3.1"`
+  - Dogfood check in `test/dogfood.test.ts`: for `.kiro/specs/ears-compiler/requirements.md`, every parsed requirement has `requirementNumber` matching `/^\d+\.\d+$/` and `parentRequirement` equal to the part before the dot
+  - _Requirements: 1.10, 1.16, 1.17, 11.4, 11.6_
+
+- [x] 17.3 Report ambiguous timing as its own unobservable reason
+  - In `src/checks/compiler.ts`, add `AMBIGUOUS_TIMING_WORDS` with the list in design.md "Ambiguous timing" (quickly, promptly, fast, as soon as possible, immediately, in a timely manner, reasonable time)
+  - In `classifyRequirement`, when `detectShape` returns null, mask double-quoted text in the response clause and test it against the list (case-insensitive, whole words, neighbours not letter/digit/underscore/hyphen, whitespace runs in multi-word entries match any whitespace run); on a match return reason exactly `ambiguous timing constraint`, otherwise keep `No supported check shape matches this requirement`
+  - Shape detection is unchanged: a requirement with a timing constraint and an ambiguous word is still compiled
+  - design.md already describes this change (this spec revision); do not edit it
+  - Tests in `test/checks/compiler.test.ts`: one test per word (seven), case variation ("Quickly"), multi-word entries with extra spaces, and negatives ("breakfast", "fast-check", a quoted "quickly", "respond quickly within 2 seconds" compiling to latency)
+  - In `test/fixtures.test.ts`, assert that fixture requirement 2.3 ("tell the shopper quickly") is unobservable with reason `ambiguous timing constraint` and that the state-driven requirement keeps the "No supported check shape" reason
+  - _Requirements: 5.6, 9.3_
+
+- [x] 17.4 Put the requirement text on every compile error
+  - In `src/checks/types.ts`, add `requirementText: string` to the `CompileError` compile variant
+  - In `src/checks/compiler.ts`, add one constructor (for example `compileError(req, message)`) that fills `requirementText` from the same helper as `CheckMetadata.requirementText` (`sourceText`, else the rebuilt text), and use it at every site in design.md's "Compile error text" table: `compileLatencyCheck`, both `compileErrorRateCheck` errors, both `compileSequenceCheck` errors, `resolveOrError` and `ambiguousBindingError`
+  - The missing-errorCondition compile error no longer exists (removed in task 7.9), so it needs no test
+  - design.md already describes this change (this spec revision); do not edit it
+  - Tests in `test/checks/compiler.test.ts`, one per path, each asserting `requirementText` equals the requirement's verbatim `sourceText`: ambiguous binding, conflicting correlation, unresolved phrase (`resolveOrError`), missing percentage, missing time window, latency and sequence without a timing constraint; plus one code-built requirement without `sourceText` that gets the rebuilt text
+  - Update any test that compares a whole compile error with `toEqual` (check `test/checks/compiler.test.ts` and `test/batch.test.ts`)
+  - _Requirements: 9.5, 9.6_
+
+- [x] 17.5 Report ambiguous and missing bindings together
+  - In `src/checks/compiler.ts`, add `missingBindings: string[]` to the `ambiguous` classification result and fill it from `resolveRequirementBindings`
+  - In `compileRequirements`, after the existing one-error-per-ambiguous-phrase loop, push one compile error per missing phrase with the message `missing binding: "<phrase>" matches no binding key`, built with the 17.4 constructor so it carries `requirementText`; do not add the requirement to `unbound`
+  - A requirement with only missing phrases stays `unbound`; a requirement with only ambiguous phrases is unchanged
+  - design.md already describes this change, including the updated Property 21 (this spec revision); do not edit it
+  - Tests in `test/checks/compiler.test.ts`: the mixed case (ambiguous trigger, missing response, and the reverse) gives the ambiguity error first and the missing error second with exact messages, no `unbound` entry and no check
+  - In `test/checks/compiler.property.test.ts` Property 21, add a mixed item arbitrary (one phrase matching two equal-length keys, the other matching none) to `itemArb`, and assert every compile error has a non-empty `requirementText`; the exclusive-bucket assertions stay as they are
+  - In `test/batch.test.ts`, confirm the bucket-count test still passes; change nothing else there unless it fails
+  - _Requirements: 4.12, 4.13, 9.6, 10.4_
+
+- [x] 17.6 Make IF without THEN a parse error
+  - In `src/ears/parser.ts`, move the double-quote masking used by `extractClauses` into a shared helper, and in `parseRequirementStatement`, after the missing-SHALL check, return a `ParseError` (line number, line as `context`) when the masked statement matches `/^IF\s/` and has no `/\bTHEN\b/`; message as in design.md "IF Without THEN" (contains "requires THEN")
+  - A THEN only inside double quotes does not count; lowercase "if" is unaffected; complex statements with a later IF clause are out of scope (design.md Open Question 6)
+  - Pre-check done for this task: no numbered IF line without THEN exists in `.kiro/specs/ears-compiler/requirements.md`, `.kiro/steering/*.md` or `test/fixtures/requirements.md`, so no spec line needed rewording and dogfooding should keep 0 errors; requirements 1.5 and 1.8 stay as written and 1.15 covers the case
+  - design.md already describes this change (this spec revision); do not edit it
+  - Tests in `test/ears/parser.test.ts`: "IF the gateway is down, THE system SHALL retry" is a parse error with the line number and "requires THEN"; the same line with `, THEN THE` parses as unwanted-event; an IF line whose only THEN is inside quotes is an error; lowercase "if …, THE system SHALL …" parses as before; in a batch, the error is collected and later lines still parse
+  - In `test/ears/parser.property.test.ts`, extend Property 4 with a generated IF-without-THEN case (lowercase word phrases, optional quoted THEN) that asserts unconditionally that the result is a parse error with line number and "requires THEN"
+  - _Requirements: 1.5, 1.8, 1.15, 9.1_
+
+- [x] 17.7 Ignore timing phrases inside double quotes
+  - In `src/ears/parser.ts` `extractTimingConstraint`, apply the shared masking helper from 17.6 before matching, so only unquoted timing phrases count; `rawText` is the unquoted match
+  - design.md already describes this change (this spec revision); do not edit it
+  - Tests in `test/ears/parser.test.ts`: `like "within 2 seconds"` gives null; unquoted "within 2 seconds" still gives 2 s; a statement with a quoted "within 2 seconds" and an unquoted "within 500 ms" gives 500 ms with that `rawText`
+  - In `test/dogfood.test.ts`, assert that criteria 1.9 (line 53 today) and 1.18 (line 62 today) of `.kiro/specs/ears-compiler/requirements.md` have no `timingConstraint`; find them by `sourceText` prefix rather than line number so later edits to the file do not break the test
+  - _Requirements: 1.9, 1.18, 3.2, 3.3_
+
+- [x] 17.8 Confirm the duplicate-id rule matches the code
+  - design.md now documents the rule under "Check ids for repeated requirement ids" (this spec revision): the first check keeps the id, later ones get `#2`, `#3`, …, and `metadata.requirementId` keeps the original; do not edit design.md again
+  - Read `uniqueCheckId` in `src/checks/compiler.ts` and confirm the description matches; change no code
+  - Tests (existing, no new ones): `test/batch.test.ts` "gives a repeated requirement a #2 check id and keeps the original requirement id in metadata"; `test/checks/compiler.property.test.ts` "assigns a unique id to every compiled check in a compile result" and "handles repeated requirement ids entry by entry and suffixes repeated check ids"; the repeated-requirement case in `test/determinism.property.test.ts`; run them with `npx vitest --run test/batch.test.ts test/checks/compiler.property.test.ts test/determinism.property.test.ts`
+  - _Requirements: 11.5_
+
+- [x] 17.9 Remove the leftover console.log
+  - In `test/checks/compiler.test.ts` (line 146, in "should compile requirement with "fewer than N% ... over N minutes""), delete the `if (… result.type === 'compile') console.log(…)` block
+  - No replacement assertion is needed: the following `toMatchObject` fails with a diff that already shows the compile error's `type` and `message`
+  - design.md needs no change for this task
+  - Tests: the edited test still passes, and `grep -rn "console\." test/` finds no other debug output
+  - _Requirements: 12.11_
+
+- [-] 17.10 Checkpoint - Compiler gaps fixed
+  - Run `npm test` three times; all three runs must be green
+  - Make a local commit with exactly the message "Fix compiler gaps"
+  - Do NOT push
+  - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes
 
@@ -560,7 +644,13 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     { "id": 23, "tasks": ["14.2", "14.3", "14.4", "15.1"] },
     { "id": 24, "tasks": ["15.2", "16.1"] },
     { "id": 25, "tasks": ["16.2", "16.3"] },
-    { "id": 26, "tasks": ["17"] }
+    { "id": 26, "tasks": ["17.6", "17.8", "17.9"] },
+    { "id": 27, "tasks": ["17.1", "17.7"] },
+    { "id": 28, "tasks": ["17.3"] },
+    { "id": 29, "tasks": ["17.4"] },
+    { "id": 30, "tasks": ["17.5"] },
+    { "id": 31, "tasks": ["17.2"] },
+    { "id": 32, "tasks": ["17.10"] }
   ]
 }
 ```

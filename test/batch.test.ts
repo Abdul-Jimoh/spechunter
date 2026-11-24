@@ -207,3 +207,31 @@ describe('batch compilation', () => {
     expect(placements).toBe(input.length);
   });
 });
+
+describe('batch compilation with ambiguous and missing bindings', () => {
+  const lines = [
+    '1. WHEN a cart item is added, THE system SHALL send a refund notice within 10 seconds', // mixed
+    '2. WHEN a refund is issued, THE system SHALL respond within 5 seconds', // missing only
+    '3. WHEN a cart item is added, THE system SHALL notify the cart item owner within 10 seconds', // ambiguous only
+  ];
+  const parsed = parseRequirements({ markdown: lines.join('\n') });
+  const [mixed, missingOnly, ambiguousOnly] = parsed.requirements;
+  const result = compileRequirements({ requirements: parsed.requirements, bindings: COMPILE_BINDINGS });
+
+  it('reports the mixed requirement as errors only, ambiguity before missing, in input order', () => {
+    expect(parsed.errors).toEqual([]);
+    expect(result.errors.map(e => [e.requirementId, e.message])).toEqual([
+      [mixed.id, 'ambiguous binding: "a cart item is added" matches keys "cart", "item" of equal length'],
+      [mixed.id, 'missing binding: "send a refund notice" matches no binding key'],
+      [ambiguousOnly.id, 'ambiguous binding: "a cart item is added" matches keys "cart", "item" of equal length'],
+      [ambiguousOnly.id, 'ambiguous binding: "notify the cart item owner" matches keys "cart", "item" of equal length'],
+    ]);
+    for (const e of result.errors) expect(e.requirementText.length).toBeGreaterThan(0);
+  });
+
+  it('keeps the missing-only requirement unbound and the mixed one out of unbound', () => {
+    expect(result.unbound).toEqual([{ requirement: missingOnly, missingBindings: ['a refund is issued'] }]);
+    expect(result.checks).toEqual([]);
+    expect(result.unobservable).toEqual([]);
+  });
+});

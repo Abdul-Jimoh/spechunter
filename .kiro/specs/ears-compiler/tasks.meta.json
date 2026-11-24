@@ -752,6 +752,11 @@
         "executionId": "24a3f2af-2052-4297-a71f-b8d8908d8312",
         "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
         "timestamp": 1795554791103
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795555363036
       }
     ],
     "9. Implement Reference Evaluator Core": [
@@ -947,6 +952,171 @@
         "executionId": "24a3f2af-2052-4297-a71f-b8d8908d8312",
         "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
         "timestamp": 1795554778321
+      }
+    ],
+    "17.1 Accept plural and hyphenated error-rate window units": [
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557617225
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557974505
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795558268635
+      }
+    ],
+    "17.2 Set requirement and criterion numbers": [
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557617302
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795559740089
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795560085470
+      }
+    ],
+    "17.3 Report ambiguous timing as its own unobservable reason": [
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557617363
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795558274333
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795558777830
+      }
+    ],
+    "17.4 Put the requirement text on every compile error": [
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557617429
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795558784576
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795559129247
+      }
+    ],
+    "17.5 Report ambiguous and missing bindings together": [
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557617482
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795559135425
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795559732715
+      }
+    ],
+    "17.6 Make IF without THEN a parse error": [
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557617549
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557629250
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557968102
+      }
+    ],
+    "17.7 Ignore timing phrases inside double quotes": [
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557617613
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557974128
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795558269233
+      }
+    ],
+    "17.8 Confirm the duplicate-id rule matches the code": [
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557617682
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557630146
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557967919
+      }
+    ],
+    "17.9 Remove the leftover console.log": [
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557617747
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557630644
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557966050
+      }
+    ],
+    "17.10 Checkpoint - Compiler gaps fixed": [
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795557617808
+      },
+      {
+        "executionId": "4341866a-964d-45a9-82d5-34f4647aba04",
+        "chatSessionId": "sess_6bbe5cfb-b307-4573-adf5-089abb378c0b",
+        "timestamp": 1795560091204
       }
     ]
   }

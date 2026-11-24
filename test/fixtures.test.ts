@@ -96,6 +96,15 @@ describe('fixtures', () => {
     expect(compiled.unbound).toHaveLength(1);
     expect(compiled.unbound[0]!.missingBindings).toEqual(['a shopper applies a gift card']);
   });
+  it('reports requirement 2.3 as ambiguous timing and the maintenance banner as having no shape', () => {
+    const reasonFor = (pattern: string) =>
+      compiled.unobservable.find((u) => u.requirement.pattern === pattern)?.reason;
+    const quickly = compiled.unobservable.find((u) =>
+      u.requirement.metadata.sourceText?.startsWith('IF the payment gateway is unreachable'),
+    );
+    expect(quickly?.reason).toBe('ambiguous timing constraint');
+    expect(reasonFor('state-driven')).toBe('No supported check shape matches this requirement');
+  });
 
   it('product page latency is violated by the one slow page', () => {
     const result = evaluateFor('WHEN a shopper opens the product page');

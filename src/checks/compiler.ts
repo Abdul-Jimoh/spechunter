@@ -1,4 +1,5 @@
 import type { Requirement, TimingConstraint } from '../ears/types.js';
+import { maskQuoted } from '../ears/parser.js';
 import type {
   CompileInput,
   CompileResult,
@@ -40,6 +41,7 @@ export interface AmbiguousBinding {
 interface AmbiguousClassification {
   ambiguous: true;
   ambiguousBindings: AmbiguousBinding[];
+  missingBindings: string[];
 }
 
 type Classification =
@@ -47,6 +49,26 @@ type Classification =
   | UnobservableClassification
   | UnboundClassification
   | AmbiguousClassification;
+
+export const AMBIGUOUS_TIMING_WORDS: readonly string[] = [
+  'quickly',
+  'promptly',
+  'fast',
+  'as soon as possible',
+  'immediately',
+  'in a timely manner',
+  'reasonable time',
+];
+
+// Hyphen counts as a word character so "fast-check" is not the word "fast".
+const AMBIGUOUS_TIMING_PATTERN = new RegExp(
+  `(?<![\\p{L}\\p{N}_-])(?:${AMBIGUOUS_TIMING_WORDS.map(w => w.split(' ').join('\\s+')).join('|')})(?![\\p{L}\\p{N}_-])`,
+  'iu',
+);
+
+export function hasAmbiguousTimingWord(response: string): boolean {
+  return AMBIGUOUS_TIMING_PATTERN.test(maskQuoted(response).text);
+}
 
 export const GENERIC_SYSTEM_NAMES: readonly string[] = ['system', 'service', 'application', 'app'];
 
@@ -68,6 +90,10 @@ export function compileRequirements(input: CompileInput): CompileResult {
     if ('ambiguous' in classification) {
       for (const ambiguity of classification.ambiguousBindings) {
         errors.push(ambiguousBindingError(req, ambiguity));
+      }
+      // Errors only, not also unbound, so each requirement stays in exactly one bucket.
+      for (const phrase of classification.missingBindings) {
+        errors.push(missingBindingError(req, phrase));
       }
     } else if ('unbound' in classification) {
       unbound.push({
@@ -120,14 +146,20 @@ export function classifyRequirement(req: Requirement, bindings: BindingFile): Cl
   if (shape === null) {
     return {
       observable: false,
-      reason: 'No supported check shape matches this requirement',
+      reason: hasAmbiguousTimingWord(req.clauses.response)
+        ? 'ambiguous timing constraint'
+        : 'No supported check shape matches this requirement',
     };
   }
 
   const bindingResult = resolveRequirementBindings(req, bindings);
   if (!bindingResult.bound) {
     if (bindingResult.ambiguousBindings.length > 0) {
-      return { ambiguous: true, ambiguousBindings: bindingResult.ambiguousBindings };
+      return {
+        ambiguous: true,
+        ambiguousBindings: bindingResult.ambiguousBindings,
+        missingBindings: bindingResult.missingBindings,
+      };
     }
     return { unbound: true, missingBindings: bindingResult.missingBindings };
   }
@@ -137,11 +169,7 @@ export function classifyRequirement(req: Requirement, bindings: BindingFile): Cl
 
 export function compileLatencyCheck(req: Requirement, bindings: BindingFile): LatencyCheck | CompileError {
   if (!req.clauses.timingConstraint) {
-    return {
-      type: 'compile',
-      requirementId: req.id,
-      message: 'Latency check requires a timing constraint',
-    };
+    return compileError(req, 'Latency check requires a timing constraint');
   }
 
   const operationPhrase = latencyOperationPhrase(req);
@@ -163,42 +191,29 @@ export function compileErrorRateCheck(req: Requirement, bindings: BindingFile): 
   // Extract threshold percentage
   const percentMatch = responseText.match(/(\d+(?:\.\d+)?)\s*%/);
   if (!percentMatch) {
-    return {
-      type: 'compile',
-      requirementId: req.id,
-      message: 'Cannot extract threshold percentage from error-rate requirement',
-    };
+    return compileError(req, 'Cannot extract threshold percentage from error-rate requirement');
   }
   const thresholdPercentage = Number.parseFloat(percentMatch[1]);
 
   // Extract time window
-  const timeWindowMatch = responseText.match(/over\s+(?:any\s+)?(\d+)-?(\w+)\s+window|over\s+(\d+)\s+(minute|second|hour)s?|per\s+(\d+)-?(minute|second|hour)\s+window/i);
+  // The unit is restricted to second/minute/hour so that "5-day" fails instead of silently becoming minutes.
+  const timeWindowMatch = responseText.match(
+    /\b(?:over\s+(?:any\s+)?|per\s+)(\d+)(?:\s*-\s*|\s+)(second|minute|hour)s?\b(?:\s+window)?/i,
+  );
   if (!timeWindowMatch) {
-    return {
-      type: 'compile',
-      requirementId: req.id,
-      message: 'Cannot extract time window from error-rate requirement',
-    };
+    return compileError(req, 'Cannot extract time window from error-rate requirement');
   }
 
-  const windowValue = parseInt(timeWindowMatch[1] || timeWindowMatch[3] || timeWindowMatch[5], 10);
-  const windowUnit = (timeWindowMatch[2] || timeWindowMatch[4] || timeWindowMatch[6]).toLowerCase();
-  
-  // Convert to standard time unit
-  let unit: 'ms' | 'milliseconds' | 's' | 'seconds' | 'm' | 'minutes';
-  if (windowUnit === 'second' || windowUnit === 's') {
-    unit = 's';
-  } else if (windowUnit === 'minute' || windowUnit === 'm') {
-    unit = 'm';
-  } else {
-    unit = 'm'; // hours are stored as minutes; the value is multiplied by 60 below
-  }
+  const windowValue = parseInt(timeWindowMatch[1], 10);
+  const windowUnit = timeWindowMatch[2].toLowerCase().replace(/s$/, '');
 
-  const timeWindow: TimingConstraint = {
-    value: windowUnit === 'hour' ? windowValue * 60 : windowValue,
-    unit,
-    rawText: timeWindowMatch[0],
-  };
+  // Hours are stored as minutes because TimingConstraint has no hour unit.
+  const timeWindow: TimingConstraint =
+    windowUnit === 'second'
+      ? { value: windowValue, unit: 's', rawText: timeWindowMatch[0] }
+      : windowUnit === 'minute'
+        ? { value: windowValue, unit: 'm', rawText: timeWindowMatch[0] }
+        : { value: windowValue * 60, unit: 'm', rawText: timeWindowMatch[0] };
 
   const operationPhrase = errorRateOperationPhrase(req);
   const spanBinding = resolveOrError(req, operationPhrase, 'operation', bindings);
@@ -222,11 +237,7 @@ export function compileErrorRateCheck(req: Requirement, bindings: BindingFile): 
 
 export function compileSequenceCheck(req: Requirement, bindings: BindingFile): SequenceCheck | CompileError {
   if (!req.clauses.timingConstraint) {
-    return {
-      type: 'compile',
-      requirementId: req.id,
-      message: 'Sequence check requires a timing constraint',
-    };
+    return compileError(req, 'Sequence check requires a timing constraint');
   }
 
   const triggerBinding = resolveOrError(req, triggerPhrase(req), 'trigger', bindings);
@@ -242,11 +253,10 @@ export function compileSequenceCheck(req: Requirement, bindings: BindingFile): S
     responseCorrelation !== undefined &&
     triggerCorrelation !== responseCorrelation
   ) {
-    return {
-      type: 'compile',
-      requirementId: req.id,
-      message: `conflicting correlation attributes for requirement ${req.id}: trigger binding uses "${triggerCorrelation}", response binding uses "${responseCorrelation}"`,
-    };
+    return compileError(
+      req,
+      `conflicting correlation attributes for requirement ${req.id}: trigger binding uses "${triggerCorrelation}", response binding uses "${responseCorrelation}"`,
+    );
   }
 
   return {
@@ -367,30 +377,35 @@ function resolveOrError(
   if (resolution.status === 'ambiguous') {
     return ambiguousBindingError(req, { phrase, keys: resolution.keys });
   }
-  return {
-    type: 'compile',
-    requirementId: req.id,
-    message: `Cannot resolve ${role} phrase "${phrase}" to a span binding`,
-  };
+  return compileError(req, `Cannot resolve ${role} phrase "${phrase}" to a span binding`);
 }
 
 function ambiguousBindingError(req: Requirement, ambiguity: AmbiguousBinding): CompileError {
   const keys = ambiguity.keys.map(k => `"${k}"`).join(', ');
-  return {
-    type: 'compile',
-    requirementId: req.id,
-    message: `ambiguous binding: "${ambiguity.phrase}" matches keys ${keys} of equal length`,
-  };
+  return compileError(req, `ambiguous binding: "${ambiguity.phrase}" matches keys ${keys} of equal length`);
+}
+
+function missingBindingError(req: Requirement, phrase: string): CompileError {
+  return compileError(req, `missing binding: "${phrase}" matches no binding key`);
+}
+
+// Every compile error goes through here so none is built without requirementText.
+function compileError(req: Requirement, message: string): CompileError {
+  return { type: 'compile', requirementId: req.id, requirementText: requirementText(req), message };
+}
+
+function requirementText(req: Requirement): string {
+  return req.metadata.sourceText ?? rebuildRequirementText(req);
 }
 
 function buildCheckMetadata(req: Requirement): CheckMetadata {
   return {
     requirementId: req.id,
-    requirementText: req.metadata.sourceText ?? rebuildRequirementText(req),
+    requirementText: requirementText(req),
     filePath: req.metadata.filePath,
     lineNumber: req.metadata.lineNumber,
-    requirementNumber: req.metadata.requirementNumber,
-    criterionNumber: req.metadata.parentRequirement,
+    requirementNumber: req.metadata.parentRequirement,
+    criterionNumber: req.metadata.requirementNumber,
   };
 }
 

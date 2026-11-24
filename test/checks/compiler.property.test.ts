@@ -395,19 +395,32 @@ describe('Check Compiler Property Tests', () => {
   });
 
   // Feature: ears-compiler, Property 10: Metadata traceability
-  // **Validates: Requirements 11.1, 11.2, 11.3, 11.4, 11.5**
+  // **Validates: Requirements 11.1, 11.2, 11.3, 11.4, 11.5, 11.6**
 
   describe('Property 10: Metadata traceability', () => {
+    // Parser-shaped numbers ("N.M" and "N"), each optional on its own.
+    const numbersArb = fc
+      .record({
+        n: fc.integer({ min: 1, max: 30 }),
+        m: fc.integer({ min: 1, max: 30 }),
+        hasCriterion: fc.boolean(),
+        hasParent: fc.boolean(),
+      })
+      .map(({ n, m, hasCriterion, hasParent }) => ({
+        requirementNumber: hasCriterion ? `${n}.${m}` : undefined,
+        parentRequirement: hasParent ? String(n) : undefined,
+      }));
+
     it('should preserve traceability fields from requirement to check', () => {
       fc.assert(
         fc.property(
           scenarioArb,
           fc.option(fc.string(), { nil: undefined }),
-          fc.option(fc.string(), { nil: undefined }),
-          ({ req: baseReq, bindings }, filePath, reqNumber) => {
+          numbersArb,
+          ({ req: baseReq, bindings }, filePath, { requirementNumber, parentRequirement }) => {
             const req: Requirement = {
               ...baseReq,
-              metadata: { ...baseReq.metadata, filePath, requirementNumber: reqNumber },
+              metadata: { ...baseReq.metadata, filePath, requirementNumber, parentRequirement },
             };
 
             const result = compileRequirements({ requirements: [req], bindings });
@@ -419,7 +432,8 @@ describe('Check Compiler Property Tests', () => {
             expect(check.metadata.requirementText.length).toBeGreaterThan(0);
             expect(check.metadata.lineNumber).toBe(req.metadata.lineNumber);
             expect(check.metadata.filePath).toBe(filePath);
-            expect(check.metadata.requirementNumber).toBe(reqNumber);
+            expect(check.metadata.criterionNumber).toBe(req.metadata.requirementNumber);
+            expect(check.metadata.requirementNumber).toBe(req.metadata.parentRequirement);
           }
         ),
         { numRuns: 100 }
@@ -461,8 +475,8 @@ describe('Check Compiler Property Tests', () => {
             metadata: {
               ...scenario.req.metadata,
               filePath,
-              requirementNumber: reqNum,
-              parentRequirement: critNum,
+              requirementNumber: `${reqNum}.${critNum}`,
+              parentRequirement: reqNum,
             },
           },
           bindings: scenario.bindings,
@@ -519,7 +533,7 @@ describe('Check Compiler Property Tests', () => {
   });
 
   // Feature: ears-compiler, Property 21: Batch compilation completeness
-  // **Validates: Requirements 10.4, 10.5**
+  // **Validates: Requirements 4.12, 4.13, 9.6, 10.4, 10.5**
 
   describe('Property 21: Batch compilation completeness', () => {
     // One generated requirement plus the bindings it adds to the shared binding file.
@@ -577,6 +591,39 @@ describe('Check Compiler Property Tests', () => {
         },
       }));
 
+    // One sequence phrase matches two "kq" keys of equal length and the other matches none,
+    // in either order. "kz" words are never added as keys by any item.
+    const mixedItemArb: fc.Arbitrary<BatchItem> = fc
+      .integer({ min: 1, max: 4 })
+      .chain(n =>
+        fc.record({
+          keys: fc.uniqueArray(
+            fc
+              .string({ unit: fc.constantFrom(...'abcdefgh'), minLength: n, maxLength: n })
+              .map(s => `kq${s}`),
+            { minLength: 2, maxLength: 2 }
+          ),
+          missingWord: fc.stringMatching(/^kz[a-z]{1,6}$/),
+          ambiguousTrigger: fc.boolean(),
+          timing: timingConstraintArb,
+          line: fc.integer({ min: 1, max: 1000 }),
+        })
+      )
+      .map(({ keys: [k1, k2], missingWord, ambiguousTrigger, timing, line }) => ({
+        req: {
+          id: `mixed-${line}`,
+          pattern: 'event-driven' as EARSPattern,
+          clauses: {
+            when: ambiguousTrigger ? `a ${k1} ${k2} is placed` : `a ${missingWord} is placed`,
+            system: 'system',
+            response: ambiguousTrigger ? `send ${missingWord}` : `send ${k1} ${k2}`,
+            timingConstraint: timing,
+          },
+          metadata: { lineNumber: line },
+        },
+        bindings: { [k1]: { spanName: 'op.k1' }, [k2]: { spanName: 'op.k2' } },
+      }));
+
     // A bound sequence whose bindings name different correlation attributes: one compile error.
     const conflictingItemArb: fc.Arbitrary<BatchItem> = sequenceScenarioArb.map(s => ({
       req: s.req,
@@ -593,6 +640,7 @@ describe('Check Compiler Property Tests', () => {
       unboundItemArb,
       unobservableItemArb,
       ambiguousItemArb,
+      mixedItemArb,
       conflictingItemArb
     );
 
@@ -628,7 +676,7 @@ describe('Check Compiler Property Tests', () => {
           const result = compileRequirements({ requirements, bindings });
           const ids = bucketIds(result);
           const inputIds = new Set(requirements.map(r => r.id));
-          // An ambiguous requirement may produce one error per ambiguous phrase.
+          // An ambiguous requirement may produce one error per ambiguous phrase, then one per missing phrase.
           const errorIds = new Set(ids.errors);
 
           // No requirement appears twice in the same non-error bucket.
@@ -646,7 +694,18 @@ describe('Check Compiler Property Tests', () => {
 
           for (const u of result.unobservable) expect(u.reason.length).toBeGreaterThan(0);
           for (const u of result.unbound) expect(u.missingBindings.length).toBeGreaterThan(0);
-          for (const e of result.errors) expect(e.message.length).toBeGreaterThan(0);
+          for (const e of result.errors) {
+            expect(e.message.length).toBeGreaterThan(0);
+            expect(e.requirementText.length).toBeGreaterThan(0);
+          }
+
+          // Per requirement, ambiguity errors come before missing-binding errors.
+          for (const id of errorIds) {
+            const kinds = result.errors
+              .filter(e => e.requirementId === id)
+              .map(e => (e.message.startsWith('missing binding:') ? 'missing' : 'other'));
+            expect(kinds).toEqual([...kinds].sort((a, b) => (a === b ? 0 : a === 'other' ? -1 : 1)));
+          }
         }),
         { numRuns: 200 }
       );
@@ -690,7 +749,7 @@ describe('Check Compiler Property Tests', () => {
     });
 
     it('generates every bucket across runs', () => {
-      const seen = { checks: 0, unobservable: 0, unbound: 0, errors: 0, multiError: 0 };
+      const seen = { checks: 0, unobservable: 0, unbound: 0, errors: 0, multiError: 0, mixed: 0 };
       fc.assert(
         fc.property(batchArb, ({ requirements, bindings }) => {
           const result = compileRequirements({ requirements, bindings });
@@ -699,6 +758,7 @@ describe('Check Compiler Property Tests', () => {
           if (result.unbound.length) seen.unbound++;
           if (result.errors.length) seen.errors++;
           if (result.errors.length > new Set(result.errors.map(e => e.requirementId)).size) seen.multiError++;
+          if (result.errors.some(e => e.message.startsWith('missing binding:'))) seen.mixed++;
         }),
         { numRuns: 100 }
       );
