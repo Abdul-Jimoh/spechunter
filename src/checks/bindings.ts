@@ -1,3 +1,4 @@
+import { parseErrorConditionRule } from './error-condition.js';
 import type { BindingFile, BindingError, BindingResolution } from './types.js';
 
 export const DEFAULT_COMPLETION_VERBS: readonly string[] = ['respond', 'complete', 'return', 'finish', 'load'];
@@ -81,10 +82,13 @@ function bindingProblem(phrase: string, binding: unknown): string | undefined {
     }
   }
 
-  for (const field of ['errorCondition', 'correlationAttribute'] as const) {
-    if (binding[field] !== undefined && typeof binding[field] !== 'string') {
-      return `Invalid ${field} for phrase "${phrase}": expected a string`;
-    }
+  if (binding.errorCondition !== undefined) {
+    const parsed = parseErrorConditionRule(binding.errorCondition);
+    if (!parsed.ok) return `Invalid errorCondition for phrase "${phrase}": ${parsed.problem}`;
+  }
+
+  if (binding.correlationAttribute !== undefined && typeof binding.correlationAttribute !== 'string') {
+    return `Invalid correlationAttribute for phrase "${phrase}": expected a string`;
   }
 
   return undefined;

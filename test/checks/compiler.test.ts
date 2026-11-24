@@ -17,15 +17,15 @@ describe('Check Compiler', () => {
     bindings: {
       'authentication service': {
         spanName: 'auth.login',
-        errorCondition: 'error',
+        errorCondition: { attribute: 'http.status_code', gte: 500 },
       },
       'checkout service': {
         spanName: 'checkout.process',
-        errorCondition: 'error',
+        errorCondition: { attribute: 'http.status_code', gte: 500 },
       },
       'a user authenticates': {
         spanName: 'auth.login',
-        errorCondition: 'error',
+        errorCondition: { attribute: 'http.status_code', gte: 500 },
       },
       'an order is placed': {
         spanName: 'order.create',
@@ -69,7 +69,7 @@ describe('Check Compiler', () => {
         },
         spanBinding: {
           spanName: 'auth.login',
-          errorCondition: 'error',
+          errorCondition: { attribute: 'http.status_code', gte: 500 },
         },
       });
     });
@@ -157,9 +157,9 @@ describe('Check Compiler', () => {
         minRequestCount: 20,
         spanBinding: {
           spanName: 'checkout.process',
-          errorCondition: 'error',
+          errorCondition: { attribute: 'http.status_code', gte: 500 },
         },
-        errorCondition: 'error',
+        errorCondition: { attribute: 'http.status_code', gte: 500 },
       });
     });
 

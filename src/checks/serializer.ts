@@ -1,15 +1,17 @@
 import type { TimeUnit, TimingConstraint } from '../ears/types.js';
+import { parseErrorConditionRule } from './error-condition.js';
 import type {
   AttributeFilter,
   CheckMetadata,
   CompiledCheck,
+  ErrorConditionRule,
   ErrorRateCheck,
   LatencyCheck,
   SequenceCheck,
   SpanBinding,
 } from './types.js';
 
-export const SERIALIZED_CHECK_VERSION = '1.0';
+export const SERIALIZED_CHECK_VERSION = '2.0';
 
 export interface SerializedCheck {
   version: string;
@@ -67,7 +69,7 @@ function normalizeCheck(check: CompiledCheck): CompiledCheck {
         timeWindow: normalizeTiming(check.timeWindow),
         minRequestCount: check.minRequestCount,
         spanBinding: normalizeBinding(check.spanBinding),
-        errorCondition: check.errorCondition,
+        ...(check.errorCondition !== undefined && { errorCondition: normalizeRule(check.errorCondition) }),
         metadata: normalizeMetadata(check.metadata),
       };
     case 'sequence':
@@ -95,9 +97,16 @@ function normalizeBinding(binding: SpanBinding): SpanBinding {
       return filter;
     });
   }
-  if (binding.errorCondition !== undefined) out.errorCondition = binding.errorCondition;
+  if (binding.errorCondition !== undefined) out.errorCondition = normalizeRule(binding.errorCondition);
   if (binding.correlationAttribute !== undefined) out.correlationAttribute = binding.correlationAttribute;
   return out;
+}
+
+function normalizeRule(rule: ErrorConditionRule): ErrorConditionRule {
+  if (rule.equals !== undefined) return { attribute: rule.attribute, equals: rule.equals };
+  if (rule.notEquals !== undefined) return { attribute: rule.attribute, notEquals: rule.notEquals };
+  if (rule.gte !== undefined) return { attribute: rule.attribute, gte: rule.gte };
+  return { attribute: rule.attribute, lte: rule.lte };
 }
 
 function normalizeMetadata(metadata: CheckMetadata): CheckMetadata {
@@ -187,11 +196,22 @@ function readBinding(value: unknown, path: string): SpanBinding {
   const obj = readRecord(value, path);
   const binding: SpanBinding = { spanName: readNonEmptyString(obj, 'spanName', path) };
   if (obj.attributes !== undefined) binding.attributes = readAttributes(obj.attributes, `${path}.attributes`);
-  const errorCondition = readOptionalString(obj, 'errorCondition', path);
+  const errorCondition = readOptionalRule(obj, 'errorCondition', path);
   if (errorCondition !== undefined) binding.errorCondition = errorCondition;
   const correlationAttribute = readOptionalString(obj, 'correlationAttribute', path);
   if (correlationAttribute !== undefined) binding.correlationAttribute = correlationAttribute;
   return binding;
+}
+
+function readOptionalRule(
+  obj: Record<string, unknown>,
+  key: string,
+  path: string,
+): ErrorConditionRule | undefined {
+  if (obj[key] === undefined) return undefined;
+  const parsed = parseErrorConditionRule(obj[key]);
+  if (!parsed.ok) throw new ValidationError(`Invalid ${path}.${key}: ${parsed.problem}`);
+  return parsed.rule;
 }
 
 function readMetadata(value: unknown, path: string): CheckMetadata {
@@ -252,16 +272,18 @@ function readErrorRate(obj: Record<string, unknown>): ErrorRateCheck {
   if (!Number.isInteger(minRequestCount) || minRequestCount < 0) {
     throw new ValidationError('Invalid check.minRequestCount: expected a non-negative integer');
   }
-  return {
+  const check: ErrorRateCheck = {
     type: 'error-rate',
     id: readNonEmptyString(obj, 'id', 'check'),
     thresholdPercentage,
     timeWindow: readTiming(obj.timeWindow, 'check.timeWindow'),
     minRequestCount,
     spanBinding: readBinding(obj.spanBinding, 'check.spanBinding'),
-    errorCondition: readNonEmptyString(obj, 'errorCondition', 'check'),
     metadata: readMetadata(obj.metadata, 'check.metadata'),
   };
+  const errorCondition = readOptionalRule(obj, 'errorCondition', 'check');
+  if (errorCondition !== undefined) check.errorCondition = errorCondition;
+  return check;
 }
 
 function readSequence(obj: Record<string, unknown>): SequenceCheck {

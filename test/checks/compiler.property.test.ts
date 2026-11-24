@@ -122,7 +122,7 @@ describe('Check Compiler Property Tests', () => {
         },
         metadata: { lineNumber: r.line },
       },
-      bindings: bindingFor([r.key, { spanName: 'op.errors', errorCondition: 'error' }]),
+      bindings: bindingFor([r.key, { spanName: 'op.errors', errorCondition: { attribute: 'http.status_code', gte: 500 } }]),
       expected: { shape: 'error-rate' as const, spanNames: ['op.errors'] },
     }));
 

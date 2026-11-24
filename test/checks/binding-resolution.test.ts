@@ -12,9 +12,9 @@ const demoShopBindings: BindingFile = {
     database: {
       spanName: 'db.query',
       attributes: [{ key: 'db.system', value: 'postgresql' }],
-      errorCondition: 'error',
+      errorCondition: { attribute: 'http.status_code', gte: 500 },
     },
-    payment: { spanName: 'payment.charge', errorCondition: 'error' },
+    payment: { spanName: 'payment.charge', errorCondition: { attribute: 'http.status_code', gte: 500 } },
     order: { spanName: 'order.place', correlationAttribute: 'order.id' },
     'confirmation email': { spanName: 'email.send', correlationAttribute: 'order.id' },
   },

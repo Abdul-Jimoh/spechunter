@@ -223,15 +223,25 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - Add the `ambiguous` result of `classifyRequirement` and the `ambiguousBindings` field of `resolveRequirementBindings` to design.md
     - Remove the stale hour-window conversion comment in `src/checks/compiler.ts`
     - _Requirements: 4.4, 4.5_
+  
+  - [x] 7.9 Replace errorCondition string with an error condition rule
+    - Types: add `ErrorConditionRule` and change `SpanBinding.errorCondition` to `ErrorConditionRule | undefined` and `ErrorRateCheck.errorCondition` to optional `ErrorConditionRule` in `src/checks/types.ts`; add `status?: 'UNSET' | 'OK' | 'ERROR'` to `TraceSpan` in `src/evaluator/types.ts`
+    - Loader: in `src/checks/bindings.ts`, replace the string check for `errorCondition` with rule validation (not an object, missing/empty/non-string `attribute`, zero or several operators, unknown key, non-number `gte`/`lte`, non-primitive `equals`/`notEquals`), each with a message naming the phrase
+    - Compiler: in `src/checks/compiler.ts`, drop the "must specify an errorCondition" compile error; copy the binding's rule to the check when present, otherwise leave it absent
+    - Serializer: in `src/checks/serializer.ts`, bump `SERIALIZED_CHECK_VERSION` to `"2.0"`, accept only `"2.0"`, and read/write the optional rule on `spanBinding` and `ErrorRateCheck` with the same validation as the loader
+    - Evaluator: rewrite `isErrorSpan` in `src/evaluator/reference.ts` to use span status when there is no rule and the rule semantics in design.md otherwise; remove the old flag semantics (absent/false/0/""/"false")
+    - Update existing tests and arbitraries that use a string `errorCondition` (`test/checks/*.test.ts`, `test/evaluator/arbitraries.ts`, `test/evaluator/*.test.ts`) to use rules or span status
+    - New unit tests: each operator (equals, notEquals, gte, lte) including strict typing (`500` vs `"500"`); default status behaviour (ERROR, OK, UNSET, absent); missing attribute under a rule; each invalid rule case in `test/checks/bindings.test.ts`; error-rate compile with and without a rule; serializer rejection of version `"1.0"`; and a span with `http.status_code` 200 that is not an error under `{ "attribute": "http.status_code", "gte": 500 }`
+    - _Requirements: 4.7, 4.8, 4.9, 4.10, 4.11, 6.2, 6.6, 6.8, 6.9, 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.7, 14.8, 14.9, 14.10, 14.11_
 
-- [-] 8. Checkpoint - Compiler and serialization complete
+- [x] 8. Checkpoint - Compiler and serialization complete
   - Run all tests: `npm test`
   - Verify all tests pass
   - Make a local commit: `git add -A && git commit -m "Phase 2: Check compiler and serialization"`
   - Report tests passing and credits used
 
-- [ ] 9. Implement Reference Evaluator Core
-  - [ ] 9.1 Implement evaluation functions
+- [x] 9. Implement Reference Evaluator Core
+  - [x] 9.1 Implement evaluation functions
     - Write `evaluate(input: EvaluateInput): EvaluationResult` in `src/evaluator/reference.ts`
     - Write `evaluateLatency(check: LatencyCheck, traces: TraceSpan[]): EvaluationResult`
     - Write `evaluateErrorRate(check: ErrorRateCheck, traces: TraceSpan[]): EvaluationResult`
@@ -241,7 +251,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - Ensure deterministic evaluation
     - _Requirements: 7.1, 7.2, 7.3, 12.3, 12.6_
   
-  - [ ] 9.2 Write unit tests for reference evaluator
+  - [x] 9.2 Write unit tests for reference evaluator
     - Test latency evaluation with spans under and over threshold
     - Test error-rate evaluation with spans under and over threshold percentage
     - Test sequence evaluation with valid and invalid sequences
@@ -249,7 +259,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - Test time unit conversion (toMilliseconds)
     - _Requirements: 7.1, 7.2, 7.3_
   
-  - [ ] 9.3 Write property test for reference evaluator determinism
+  - [x] 9.3 Write property test for reference evaluator determinism
     - **Property 11: Reference evaluator determinism**
     - **Validates: Requirements 7.3, 12.4, 12.5, 12.6, 13.1**
     - Generate random compiled checks and trace collections
@@ -257,15 +267,21 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - Use fast-check with minimum 100 iterations
     - File: `test/evaluator/reference.property.test.ts`
     - _Requirements: 7.3, 12.4, 12.5, 12.6, 13.1_
+  
+  - [x] 9.4 Make evaluator branch coverage deterministic
+    - Remove the per-type pass/violation coverage assertion from `test/evaluator/reference.property.test.ts`; keep only universal properties there
+    - Add fixed unit examples in `test/evaluator/reference.test.ts` giving one pass and one violation for each of latency, error-rate and sequence
+    - Run `npx vitest --run test/evaluator/reference.property.test.ts` 20 times and report the pass/fail counts
+    - _Requirements: 7.3, 7.4, 7.5, 7.6, 7.7, 13.1_
 
-- [ ] 10. Implement Latency Check Evaluation with Property Tests
-  - [ ] 10.1 Implement latency violation detection
+- [x] 10. Implement Latency Check Evaluation with Property Tests
+  - [x] 10.1 Implement latency violation detection
     - Enhance `evaluateLatency` to detect spans exceeding threshold
     - Return violation with span as evidence
     - Convert threshold to milliseconds for comparison
     - _Requirements: 7.4, 8.1_
   
-  - [ ] 10.2 Write property test for latency violation detection
+  - [x] 10.2 Write property test for latency violation detection
     - **Property 12: Latency violation detection**
     - **Validates: Requirements 7.4, 8.1**
     - Generate latency checks with threshold T
@@ -275,7 +291,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/evaluator/latency.property.test.ts`
     - _Requirements: 7.4, 8.1_
   
-  - [ ] 10.3 Write property test for latency compliance verification
+  - [x] 10.3 Write property test for latency compliance verification
     - **Property 13: Latency compliance verification**
     - **Validates: Requirements 7.7, 8.2**
     - Generate latency checks with threshold T
@@ -285,15 +301,15 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/evaluator/latency.property.test.ts`
     - _Requirements: 7.7, 8.2_
 
-- [ ] 11. Implement Error-Rate Check Evaluation with Property Tests
-  - [ ] 11.1 Implement error-rate violation detection
+- [x] 11. Implement Error-Rate Check Evaluation with Property Tests
+  - [x] 11.1 Implement error-rate violation detection
     - Enhance `evaluateErrorRate` to use sliding window approach
     - For each possible window end time, calculate error percentage
     - Skip windows with fewer than minRequestCount spans
     - Return violation if any window exceeds threshold with error spans as evidence
     - _Requirements: 7.5, 8.3_
   
-  - [ ] 11.2 Write property test for error-rate violation detection
+  - [x] 11.2 Write property test for error-rate violation detection
     - **Property 14: Error-rate violation detection**
     - **Validates: Requirements 7.5, 8.3**
     - Generate error-rate checks with threshold P and window W
@@ -303,7 +319,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/evaluator/error-rate.property.test.ts`
     - _Requirements: 7.5, 8.3_
   
-  - [ ] 11.3 Write property test for error-rate compliance verification
+  - [x] 11.3 Write property test for error-rate compliance verification
     - **Property 15: Error-rate compliance verification**
     - **Validates: Requirements 7.7, 8.4**
     - Generate error-rate checks with threshold P and window W
@@ -313,15 +329,15 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/evaluator/error-rate.property.test.ts`
     - _Requirements: 7.7, 8.4_
 
-- [ ] 12. Implement Sequence Check Evaluation with Property Tests
-  - [ ] 12.1 Implement sequence violation detection
+- [x] 12. Implement Sequence Check Evaluation with Property Tests
+  - [x] 12.1 Implement sequence violation detection
     - Enhance `evaluateSequence` to detect missing or late response events
     - Support same-trace sequences (matching traceId) by default
     - Support cross-trace sequences when correlationAttribute is specified
     - Return violation if response event Y is missing or occurs after time window
     - _Requirements: 7.6, 8.5, 8.7_
   
-  - [ ] 12.2 Write property test for sequence violation detection (timing)
+  - [x] 12.2 Write property test for sequence violation detection (timing)
     - **Property 16: Sequence violation detection (timing)**
     - **Validates: Requirements 7.6, 8.5**
     - Generate sequence checks with events X→Y and time window T
@@ -331,7 +347,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/evaluator/sequence.property.test.ts`
     - _Requirements: 7.6, 8.5_
   
-  - [ ] 12.3 Write property test for sequence violation detection (missing event)
+  - [x] 12.3 Write property test for sequence violation detection (missing event)
     - **Property 17: Sequence violation detection (missing event)**
     - **Validates: Requirements 7.6, 8.7**
     - Generate sequence checks with events X→Y
@@ -341,7 +357,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/evaluator/sequence.property.test.ts`
     - _Requirements: 7.6, 8.7_
   
-  - [ ] 12.4 Write property test for sequence compliance verification
+  - [x] 12.4 Write property test for sequence compliance verification
     - **Property 18: Sequence compliance verification**
     - **Validates: Requirements 7.7, 8.6**
     - Generate sequence checks with events X→Y and time window T
@@ -351,7 +367,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/evaluator/sequence.property.test.ts`
     - _Requirements: 7.7, 8.6_
   
-  - [ ] 12.5 Write property test for violation evidence completeness
+  - [x] 12.5 Write property test for violation evidence completeness
     - **Property 19: Violation evidence completeness**
     - **Validates: Requirements 7.8**
     - Generate checks that will produce violations
@@ -361,26 +377,26 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/evaluator/reference.property.test.ts`
     - _Requirements: 7.8_
 
-- [ ] 13. Checkpoint - Evaluator complete
+- [-] 13. Checkpoint - Evaluator complete
   - Run all tests: `npm test`
   - Verify all tests pass
   - Make a local commit: `git add -A && git commit -m "Phase 3: Reference evaluator"`
   - Report tests passing and credits used
 
 - [ ] 14. Implement Batch Processing
-  - [ ] 14.1 Implement batch operations
+  - [~] 14.1 Implement batch operations
     - Enhance `parseRequirements` to continue on errors and collect all parse errors
     - Enhance `compileRequirements` to continue on errors and collect all compilation errors
     - Return collections of results and errors
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5_
   
-  - [ ] 14.2 Write unit tests for batch processing
+  - [~] 14.2 Write unit tests for batch processing
     - Test batch parsing with mix of valid and invalid requirements
     - Test batch compilation with mix of observable, unobservable, and unbound requirements
     - Verify all results and errors are returned
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5_
   
-  - [ ] 14.3 Write property test for batch processing completeness
+  - [~] 14.3 Write property test for batch processing completeness
     - **Property 20: Batch processing completeness**
     - **Validates: Requirements 10.2, 10.5**
     - Generate collections of valid and invalid requirements
@@ -389,7 +405,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/ears/parser.property.test.ts`
     - _Requirements: 10.2, 10.5_
   
-  - [ ] 14.4 Write property test for batch compilation completeness
+  - [~] 14.4 Write property test for batch compilation completeness
     - **Property 21: Batch compilation completeness**
     - **Validates: Requirements 10.4, 10.5**
     - Generate collections of parsed requirements
@@ -399,7 +415,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - _Requirements: 10.4, 10.5_
 
 - [ ] 15. Create Test Fixtures
-  - [ ] 15.1 Create fixture files
+  - [~] 15.1 Create fixture files
     - Create `test/fixtures/requirements.md` with sample EARS requirements
     - Create `test/fixtures/bindings.json` with sample bindings
     - Create `test/fixtures/traces.json` with synthetic trace data
@@ -407,34 +423,34 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - Include examples of all check shapes
     - _Requirements: 3.2, 3.3_
   
-  - [ ] 15.2 Write dogfooding tests
+  - [~] 15.2 Write dogfooding tests
     - Test parser on repository's own `.kiro/specs/**/requirements.md` files
     - Verify all requirements parse successfully
     - Verify round-trip property holds for real data
     - _Requirements: 3.2, 3.3_
 
 - [ ] 16. Final Integration and Documentation
-  - [ ] 16.1 Create main entry point
+  - [~] 16.1 Create main entry point
     - Create `src/index.ts` exporting all public APIs
     - Export parser, compiler, evaluator, and type definitions
     - Document usage patterns
     - _Requirements: 12.7, 12.8, 12.9_
   
-  - [ ] 16.2 Verify TypeScript strict mode compliance
+  - [~] 16.2 Verify TypeScript strict mode compliance
     - Ensure no `any` types in parser, compiler, or evaluator code
     - Verify all functions have explicit return types
     - Verify all parameters have explicit types
     - Run TypeScript compiler in strict mode and fix any errors
     - _Requirements: 12.10_
   
-  - [ ] 16.3 Verify purity constraints
+  - [~] 16.3 Verify purity constraints
     - Review parser code to ensure no I/O operations
     - Review compiler code to ensure no I/O operations
     - Review evaluator code to ensure no I/O operations
     - Verify deterministic behavior in all components
     - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6_
 
-- [ ] 17. Final checkpoint - All implementation complete
+- [~] 17. Final checkpoint - All implementation complete
   - Run all tests: `npm test`
   - Verify all tests pass
   - Make a local commit: `git add -A && git commit -m "Phase 4: Batch processing, fixtures, and final integration"`
@@ -473,15 +489,17 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     { "id": 11, "tasks": ["8"] },
     { "id": 12, "tasks": ["9.1"] },
     { "id": 13, "tasks": ["9.2", "9.3", "10.1"] },
-    { "id": 14, "tasks": ["10.2", "10.3", "11.1"] },
-    { "id": 15, "tasks": ["11.2", "11.3", "12.1"] },
-    { "id": 16, "tasks": ["12.2", "12.3", "12.4", "12.5"] },
-    { "id": 17, "tasks": ["13"] },
-    { "id": 18, "tasks": ["14.1"] },
-    { "id": 19, "tasks": ["14.2", "14.3", "14.4", "15.1"] },
-    { "id": 20, "tasks": ["15.2", "16.1"] },
-    { "id": 21, "tasks": ["16.2", "16.3"] },
-    { "id": 22, "tasks": ["17"] }
+    { "id": 14, "tasks": ["9.4", "10.3"] },
+    { "id": 15, "tasks": ["7.9"] },
+    { "id": 16, "tasks": ["11.1"] },
+    { "id": 17, "tasks": ["11.2", "11.3", "12.1"] },
+    { "id": 18, "tasks": ["12.2", "12.3", "12.4", "12.5"] },
+    { "id": 19, "tasks": ["13"] },
+    { "id": 20, "tasks": ["14.1"] },
+    { "id": 21, "tasks": ["14.2", "14.3", "14.4", "15.1"] },
+    { "id": 22, "tasks": ["15.2", "16.1"] },
+    { "id": 23, "tasks": ["16.2", "16.3"] },
+    { "id": 24, "tasks": ["17"] }
   ]
 }
 ```

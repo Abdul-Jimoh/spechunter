@@ -5,10 +5,22 @@ export interface AttributeFilter {
   value?: string | number;
 }
 
+export type AttributeValue = string | number | boolean;
+
+export const ERROR_CONDITION_OPERATORS = ['equals', 'notEquals', 'gte', 'lte'] as const;
+export type ErrorConditionOperator = (typeof ERROR_CONDITION_OPERATORS)[number];
+
+// The `?: never` keys make a rule with two operators a type error.
+export type ErrorConditionRule =
+  | { attribute: string; equals: AttributeValue; notEquals?: never; gte?: never; lte?: never }
+  | { attribute: string; notEquals: AttributeValue; equals?: never; gte?: never; lte?: never }
+  | { attribute: string; gte: number; equals?: never; notEquals?: never; lte?: never }
+  | { attribute: string; lte: number; equals?: never; notEquals?: never; gte?: never };
+
 export interface SpanBinding {
   spanName: string;
   attributes?: AttributeFilter[];
-  errorCondition?: string;
+  errorCondition?: ErrorConditionRule;
   correlationAttribute?: string;
 }
 
@@ -57,7 +69,7 @@ export interface ErrorRateCheck {
   timeWindow: TimingConstraint;
   minRequestCount: number;
   spanBinding: SpanBinding;
-  errorCondition: string;
+  errorCondition?: ErrorConditionRule;
   metadata: CheckMetadata;
 }
 

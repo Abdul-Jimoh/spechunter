@@ -8,6 +8,8 @@ export interface TraceSpan {
   endTime: number;
   attributes: Record<string, string | number | boolean>;
   parentSpanId?: string;
+  // OpenTelemetry span status code; absent means UNSET.
+  status?: 'UNSET' | 'OK' | 'ERROR';
 }
 
 export interface ViolationEvidence {

@@ -5,6 +5,7 @@ import { parseRequirements } from '../../src/ears/parser.js';
 import type {
   BindingFile,
   CompiledCheck,
+  ErrorConditionRule,
   ErrorRateCheck,
   LatencyCheck,
   SequenceCheck,
@@ -14,7 +15,7 @@ const latencyCheck: LatencyCheck = {
   type: 'latency',
   id: 'check-001',
   threshold: { value: 2, unit: 's', rawText: 'within 2 seconds' },
-  spanBinding: { spanName: 'auth.login', errorCondition: 'error' },
+  spanBinding: { spanName: 'auth.login' },
   metadata: {
     requirementId: 'req-001',
     requirementText: 'WHEN a user authenticates, THE system SHALL respond within 2 seconds',
@@ -34,9 +35,9 @@ const errorRateCheck: ErrorRateCheck = {
   spanBinding: {
     spanName: 'payment.charge',
     attributes: [{ key: 'payment.provider', value: 'stripe' }, { key: 'http.status_code', value: 500 }, { key: 'retry' }],
-    errorCondition: 'error',
+    errorCondition: { attribute: 'http.status_code', gte: 500 },
   },
-  errorCondition: 'error',
+  errorCondition: { attribute: 'http.status_code', gte: 500 },
   metadata: { requirementId: 'req-002', requirementText: 'THE payment service SHALL keep failures below 1%' },
 };
 
@@ -54,12 +55,12 @@ const sequenceCheck: SequenceCheck = {
 };
 
 const designExample = `{
-  "version": "1.0",
+  "version": "2.0",
   "check": {
     "type": "latency",
     "id": "check-001",
     "threshold": { "value": 2, "unit": "s", "rawText": "within 2 seconds" },
-    "spanBinding": { "spanName": "auth.login", "errorCondition": "error" },
+    "spanBinding": { "spanName": "auth.login" },
     "metadata": {
       "requirementId": "req-001",
       "requirementText": "WHEN a user authenticates, THE system SHALL respond within 2 seconds",
@@ -71,7 +72,7 @@ const designExample = `{
   }
 }`;
 
-function envelope(check: unknown, version: unknown = '1.0'): string {
+function envelope(check: unknown, version: unknown = '2.0'): string {
   return JSON.stringify({ version, check });
 }
 
@@ -97,12 +98,12 @@ describe('Check Serializer', () => {
       ['latency', latencyCheck],
       ['error-rate', errorRateCheck],
       ['sequence', sequenceCheck],
-    ] as const)('serializes a %s check with version "1.0"', (_name, check) => {
+    ] as const)('serializes a %s check with version "2.0"', (_name, check) => {
       const parsed = JSON.parse(serializeCheck(check));
 
-      expect(SERIALIZED_CHECK_VERSION).toBe('1.0');
+      expect(SERIALIZED_CHECK_VERSION).toBe('2.0');
       expect(Object.keys(parsed)).toEqual(['version', 'check']);
-      expect(parsed.version).toBe('1.0');
+      expect(parsed.version).toBe('2.0');
       expect(parsed.check).toEqual(check);
     });
 
@@ -116,7 +117,7 @@ describe('Check Serializer', () => {
           requirementText: latencyCheck.metadata.requirementText,
           requirementId: 'req-001',
         },
-        spanBinding: { errorCondition: 'error', spanName: 'auth.login' },
+        spanBinding: { spanName: 'auth.login' },
         threshold: { rawText: 'within 2 seconds', unit: 's', value: 2 },
         id: 'check-001',
         type: 'latency',
@@ -156,6 +157,49 @@ describe('Check Serializer', () => {
       expect(deserializeCheck(serializeCheck(check))).toStrictEqual(check);
     });
 
+    it.each<[string, ErrorConditionRule]>([
+      ['equals with a number', { attribute: 'http.status_code', equals: 500 }],
+      ['equals with a string', { attribute: 'http.status_code', equals: '500' }],
+      ['equals with a boolean', { attribute: 'payment.declined', equals: true }],
+      ['notEquals with a string', { attribute: 'payment.result', notEquals: 'approved' }],
+      ['notEquals with a number', { attribute: 'http.status_code', notEquals: 200 }],
+      ['notEquals with a boolean', { attribute: 'payment.ok', notEquals: false }],
+      ['gte', { attribute: 'http.status_code', gte: 500 }],
+      ['lte', { attribute: 'inventory.remaining', lte: 0 }],
+    ])('round-trips an error-rate check whose rule uses %s', (_label, rule) => {
+      const check: ErrorRateCheck = {
+        ...errorRateCheck,
+        spanBinding: { spanName: 'payment.charge', errorCondition: rule },
+        errorCondition: rule,
+      };
+      const result = deserializeCheck(serializeCheck(check));
+
+      expect(result).toStrictEqual(check);
+      const operand = Object.entries(rule).find(([key]) => key !== 'attribute')?.[1];
+      const restored = (result as ErrorRateCheck).errorCondition as Record<string, unknown>;
+      const restoredOperand = Object.entries(restored).find(([key]) => key !== 'attribute')?.[1];
+      expect(typeof restoredOperand).toBe(typeof operand);
+    });
+
+    it('round-trips an error-rate check without a rule', () => {
+      const check: ErrorRateCheck = { ...errorRateCheck, spanBinding: { spanName: 'payment.charge' } };
+      delete check.errorCondition;
+      const result = deserializeCheck(serializeCheck(check));
+
+      expect(result).toStrictEqual(check);
+      expect(result).not.toHaveProperty('errorCondition');
+      expect((result as ErrorRateCheck).spanBinding).not.toHaveProperty('errorCondition');
+    });
+
+    it('round-trips a span binding that has a rule', () => {
+      const check: LatencyCheck = {
+        ...latencyCheck,
+        spanBinding: { spanName: 'http.checkout', errorCondition: { attribute: 'http.status_code', gte: 500 } },
+      };
+
+      expect(deserializeCheck(serializeCheck(check))).toStrictEqual(check);
+    });
+
     it('reads the serialized latency check from the design document', () => {
       expect(deserializeCheck(designExample)).toStrictEqual(latencyCheck);
     });
@@ -165,7 +209,7 @@ describe('Check Serializer', () => {
         version: '1.0',
         bindings: {
           'product page': { spanName: 'GET /products/:id' },
-          payment: { spanName: 'payment.charge', errorCondition: 'error' },
+          payment: { spanName: 'payment.charge', errorCondition: { attribute: 'http.status_code', gte: 500 } },
           order: { spanName: 'order.place', correlationAttribute: 'order.id' },
           'confirmation email': { spanName: 'email.send', correlationAttribute: 'order.id' },
         },
@@ -205,11 +249,11 @@ describe('Check Serializer', () => {
     });
 
     it('rejects an unsupported version', () => {
-      expectError(deserializeCheck(envelope(latencyCheck, '2.0')), 'Unsupported serialized check version "2.0"');
+      expectError(deserializeCheck(envelope(latencyCheck, '1.0')), 'Unsupported serialized check version "1.0"');
     });
 
     it('rejects a missing check object', () => {
-      expectError(deserializeCheck(JSON.stringify({ version: '1.0' })), 'check');
+      expectError(deserializeCheck(JSON.stringify({ version: '2.0' })), 'check');
     });
 
     it('rejects an unknown check type', () => {
@@ -237,7 +281,7 @@ describe('Check Serializer', () => {
       ['string thresholdPercentage', errorRateCheck, ['thresholdPercentage'], '1', 'check.thresholdPercentage'],
       ['negative minRequestCount', errorRateCheck, ['minRequestCount'], -1, 'check.minRequestCount'],
       ['fractional minRequestCount', errorRateCheck, ['minRequestCount'], 2.5, 'check.minRequestCount'],
-      ['missing errorCondition', errorRateCheck, ['errorCondition'], undefined, 'check.errorCondition'],
+      ['string errorCondition', errorRateCheck, ['errorCondition'], 'error', 'check.errorCondition'],
       ['missing timeWindow', errorRateCheck, ['timeWindow'], undefined, 'check.timeWindow'],
       ['attributes not an array', errorRateCheck, ['spanBinding', 'attributes'], {}, 'check.spanBinding.attributes'],
       ['missing triggerEvent', sequenceCheck, ['triggerEvent'], undefined, 'check.triggerEvent'],

@@ -22,6 +22,9 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 - **Intermediate_Form**: The compiled check representation consumed by the evaluator in later phases
 - **Round_Trip**: The property that parse(print(requirement)) produces an equivalent requirement
 - **Pretty_Printer**: A function that formats a parsed requirement back into valid EARS markdown text
+- **Span_Status**: The OpenTelemetry status code of a span: UNSET, OK or ERROR. A span with no recorded status has Span_Status UNSET
+- **Error_Condition_Rule**: An optional object on a span binding that names one span attribute and exactly one comparison operator (equals, notEquals, gte or lte) with an operand; when present, the Error_Condition_Rule replaces Span_Status as the test for an error span
+- **Error_Span**: A span that counts as a failure when the Reference_Evaluator computes an error rate
 
 ## Requirements
 
@@ -79,6 +82,11 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 4. WHEN a requirement references a phrase not defined in the binding file, THE Check_Compiler SHALL classify the requirement as unbound
 5. THE Check_Compiler SHALL require an explicit binding for every phrase that decides what a check measures (the operation, trigger event or response event), and SHALL NOT require a binding for a generic system name ("system", "service", "application", "app", with or without a leading "the")
 6. THE binding file format SHALL be simple, deterministic, and human-readable (JSON or YAML)
+7. IF a binding's errorCondition is present and is not a JSON object, THEN THE Check_Compiler SHALL return a binding error whose message names the phrase
+8. IF a binding's errorCondition lacks an `attribute` field holding a non-empty string, THEN THE Check_Compiler SHALL return a binding error whose message names the phrase
+9. IF a binding's errorCondition contains zero operators or more than one operator from equals, notEquals, gte and lte, THEN THE Check_Compiler SHALL return a binding error whose message names the phrase and the operators found
+10. IF a binding's errorCondition contains a key other than attribute, equals, notEquals, gte and lte, THEN THE Check_Compiler SHALL return a binding error whose message names the phrase and the unknown key
+11. IF a binding's errorCondition has a gte or lte operand that is not a number, or an equals or notEquals operand that is not a string, number or boolean, THEN THE Check_Compiler SHALL return a binding error whose message names the phrase and the operator
 
 ### Requirement 5: Classify Requirement Observability
 
@@ -101,12 +109,14 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 #### Acceptance Criteria
 
 1. WHEN a requirement is classified as observable with shape "latency", THE Check_Compiler SHALL produce a latency check with threshold value, time unit, and bound span name
-2. WHEN a requirement is classified as observable with shape "error-rate", THE Check_Compiler SHALL produce an error-rate check with threshold percentage, time window, operation name, and error condition
+2. WHEN a requirement is classified as observable with shape "error-rate", THE Check_Compiler SHALL produce an error-rate check with threshold percentage, time window, operation name, and the bound span's Error_Condition_Rule when the binding defines one
 3. WHEN a requirement is classified as observable with shape "sequence", THE Check_Compiler SHALL produce a sequence check with event X name, event Y name, and time window
 4. WHEN a latency check is compiled, THE Check_Compiler SHALL extract the operation name from the requirement and resolve it using the binding file
 5. WHEN a sequence check is compiled, THE Check_Compiler SHALL extract the trigger event, response event, and timing constraint, resolving both events using the binding file
-6. WHEN an error-rate check is compiled, THE Check_Compiler SHALL extract the error condition, threshold percentage, and time window from the requirement
+6. WHEN an error-rate check is compiled, THE Check_Compiler SHALL extract the threshold percentage and time window from the requirement and take the Error_Condition_Rule, if any, from the operation's binding
 7. THE Check_Compiler SHALL produce intermediate form checks as serializable JSON objects
+8. WHEN an error-rate check is compiled from a binding with no errorCondition, THE Check_Compiler SHALL produce the error-rate check without an Error_Condition_Rule instead of reporting a compile error
+9. FOR ALL compiled checks with or without an Error_Condition_Rule, serializing then deserializing SHALL produce an equivalent check, including the rule's attribute, operator and operand (round-trip property)
 
 ### Requirement 7: Implement Reference Evaluator
 
@@ -201,3 +211,21 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 3. THE Reference_Evaluator SHALL serve as the source of truth for check evaluation semantics
 4. THE Reference_Evaluator SHALL be simple and obviously correct, prioritizing clarity over performance
 5. THE system SHALL include property-based tests that generate random traces and verify streaming evaluator consistency with the Reference_Evaluator
+
+### Requirement 14: Detect Error Spans
+
+**User Story:** As a SpecHunter user, I want error-rate checks to count failures by OpenTelemetry span status unless I give an explicit rule, so that error rates match what my instrumentation reports without guessing from attribute values.
+
+#### Acceptance Criteria
+
+1. WHERE an error-rate check has no Error_Condition_Rule, WHEN a span's Span_Status is ERROR, THE Reference_Evaluator SHALL count the span as an Error_Span
+2. WHERE an error-rate check has no Error_Condition_Rule, WHEN a span's Span_Status is UNSET or OK, THE Reference_Evaluator SHALL count the span as a non-error span
+3. WHERE an error-rate check has an Error_Condition_Rule, THE Reference_Evaluator SHALL decide whether a span is an Error_Span from the Error_Condition_Rule alone and SHALL ignore the span's Span_Status
+4. WHERE the Error_Condition_Rule uses equals, WHEN the named attribute's value has the same type as the operand and equals the operand, THE Reference_Evaluator SHALL count the span as an Error_Span
+5. WHERE the Error_Condition_Rule uses equals, WHEN the named attribute's value differs from the operand in type or in value, THE Reference_Evaluator SHALL count the span as a non-error span
+6. WHERE the Error_Condition_Rule uses notEquals, WHEN the named attribute's value differs from the operand in type or in value, THE Reference_Evaluator SHALL count the span as an Error_Span
+7. WHERE the Error_Condition_Rule uses gte, WHEN the named attribute's value is a number greater than or equal to the operand, THE Reference_Evaluator SHALL count the span as an Error_Span
+8. WHERE the Error_Condition_Rule uses lte, WHEN the named attribute's value is a number less than or equal to the operand, THE Reference_Evaluator SHALL count the span as an Error_Span
+9. WHERE the Error_Condition_Rule uses gte or lte, IF the named attribute's value is not a number, THEN THE Reference_Evaluator SHALL count the span as a non-error span
+10. WHERE an error-rate check has an Error_Condition_Rule, IF a span lacks the attribute named by the Error_Condition_Rule, THEN THE Reference_Evaluator SHALL count the span as a non-error span
+11. WHERE the Error_Condition_Rule is `{ "attribute": "http.status_code", "gte": 500 }`, WHEN a span has http.status_code 200, THE Reference_Evaluator SHALL count the span as a non-error span

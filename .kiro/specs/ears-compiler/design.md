@@ -216,7 +216,7 @@ interface BindingMap {
 interface SpanBinding {
   spanName: string;           // OpenTelemetry span name
   attributes?: AttributeFilter[];
-  errorCondition?: string;    // Attribute name indicating error (e.g., "error", "status_code")
+  errorCondition?: ErrorConditionRule;  // Overrides the default span-status error test
   correlationAttribute?: string;  // Optional attribute for cross-trace correlation (e.g., "order.id")
 }
 
@@ -224,7 +224,37 @@ interface AttributeFilter {
   key: string;                // Attribute key
   value?: string | number;    // Optional value constraint
 }
+
+type AttributeValue = string | number | boolean;
+
+// One attribute and exactly one operator.
+type ErrorConditionRule = { attribute: string } & (
+  | { equals: AttributeValue }
+  | { notEquals: AttributeValue }
+  | { gte: number }
+  | { lte: number }
+);
 ```
+
+#### Error Condition Rule
+
+By default a span counts as an error when its OpenTelemetry span status is `ERROR` (see `TraceSpan.status`). A binding can override that default with an `errorCondition` rule. Examples:
+
+```json
+{ "attribute": "http.status_code", "gte": 500 }
+```
+
+```json
+{ "attribute": "payment.result", "equals": "declined" }
+```
+
+Rule semantics, applied by the evaluator:
+
+- When a rule is present, span status is ignored.
+- A span that lacks the named attribute is not an error under any operator, including `notEquals`.
+- `equals` and `notEquals` compare with strict equality and no type coercion. `{ "equals": 500 }` does not match the string `"500"`, and `{ "notEquals": 500 }` does match it.
+- `gte` and `lte` match only numeric attribute values. A string, boolean or missing value is not an error.
+- Under `{ "attribute": "http.status_code", "gte": 500 }`, a span with `http.status_code` 200 is not an error.
 
 #### Example Binding File
 ```json
@@ -236,19 +266,21 @@ interface AttributeFilter {
       "spanName": "auth.login",
       "attributes": [
         { "key": "auth.method" }
-      ],
-      "errorCondition": "error"
+      ]
     },
     "database query": {
       "spanName": "db.query",
       "attributes": [
         { "key": "db.system", "value": "postgresql" }
-      ],
-      "errorCondition": "error"
+      ]
     },
-    "order processing": {
-      "spanName": "order.process",
-      "errorCondition": "status_code"
+    "checkout": {
+      "spanName": "http.checkout",
+      "errorCondition": { "attribute": "http.status_code", "gte": 500 }
+    },
+    "payment": {
+      "spanName": "payment.charge",
+      "errorCondition": { "attribute": "payment.result", "equals": "declined" }
     },
     "order confirmation": {
       "spanName": "notification.email",
@@ -274,6 +306,20 @@ function resolveBinding(clause: string, bindings: BindingFile): BindingResolutio
 ```
 
 `completionVerbs` is optional. Each entry must be a non-empty single word (no whitespace). `loadBindings` returns a `BindingError` for any other value, including a non-array.
+
+`errorCondition` is optional. When present, `loadBindings` validates it and returns a `BindingError` whose message names the phrase (the binding key) for each of these cases:
+
+| Case | Example | Message names |
+|---|---|---|
+| Not a JSON object (string, number, array, null) | `"errorCondition": "error"` | phrase |
+| `attribute` missing, not a string, or empty | `{ "gte": 500 }` | phrase |
+| Zero operators | `{ "attribute": "http.status_code" }` | phrase |
+| More than one operator | `{ "attribute": "x", "gte": 1, "lte": 9 }` | phrase and the operators found |
+| Unknown key | `{ "attribute": "x", "equals": 1, "op": "eq" }` | phrase and the key |
+| `gte` or `lte` operand not a number | `{ "attribute": "x", "gte": "500" }` | phrase and the operator |
+| `equals` or `notEquals` operand not a string, number or boolean | `{ "attribute": "x", "equals": null }` | phrase and the operator |
+
+The old string form (`"errorCondition": "error"`) is rejected by the first case. There is no fallback that reads a string as an attribute flag.
 
 ### 4. Check Compiler
 
@@ -314,7 +360,7 @@ interface ErrorRateCheck {
   timeWindow: TimingConstraint;
   minRequestCount: number;      // Minimum requests per window for evaluation (e.g., 20)
   spanBinding: SpanBinding;
-  errorCondition: string;         // Attribute name indicating error
+  errorCondition?: ErrorConditionRule;  // Copied from spanBinding; absent means use span status
   metadata: CheckMetadata;
 }
 
@@ -389,6 +435,8 @@ function resolveRequirementBindings(req: Requirement, bindings: BindingFile):
 ```
 
 `classifyRequirement` returns `observable: true` with only the shape. `compileRequirements` then calls the matching `compile*Check` function to build the check. When `resolveRequirementBindings` reports any ambiguous phrase, `classifyRequirement` returns the `ambiguous` result, even if other phrases are also missing. It returns `unbound` only when nothing is ambiguous. `compileRequirements` turns each entry of `ambiguousBindings` into one compile error, `ambiguous binding: "<phrase>" matches keys "<key>", "<key>" of equal length`, and does not list the requirement as unbound.
+
+`compileErrorRateCheck` does not require `errorCondition` on the operation's binding. When the binding has a rule, the compiler copies it to `ErrorRateCheck.errorCondition`. When it has none, the field is left absent and the evaluator falls back to span status.
 
 #### Classification Logic
 
@@ -465,6 +513,7 @@ interface TraceSpan {
   endTime: number;            // Unix timestamp (ms)
   attributes: Record<string, string | number | boolean>;
   parentSpanId?: string;
+  status?: 'UNSET' | 'OK' | 'ERROR';  // OpenTelemetry span status code; absent means UNSET
 }
 ```
 
@@ -525,10 +574,22 @@ function filterByTimeWindow(spans: TraceSpan[], window: TimingConstraint, endTim
    b. Filter spans to those within this window: `span.endTime >= windowStart && span.endTime <= windowEnd`
    c. Count total spans in window
    d. If total spans < minRequestCount, skip this window (insufficient data)
-   e. Count spans with error condition attribute set
+   e. Count error spans with `isErrorSpan(span, check.errorCondition)` (below)
    f. Calculate error percentage: `(errorCount / totalCount) * 100`
    g. If percentage exceeds threshold, return violation with all error spans in this window as evidence
 4. If no window violates threshold, return pass
+
+**Error span test** (`isErrorSpan(span, rule?)`):
+
+| Rule | Span is an error when |
+|---|---|
+| absent | `span.status === 'ERROR'` (absent status counts as UNSET, so not an error) |
+| `{ attribute, equals: v }` | the attribute is present and `value === v` |
+| `{ attribute, notEquals: v }` | the attribute is present and `value !== v` |
+| `{ attribute, gte: n }` | the attribute is present, `typeof value === 'number'`, and `value >= n` |
+| `{ attribute, lte: n }` | the attribute is present, `typeof value === 'number'`, and `value <= n` |
+
+With a rule, span status plays no part. A span without the named attribute is never an error under a rule. Attribute presence is tested with `Object.hasOwn`, so inherited properties such as `toString` do not count.
 
 **Note**: This sliding window approach evaluates ALL possible windows of the specified length, not just one window ending at the latest span. This prevents hiding violations by only checking the most recent window.
 
@@ -582,7 +643,7 @@ interface SerializedCheck {
 Example serialized latency check:
 ```json
 {
-  "version": "1.0",
+  "version": "2.0",
   "check": {
     "type": "latency",
     "id": "check-001",
@@ -592,8 +653,7 @@ Example serialized latency check:
       "rawText": "within 2 seconds"
     },
     "spanBinding": {
-      "spanName": "auth.login",
-      "errorCondition": "error"
+      "spanName": "auth.login"
     },
     "metadata": {
       "requirementId": "req-001",
@@ -606,6 +666,35 @@ Example serialized latency check:
   }
 }
 ```
+
+Example serialized error-rate check with a rule (metadata shortened):
+```json
+{
+  "version": "2.0",
+  "check": {
+    "type": "error-rate",
+    "id": "check-002",
+    "thresholdPercentage": 1,
+    "timeWindow": { "value": 5, "unit": "minutes", "rawText": "over any 5-minute window" },
+    "minRequestCount": 20,
+    "spanBinding": {
+      "spanName": "http.checkout",
+      "errorCondition": { "attribute": "http.status_code", "gte": 500 }
+    },
+    "errorCondition": { "attribute": "http.status_code", "gte": 500 },
+    "metadata": { "requirementId": "req-002", "requirementText": "..." }
+  }
+}
+```
+
+**Schema version 2.0.** The serialized check schema version moves from `"1.0"` to `"2.0"` because `errorCondition` changed from a string to an `ErrorConditionRule` object and became optional on `ErrorRateCheck`. The serializer:
+
+- writes `"version": "2.0"`;
+- accepts only `"2.0"` on read and returns an "Unsupported serialized check version" error for `"1.0"`, since a 1.0 string `errorCondition` has no faithful mapping to a rule;
+- writes `errorCondition` on `spanBinding` and on `ErrorRateCheck` only when present, and on read restores it with the same validation as `loadBindings` (one attribute, exactly one operator, typed operand, no unknown keys);
+- preserves operand types exactly, so `500` and `"500"` stay distinct after a round trip.
+
+`TraceSpan.status` is part of trace input, not of a compiled check, so the check serializer does not carry it. Any later code that serializes spans (for example violation evidence in the store) must keep `status` when present and omit it when absent.
 
 ### Time Representation
 
@@ -642,6 +731,11 @@ The pure, deterministic nature of the parser, compiler, and evaluator enables co
 - **Universal properties**: Test invariants that hold for all inputs
 - **Randomization**: Generate varied inputs to find edge cases
 - Tag format: `// Feature: ears-compiler, Property {number}: {property_text}`
+
+#### Branch Coverage Is Shown by Fixed Examples
+Property tests assert only universal properties: statements that must hold for every generated input. They do not count outcomes across random runs, for example "at least one pass and one violation per check type was generated". Such counts depend on the random seed, so they fail intermittently even when the code is correct. Property 11 failed this way when it also asserted per-type outcome coverage.
+
+Branch coverage is shown by fixed unit examples instead. `test/evaluator/reference.test.ts` holds one passing and one violating example for each check type (latency, error-rate, sequence). For error rate, the examples include both the default span-status test and a rule override.
 
 ### Test Organization
 
@@ -718,6 +812,11 @@ Binding error at line 15: Invalid span binding format
 Expected: { "spanName": "...", "attributes": [...] }
 ```
 
+**Binding Error (error condition rule):**
+```
+Invalid errorCondition for phrase "checkout": expected exactly one of equals, notEquals, gte, lte; found gte, lte
+```
+
 **Compile Error:**
 ```
 Compile error for requirement req-001: Cannot extract timing constraint from ambiguous phrase "quickly"
@@ -728,7 +827,7 @@ Compile error for requirement req-001: Cannot extract timing constraint from amb
 ### Versioning Strategy
 
 - **Binding file version**: `"version": "1.0"`
-- **Serialized check version**: `"version": "1.0"`
+- **Serialized check version**: `"version": "2.0"` (was `"1.0"`; bumped when `errorCondition` became an `ErrorConditionRule`)
 - **Parser output version**: Implicit in type definitions
 
 ### Future Extensions
@@ -874,9 +973,9 @@ The parser, compiler, and evaluator have **zero runtime dependencies** beyond No
 
 ### Property 9: Check serialization round-trip
 
-*For any* compiled check, serializing to JSON and deserializing should produce an equivalent check object (deserialize(serialize(check)) ≡ check)
+*For any* compiled check, serializing to JSON and deserializing should produce an equivalent check object (deserialize(serialize(check)) ≡ check). The generators include error-rate checks and span bindings with and without an `ErrorConditionRule`, covering every operator and every operand type.
 
-**Validates: Requirements 6.7**
+**Validates: Requirements 6.7, 6.9**
 
 ### Property 10: Metadata traceability
 
@@ -949,6 +1048,23 @@ The parser, compiler, and evaluator have **zero runtime dependencies** beyond No
 *For any* collection of parsed requirements, batch compilation should return all compiled checks, all unobservable requirements with reasons, all unbound requirements with missing bindings, and all compilation errors
 
 **Validates: Requirements 10.4, 10.5**
+
+### Property 22: Error span classification
+
+*For any* span and any optional `ErrorConditionRule`, `isErrorSpan` satisfies all of the following:
+- with no rule, the span is an error exactly when `status === 'ERROR'`;
+- with a rule, changing the span's status never changes the result;
+- with a rule, a span lacking the named attribute is not an error;
+- with a `gte` or `lte` rule, a non-numeric attribute value is not an error, and a numeric value is an error exactly when `value >= n` or `value <= n` respectively;
+- for a span that has the attribute, `equals: v` and `notEquals: v` give opposite results, and `equals: v` is true only when the value has the same type as `v` (so `500` and `"500"` never match each other).
+
+**Validates: Requirements 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.7, 14.8, 14.9, 14.10**
+
+### Property 23: Invalid error condition rules are rejected
+
+*For any* phrase and any malformed `errorCondition` value (not an object; missing, empty or non-string `attribute`; zero or several operators; an unknown key; a non-number `gte`/`lte`; a non-primitive `equals`/`notEquals`), `loadBindings` returns a `BindingError` whose message contains the phrase
+
+**Validates: Requirements 4.7, 4.8, 4.9, 4.10, 4.11**
 
 ## Open Questions for User Review
 

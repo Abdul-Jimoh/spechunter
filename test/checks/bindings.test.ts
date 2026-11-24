@@ -7,7 +7,7 @@ describe('Binding File Loader', () => {
     "bindings": {
       "user authentication": {
         "spanName": "auth.login",
-        "errorCondition": "error"
+        "errorCondition": { "attribute": "http.status_code", "gte": 500 }
       },
       "order processing": {
         "spanName": "order.process"
@@ -136,11 +136,86 @@ describe('Binding File Loader', () => {
         });
       });
 
-      it('rejects a non-string errorCondition', () => {
+      it('rejects a non-object errorCondition', () => {
         const result = loadBindings(withBinding({ spanName: 'cart.checkout', errorCondition: 1 }));
         expect(result).toEqual({
           type: 'binding',
-          message: 'Invalid errorCondition for phrase "checkout": expected a string',
+          message: 'Invalid errorCondition for phrase "checkout": expected an object with an attribute and exactly one of equals, notEquals, gte, lte',
+        });
+      });
+
+      describe('errorCondition rule rejections', () => {
+        const rejectRule = (rule: unknown): string => {
+          const result = loadBindings(withBinding({ spanName: 'cart.checkout', errorCondition: rule }));
+          expect(result).toMatchObject({ type: 'binding' });
+          const message = (result as { message: string }).message;
+          expect(message).toContain('"checkout"');
+          return message;
+        };
+
+        // Requirement 4.7
+        it.each([
+          ['a string', 'error'],
+          ['an array', [{ attribute: 'x', gte: 1 }]],
+          ['null', null],
+        ])('rejects an errorCondition that is %s', (_label, rule) => {
+          expect(rejectRule(rule)).toContain('expected an object');
+        });
+
+        // Requirement 4.8
+        it.each([
+          ['missing', { gte: 500 }],
+          ['empty', { attribute: '', gte: 500 }],
+          ['not a string', { attribute: 5, gte: 500 }],
+        ])('rejects an attribute that is %s', (_label, rule) => {
+          expect(rejectRule(rule)).toContain('"attribute" to be a non-empty string');
+        });
+
+        // Requirement 4.9
+        it('rejects a rule with zero operators', () => {
+          expect(rejectRule({ attribute: 'http.status_code' })).toContain('found none');
+        });
+
+        it('rejects a rule with two operators and names them', () => {
+          expect(rejectRule({ attribute: 'x', gte: 1, lte: 9 })).toContain('found gte, lte');
+        });
+
+        // Requirement 4.10
+        it('rejects an unknown key and names it', () => {
+          expect(rejectRule({ attribute: 'x', equals: 1, op: 'eq' })).toContain('unknown key "op"');
+        });
+
+        // Requirement 4.11
+        it.each([
+          ['gte', { attribute: 'x', gte: '500' }],
+          ['lte', { attribute: 'x', lte: true }],
+          ['equals', { attribute: 'x', equals: null }],
+          ['notEquals', { attribute: 'x', notEquals: { code: 500 } }],
+        ])('rejects a wrong operand type for %s and names the operator', (operator, rule) => {
+          expect(rejectRule(rule)).toContain(`expected ${operator} to be`);
+        });
+      });
+
+      it('loads the error condition examples from the design document', () => {
+        const json = `{
+          "version": "1.0",
+          "bindings": {
+            "checkout": {
+              "spanName": "http.checkout",
+              "errorCondition": { "attribute": "http.status_code", "gte": 500 }
+            },
+            "payment": {
+              "spanName": "payment.charge",
+              "errorCondition": { "attribute": "payment.result", "equals": "declined" }
+            }
+          }
+        }`;
+        expect(loadBindings(json)).toEqual({
+          version: '1.0',
+          bindings: {
+            checkout: { spanName: 'http.checkout', errorCondition: { attribute: 'http.status_code', gte: 500 } },
+            payment: { spanName: 'payment.charge', errorCondition: { attribute: 'payment.result', equals: 'declined' } },
+          },
         });
       });
 
@@ -156,7 +231,7 @@ describe('Binding File Loader', () => {
         const binding = {
           spanName: 'payment.charge',
           attributes: [{ key: 'payment.provider', value: 'stripe' }, { key: 'http.status_code', value: 500 }, { key: 'retry' }],
-          errorCondition: 'error',
+          errorCondition: { attribute: 'http.status_code', gte: 500 },
           correlationAttribute: 'order.id',
         };
         const result = loadBindings(withBinding(binding));

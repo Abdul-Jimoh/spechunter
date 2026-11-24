@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as fc from 'fast-check';
 import { loadBindings, resolveBinding, normalizePhrase } from '../../src/checks/bindings.js';
 import type { BindingFile, SpanBinding } from '../../src/checks/types.js';
+import { errorConditionRuleArb } from '../evaluator/arbitraries.js';
 
 // Clause words never contain "z"; decoy keys always do, so decoys can never match.
 const clauseWordArb = fc.stringMatching(/^[a-y]{1,8}$/);
@@ -159,7 +160,7 @@ describe('Binding Resolution Property Tests', () => {
               ),
               { minLength: 1, maxLength: 3 }
             ),
-            errorCondition: fc.string({ minLength: 1, maxLength: 15 }),
+            errorCondition: errorConditionRuleArb,
             correlationAttribute: fc.string({ minLength: 1, maxLength: 15 }),
           },
           { requiredKeys: ['spanName'] }

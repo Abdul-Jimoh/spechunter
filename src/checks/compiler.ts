@@ -204,26 +204,20 @@ export function compileErrorRateCheck(req: Requirement, bindings: BindingFile): 
   const spanBinding = resolveOrError(req, operationPhrase, 'operation', bindings);
   if ('type' in spanBinding) return spanBinding;
 
-  if (!spanBinding.errorCondition) {
-    return {
-      type: 'compile',
-      requirementId: req.id,
-      message: `Span binding for "${operationPhrase}" must specify an errorCondition for error-rate checks`,
-    };
-  }
-
   const metadata = buildCheckMetadata(req);
 
-  return {
+  const check: ErrorRateCheck = {
     type: 'error-rate',
     id: req.id,
     thresholdPercentage,
     timeWindow,
     minRequestCount: 20, // Default minimum request count
     spanBinding,
-    errorCondition: spanBinding.errorCondition,
     metadata,
   };
+  // Left absent without a rule so the evaluator falls back to span status.
+  if (spanBinding.errorCondition !== undefined) check.errorCondition = spanBinding.errorCondition;
+  return check;
 }
 
 export function compileSequenceCheck(req: Requirement, bindings: BindingFile): SequenceCheck | CompileError {

@@ -11,6 +11,7 @@ import type {
   SequenceCheck,
   SpanBinding,
 } from '../../src/checks/types.js';
+import { errorConditionRuleArb } from '../evaluator/arbitraries.js';
 
 // Feature: ears-compiler, Property 9: Check serialization round-trip
 // **Validates: Requirements 6.7**
@@ -44,7 +45,7 @@ describe('Check Serializer Property Tests', () => {
     {
       spanName: nonEmptyString,
       attributes: fc.array(attributeArb, { maxLength: 4 }),
-      errorCondition: fc.string(),
+      errorCondition: errorConditionRuleArb,
       correlationAttribute: fc.string(),
     },
     { requiredKeys: ['spanName'], noNullPrototype: true },
@@ -77,9 +78,12 @@ describe('Check Serializer Property Tests', () => {
     timeWindow: timingArb,
     minRequestCount: fc.nat({ max: 1_000_000 }),
     spanBinding: bindingArb,
-    errorCondition: nonEmptyString,
+    errorCondition: errorConditionRuleArb,
     metadata: metadataArb,
-  }, { noNullPrototype: true });
+  }, {
+    requiredKeys: ['type', 'id', 'thresholdPercentage', 'timeWindow', 'minRequestCount', 'spanBinding', 'metadata'],
+    noNullPrototype: true,
+  });
 
   const sequenceArb: fc.Arbitrary<SequenceCheck> = fc.record({
     type: fc.constant('sequence' as const),
@@ -103,14 +107,14 @@ describe('Check Serializer Property Tests', () => {
     );
   });
 
-  it('Property 9: serialization is deterministic and tagged with version 1.0', () => {
+  it('Property 9: serialization is deterministic and tagged with version 2.0', () => {
     fc.assert(
       fc.property(checkArb, (check) => {
         const first = serializeCheck(check);
         expect(serializeCheck(check)).toBe(first);
         const envelope = JSON.parse(first) as { version: unknown };
         expect(envelope.version).toBe(SERIALIZED_CHECK_VERSION);
-        expect(SERIALIZED_CHECK_VERSION).toBe('1.0');
+        expect(SERIALIZED_CHECK_VERSION).toBe('2.0');
       }),
       { numRuns: 200 },
     );
