@@ -333,6 +333,67 @@ describe('Check Compiler Property Tests', () => {
     });
   });
 
+  // Feature: ears-compiler, Property 24: Conflicting correlation attributes are rejected
+  // **Validates: Requirements 6.11, 6.12**
+
+  describe('Property 24: Conflicting correlation attributes are rejected', () => {
+    // A small pool makes equal pairs common; case variants check exact-string comparison.
+    const correlationArb = fc.option(
+      fc.oneof(
+        fc.constantFrom('order.id', 'Order.Id', 'cart.id'),
+        fc.string({ minLength: 1, maxLength: 12 })
+      ),
+      { nil: undefined }
+    );
+
+    it('errors exactly when both bindings declare different attributes', () => {
+      fc.assert(
+        fc.property(
+          sequenceScenarioArb,
+          correlationArb,
+          correlationArb,
+          ({ req, bindings }, triggerAttr, responseAttr) => {
+            const withAttrs: BindingFile = { version: '1.0', bindings: {} };
+            for (const [key, binding] of Object.entries(bindings.bindings)) {
+              const attr = binding.spanName === 'op.trigger' ? triggerAttr : responseAttr;
+              withAttrs.bindings[key] =
+                attr === undefined ? { ...binding } : { ...binding, correlationAttribute: attr };
+            }
+
+            const result = compileRequirements({ requirements: [req], bindings: withAttrs });
+            const conflict =
+              triggerAttr !== undefined && responseAttr !== undefined && triggerAttr !== responseAttr;
+
+            if (conflict) {
+              expect(result.checks).toEqual([]);
+              expect(result.errors).toHaveLength(1);
+              const { message, requirementId } = result.errors[0];
+              expect(requirementId).toBe(req.id);
+              expect(message).toContain('conflicting correlation attributes');
+              expect(message).toContain(req.id);
+              expect(message).toContain(`"${triggerAttr}"`);
+              expect(message).toContain(`"${responseAttr}"`);
+            } else {
+              expect(result.errors).toEqual([]);
+              expect(result.checks).toHaveLength(1);
+              const check = result.checks[0];
+              expect(check.type).toBe('sequence');
+              if (check.type === 'sequence') {
+                const names = new Set(
+                  [check.triggerEvent.correlationAttribute, check.responseEvent.correlationAttribute].filter(
+                    (n): n is string => n !== undefined
+                  )
+                );
+                expect(names.size).toBeLessThanOrEqual(1);
+              }
+            }
+          }
+        ),
+        { numRuns: 200 }
+      );
+    });
+  });
+
   // Feature: ears-compiler, Property 10: Metadata traceability
   // **Validates: Requirements 11.1, 11.2, 11.3, 11.4, 11.5**
 
@@ -454,6 +515,194 @@ describe('Check Compiler Property Tests', () => {
         ),
         { numRuns: 200 }
       );
+    });
+  });
+
+  // Feature: ears-compiler, Property 21: Batch compilation completeness
+  // **Validates: Requirements 10.4, 10.5**
+
+  describe('Property 21: Batch compilation completeness', () => {
+    // One generated requirement plus the bindings it adds to the shared binding file.
+    interface BatchItem {
+      req: Requirement;
+      bindings: BindingFile['bindings'];
+    }
+
+    const observableItemArb: fc.Arbitrary<BatchItem> = scenarioArb.map(s => ({
+      req: s.req,
+      bindings: s.bindings.bindings,
+    }));
+
+    // Its keys are left out of the binding file (another item may still supply them).
+    const unboundItemArb: fc.Arbitrary<BatchItem> = scenarioArb.map(s => ({ req: s.req, bindings: {} }));
+
+    const unobservableItemArb: fc.Arbitrary<BatchItem> = unobservableRequirementArb.map(req => ({
+      req,
+      bindings: unrelatedBindings.bindings,
+    }));
+
+    // Both sequence phrases match two keys of equal length, so one requirement yields two
+    // errors. The "kq" prefix keeps these keys apart from the scenarios' "kx" keys.
+    const ambiguousItemArb: fc.Arbitrary<BatchItem> = fc
+      .integer({ min: 1, max: 4 })
+      .chain(n =>
+        fc.record({
+          words: fc.uniqueArray(
+            fc
+              .string({ unit: fc.constantFrom(...'abcdefgh'), minLength: n, maxLength: n })
+              .map(s => `kq${s}`),
+            { minLength: 4, maxLength: 4 }
+          ),
+          timing: timingConstraintArb,
+          line: fc.integer({ min: 1, max: 1000 }),
+        })
+      )
+      .map(({ words: [t1, t2, r1, r2], timing, line }) => ({
+        req: {
+          id: `ambiguous-${line}`,
+          pattern: 'event-driven' as EARSPattern,
+          clauses: {
+            when: `a ${t1} ${t2} is placed`,
+            system: 'system',
+            response: `send ${r1} ${r2}`,
+            timingConstraint: timing,
+          },
+          metadata: { lineNumber: line },
+        },
+        bindings: {
+          [t1]: { spanName: 'op.t1' },
+          [t2]: { spanName: 'op.t2' },
+          [r1]: { spanName: 'op.r1' },
+          [r2]: { spanName: 'op.r2' },
+        },
+      }));
+
+    // A bound sequence whose bindings name different correlation attributes: one compile error.
+    const conflictingItemArb: fc.Arbitrary<BatchItem> = sequenceScenarioArb.map(s => ({
+      req: s.req,
+      bindings: Object.fromEntries(
+        Object.entries(s.bindings.bindings).map(([key, binding]) => [
+          key,
+          { ...binding, correlationAttribute: binding.spanName === 'op.trigger' ? 'order.id' : 'cart.id' },
+        ])
+      ),
+    }));
+
+    const itemArb = fc.oneof(
+      observableItemArb,
+      unboundItemArb,
+      unobservableItemArb,
+      ambiguousItemArb,
+      conflictingItemArb
+    );
+
+    // No "#" so an input id never equals a suffixed check id like "x#2".
+    const requirementIdArb = fc.string({ minLength: 1, maxLength: 8 }).filter(id => !id.includes('#'));
+
+    // Requirements with distinct ids, plus the binding file built from every item.
+    const batchArb = fc
+      .array(itemArb, { minLength: 1, maxLength: 15 })
+      .chain(items =>
+        fc
+          .uniqueArray(requirementIdArb, { minLength: items.length, maxLength: items.length })
+          .map(ids => items.map((item, i) => ({ ...item, req: { ...item.req, id: ids[i] } })))
+      )
+      .map(items => {
+        const bindings: BindingFile = { version: '1.0', bindings: {} };
+        for (const item of items) Object.assign(bindings.bindings, item.bindings);
+        return { requirements: items.map(i => i.req), bindings };
+      });
+
+    function bucketIds(result: ReturnType<typeof compileRequirements>) {
+      return {
+        checks: result.checks.map(c => c.metadata.requirementId),
+        unobservable: result.unobservable.map(u => u.requirement.id),
+        unbound: result.unbound.map(u => u.requirement.id),
+        errors: result.errors.map(e => e.requirementId),
+      };
+    }
+
+    it('puts every requirement in exactly one of checks, unobservable, unbound or errors', () => {
+      fc.assert(
+        fc.property(batchArb, ({ requirements, bindings }) => {
+          const result = compileRequirements({ requirements, bindings });
+          const ids = bucketIds(result);
+          const inputIds = new Set(requirements.map(r => r.id));
+          // An ambiguous requirement may produce one error per ambiguous phrase.
+          const errorIds = new Set(ids.errors);
+
+          // No requirement appears twice in the same non-error bucket.
+          for (const bucket of [ids.checks, ids.unobservable, ids.unbound]) {
+            expect(new Set(bucket).size).toBe(bucket.length);
+          }
+
+          const placed = [...ids.checks, ...ids.unobservable, ...ids.unbound, ...errorIds];
+          // Nothing invented, nothing dropped, nothing in two buckets.
+          expect(new Set(placed)).toEqual(inputIds);
+          expect(placed).toHaveLength(inputIds.size);
+          expect(
+            result.checks.length + result.unobservable.length + result.unbound.length + errorIds.size
+          ).toBe(inputIds.size);
+
+          for (const u of result.unobservable) expect(u.reason.length).toBeGreaterThan(0);
+          for (const u of result.unbound) expect(u.missingBindings.length).toBeGreaterThan(0);
+          for (const e of result.errors) expect(e.message.length).toBeGreaterThan(0);
+        }),
+        { numRuns: 200 }
+      );
+    });
+
+    it('handles repeated requirement ids entry by entry and suffixes repeated check ids', () => {
+      fc.assert(
+        fc.property(
+          batchArb,
+          fc.array(fc.nat(), { minLength: 1, maxLength: 6 }),
+          ({ requirements, bindings }, repeatIdx) => {
+            // Repeat some requirements verbatim, so every copy of an id is the same requirement.
+            const withRepeats = [...requirements, ...repeatIdx.map(i => requirements[i % requirements.length])];
+            const result = compileRequirements({ requirements: withRepeats, bindings });
+            const ids = bucketIds(result);
+
+            const copies = new Map<string, number>();
+            for (const r of withRepeats) copies.set(r.id, (copies.get(r.id) ?? 0) + 1);
+
+            for (const req of requirements) {
+              const k = copies.get(req.id)!;
+              const alone = bucketIds(compileRequirements({ requirements: [req], bindings }));
+              const count = (bucket: string[]) => bucket.filter(id => id === req.id).length;
+
+              // Each copy lands where the requirement lands on its own, as often as it does there.
+              expect(count(ids.checks)).toBe(k * alone.checks.length);
+              expect(count(ids.unobservable)).toBe(k * alone.unobservable.length);
+              expect(count(ids.unbound)).toBe(k * alone.unbound.length);
+              expect(count(ids.errors)).toBe(k * alone.errors.length);
+
+              if (alone.checks.length > 0) {
+                const checkIds = result.checks.filter(c => c.metadata.requirementId === req.id).map(c => c.id);
+                const expected = [req.id, ...Array.from({ length: k - 1 }, (_, i) => `${req.id}#${i + 2}`)];
+                expect(checkIds).toEqual(expected);
+              }
+            }
+          }
+        ),
+        { numRuns: 200 }
+      );
+    });
+
+    it('generates every bucket across runs', () => {
+      const seen = { checks: 0, unobservable: 0, unbound: 0, errors: 0, multiError: 0 };
+      fc.assert(
+        fc.property(batchArb, ({ requirements, bindings }) => {
+          const result = compileRequirements({ requirements, bindings });
+          if (result.checks.length) seen.checks++;
+          if (result.unobservable.length) seen.unobservable++;
+          if (result.unbound.length) seen.unbound++;
+          if (result.errors.length) seen.errors++;
+          if (result.errors.length > new Set(result.errors.map(e => e.requirementId)).size) seen.multiError++;
+        }),
+        { numRuns: 100 }
+      );
+      for (const n of Object.values(seen)) expect(n).toBeGreaterThan(0);
     });
   });
 });

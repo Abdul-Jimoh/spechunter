@@ -188,6 +188,52 @@ describe('Check Compiler', () => {
       });
     });
 
+    describe('fractional threshold percentages', () => {
+      const errorRateReq = (id: string, response: string): Requirement => ({
+        id,
+        pattern: 'ubiquitous',
+        clauses: { system: 'checkout service', response },
+        metadata: { lineNumber: 1 },
+      });
+
+      it('reads "0.5%" as 0.5, not 5', () => {
+        const result = compileErrorRateCheck(
+          errorRateReq('req-frac-1', 'keep the failure rate of checkout requests below 0.5% over any 5-minute window'),
+          sampleBindings
+        );
+
+        expect(result).toMatchObject({ type: 'error-rate', thresholdPercentage: 0.5 });
+        expect(result).not.toMatchObject({ thresholdPercentage: 5 });
+      });
+
+      it('reads "fewer than 1.25% of requests" as 1.25', () => {
+        const result = compileErrorRateCheck(
+          errorRateReq('req-frac-2', 'ensure fewer than 1.25% of requests fail over 10 minutes'),
+          sampleBindings
+        );
+
+        expect(result).toMatchObject({ type: 'error-rate', thresholdPercentage: 1.25 });
+      });
+
+      it('still reads "2%" as 2', () => {
+        const result = compileErrorRateCheck(
+          errorRateReq('req-frac-3', 'ensure fewer than 2% of requests fail over 10 minutes'),
+          sampleBindings
+        );
+
+        expect(result).toMatchObject({ type: 'error-rate', thresholdPercentage: 2 });
+      });
+
+      it('classifies a fractional percentage requirement as error-rate', () => {
+        const result = classifyRequirement(
+          errorRateReq('req-frac-4', 'keep the failure rate of checkout requests below 0.5% over any 5-minute window'),
+          sampleBindings
+        );
+
+        expect(result).toEqual({ observable: true, shape: 'error-rate' });
+      });
+    });
+
     it('should return error when percentage is missing', () => {
       const req: Requirement = {
         id: 'req-006',
@@ -292,6 +338,91 @@ describe('Check Compiler', () => {
         type: 'compile',
         requirementId: 'req-009',
         message: expect.stringContaining('timing constraint'),
+      });
+    });
+
+    describe('correlation attributes', () => {
+      const orderPlaced: Requirement = {
+        id: 'req-corr',
+        pattern: 'event-driven',
+        clauses: {
+          when: 'an order is placed',
+          system: 'checkout service',
+          response: 'send confirmation',
+          timingConstraint: { value: 5, unit: 's', rawText: 'within 5 seconds' },
+        },
+        metadata: { lineNumber: 1 },
+      };
+
+      function bindingsWith(trigger?: string, response?: string): BindingFile {
+        return {
+          version: '1.0',
+          bindings: {
+            'an order is placed': {
+              spanName: 'order.create',
+              ...(trigger !== undefined && { correlationAttribute: trigger }),
+            },
+            'send confirmation': {
+              spanName: 'notification.email',
+              ...(response !== undefined && { correlationAttribute: response }),
+            },
+          },
+        };
+      }
+
+      it('compiles with same-trace matching when neither binding declares one', () => {
+        const result = compileSequenceCheck(orderPlaced, bindingsWith());
+        expect(result.type).toBe('sequence');
+        if (result.type === 'sequence') {
+          expect(result.triggerEvent.correlationAttribute).toBeUndefined();
+          expect(result.responseEvent.correlationAttribute).toBeUndefined();
+        }
+      });
+
+      it('compiles correlated on the trigger binding\'s attribute when only it declares one', () => {
+        expect(compileSequenceCheck(orderPlaced, bindingsWith('order.id'))).toMatchObject({
+          type: 'sequence',
+          triggerEvent: { correlationAttribute: 'order.id' },
+          responseEvent: { spanName: 'notification.email' },
+        });
+      });
+
+      it('compiles correlated on the response binding\'s attribute when only it declares one', () => {
+        expect(compileSequenceCheck(orderPlaced, bindingsWith(undefined, 'order.id'))).toMatchObject({
+          type: 'sequence',
+          triggerEvent: { spanName: 'order.create' },
+          responseEvent: { correlationAttribute: 'order.id' },
+        });
+      });
+
+      it('compiles when both bindings declare the same attribute', () => {
+        expect(compileSequenceCheck(orderPlaced, bindingsWith('order.id', 'order.id'))).toMatchObject({
+          type: 'sequence',
+          triggerEvent: { correlationAttribute: 'order.id' },
+          responseEvent: { correlationAttribute: 'order.id' },
+        });
+      });
+
+      it('returns a compile error when the two attributes differ, even only in case', () => {
+        expect(compileSequenceCheck(orderPlaced, bindingsWith('order.id', 'Order.Id'))).toEqual({
+          type: 'compile',
+          requirementId: 'req-corr',
+          message:
+            'conflicting correlation attributes for requirement req-corr: trigger binding uses "order.id", response binding uses "Order.Id"',
+        });
+      });
+
+      it('reports the conflict in compileRequirements errors, not checks', () => {
+        const result = compileRequirements({
+          requirements: [orderPlaced],
+          bindings: bindingsWith('order.id', 'cart.id'),
+        });
+        expect(result.checks).toEqual([]);
+        expect(result.unbound).toEqual([]);
+        expect(result.unobservable).toEqual([]);
+        expect(result.errors).toHaveLength(1);
+        expect(result.errors[0].requirementId).toBe('req-corr');
+        expect(result.errors[0].message).toContain('conflicting correlation attributes');
       });
     });
   });

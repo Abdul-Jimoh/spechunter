@@ -24,10 +24,10 @@ export function formatClauses(clauses: RequirementClauses): string {
   }
   
   if (clauses.if) {
-    parts.push(`IF ${clauses.if}, THEN`);
+    parts.push(`IF ${clauses.if}`);
   }
   
-  parts.push(`THE ${clauses.system} SHALL ${clauses.response}`);
+  parts.push(`${clauses.if ? 'THEN ' : ''}THE ${clauses.system} SHALL ${clauses.response}`);
   
   const formatted = parts.join(', ').replace(', , ', ', ');
   

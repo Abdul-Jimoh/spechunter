@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import * as fc from 'fast-check';
 import { loadBindings, resolveBinding, normalizePhrase } from '../../src/checks/bindings.js';
-import type { BindingFile, SpanBinding } from '../../src/checks/types.js';
+import type { BindingFile, ErrorConditionRule, SpanBinding } from '../../src/checks/types.js';
+import { ERROR_CONDITION_OPERATORS } from '../../src/checks/types.js';
 import { errorConditionRuleArb } from '../evaluator/arbitraries.js';
 
 // Clause words never contain "z"; decoy keys always do, so decoys can never match.
@@ -188,6 +189,195 @@ describe('Binding Resolution Property Tests', () => {
         expect(resolveBinding(spaced, bindings)).toEqual(resolveBinding(normalizePhrase(clause), bindings));
       }),
       { numRuns: 100 }
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Property 23: invalid error condition rules
+// ---------------------------------------------------------------------------
+
+const ALLOWED_RULE_KEYS: readonly string[] = ['attribute', ...ERROR_CONDITION_OPERATORS];
+
+// JSON writes -0 as 0, so -0 is folded away to keep "preserved exactly" meaningful.
+const finiteNumberArb = fc
+  .double({ noNaN: true, noDefaultInfinity: true })
+  .map(n => (Object.is(n, -0) ? 0 : n));
+const primitiveArb = fc.oneof(fc.string({ maxLength: 10 }), finiteNumberArb, fc.boolean());
+const ruleAttributeArb = fc.string({ minLength: 1, maxLength: 15 });
+const nonPrimitiveArb = fc.oneof(
+  fc.constant(null),
+  fc.array(fc.jsonValue(), { maxLength: 3 }),
+  fc.dictionary(fc.string({ maxLength: 5 }), fc.jsonValue(), { maxKeys: 3 })
+);
+
+/** One operator with a well-typed operand. */
+const operatorEntryArb: fc.Arbitrary<[string, unknown]> = fc.oneof(
+  fc.tuple(fc.constantFrom('equals', 'notEquals'), primitiveArb),
+  fc.tuple(fc.constantFrom('gte', 'lte'), finiteNumberArb)
+);
+
+const validRuleArb: fc.Arbitrary<ErrorConditionRule> = fc.oneof(
+  errorConditionRuleArb,
+  fc
+    .tuple(ruleAttributeArb, operatorEntryArb)
+    .map(([attribute, [op, operand]]) => ({ attribute, [op]: operand }) as ErrorConditionRule)
+);
+
+interface InvalidRule {
+  kind: string;
+  value: unknown;
+  /** Words the message must name besides the phrase. */
+  mentions: string[];
+}
+
+const notAnObjectArb: fc.Arbitrary<InvalidRule> = fc
+  .oneof(
+    fc.string({ maxLength: 10 }),
+    finiteNumberArb,
+    fc.boolean(),
+    fc.constant(null),
+    fc.array(fc.jsonValue(), { maxLength: 3 })
+  )
+  .map(value => ({ kind: 'not an object', value, mentions: [] }));
+
+const badAttributeArb: fc.Arbitrary<InvalidRule> = fc
+  .tuple(
+    fc.option(fc.oneof(fc.constant(''), finiteNumberArb, fc.boolean(), nonPrimitiveArb), { nil: undefined }),
+    operatorEntryArb
+  )
+  .map(([attribute, [op, operand]]) => ({
+    kind: 'bad attribute',
+    value: attribute === undefined ? { [op]: operand } : { attribute, [op]: operand },
+    mentions: [],
+  }));
+
+const zeroOperatorsArb: fc.Arbitrary<InvalidRule> = ruleAttributeArb.map(attribute => ({
+  kind: 'zero operators',
+  value: { attribute },
+  mentions: [],
+}));
+
+const severalOperatorsArb: fc.Arbitrary<InvalidRule> = fc
+  .tuple(
+    ruleAttributeArb,
+    fc.subarray([...ERROR_CONDITION_OPERATORS], { minLength: 2 }),
+    fc.array(primitiveArb, { minLength: 4, maxLength: 4 }),
+    fc.array(finiteNumberArb, { minLength: 4, maxLength: 4 })
+  )
+  .map(([attribute, ops, primitives, numbers]) => ({
+    kind: 'several operators',
+    value: Object.fromEntries([
+      ['attribute', attribute],
+      ...ops.map((op, i) => [op, op === 'gte' || op === 'lte' ? numbers[i] : primitives[i]]),
+    ]),
+    mentions: ops,
+  }));
+
+const unknownKeyArb: fc.Arbitrary<InvalidRule> = fc
+  .tuple(
+    validRuleArb,
+    fc.string({ minLength: 1, maxLength: 10 }).filter(key => !ALLOWED_RULE_KEYS.includes(key)),
+    fc.jsonValue()
+  )
+  .map(([rule, key, extra]) => ({
+    kind: 'unknown key',
+    // fromEntries so a key such as "__proto__" becomes an own property, as JSON.parse makes it.
+    value: Object.fromEntries([...Object.entries(rule), [key, extra]]),
+    mentions: [key],
+  }));
+
+const wrongComparisonOperandArb: fc.Arbitrary<InvalidRule> = fc
+  .tuple(
+    ruleAttributeArb,
+    fc.constantFrom('gte', 'lte'),
+    fc.oneof(fc.string({ maxLength: 10 }), fc.boolean(), nonPrimitiveArb)
+  )
+  .map(([attribute, op, operand]) => ({
+    kind: 'non-number gte/lte',
+    value: { attribute, [op]: operand },
+    mentions: [op],
+  }));
+
+const wrongEqualityOperandArb: fc.Arbitrary<InvalidRule> = fc
+  .tuple(ruleAttributeArb, fc.constantFrom('equals', 'notEquals'), nonPrimitiveArb)
+  .map(([attribute, op, operand]) => ({
+    kind: 'non-primitive equals/notEquals',
+    value: { attribute, [op]: operand },
+    mentions: [op],
+  }));
+
+const invalidRuleArb: fc.Arbitrary<InvalidRule> = fc.oneof(
+  notAnObjectArb,
+  badAttributeArb,
+  zeroOperatorsArb,
+  severalOperatorsArb,
+  unknownKeyArb,
+  wrongComparisonOperandArb,
+  wrongEqualityOperandArb
+);
+
+const rulePhraseArb = fc.string({ minLength: 1, maxLength: 30 });
+
+function bindingFileWithRule(phrase: string, errorCondition: unknown): string {
+  return JSON.stringify({
+    version: '1.0',
+    bindings: Object.fromEntries([[phrase, { spanName: 'http.checkout', errorCondition }]]),
+  });
+}
+
+// Feature: ears-compiler, Property 23: Invalid error condition rules are rejected
+describe('Property 23: Invalid error condition rules are rejected', () => {
+  // **Validates: Requirements 4.7, 4.8, 4.9, 4.10, 4.11**
+
+  it('rejects every malformed errorCondition with a BindingError naming the phrase', () => {
+    fc.assert(
+      fc.property(rulePhraseArb, invalidRuleArb, (phrase, invalid) => {
+        const loaded = loadBindings(bindingFileWithRule(phrase, invalid.value));
+        expect(loaded).toMatchObject({ type: 'binding' });
+        if (!('message' in loaded)) return;
+        expect(loaded.message).toContain(`"${phrase}"`);
+        for (const word of invalid.mentions) expect(loaded.message).toContain(word);
+      }),
+      { numRuns: 300 }
+    );
+  });
+
+  it('each malformed case is rejected on its own', () => {
+    const cases = [
+      notAnObjectArb,
+      badAttributeArb,
+      zeroOperatorsArb,
+      severalOperatorsArb,
+      unknownKeyArb,
+      wrongComparisonOperandArb,
+      wrongEqualityOperandArb,
+    ];
+    for (const caseArb of cases) {
+      fc.assert(
+        fc.property(rulePhraseArb, caseArb, (phrase, invalid) => {
+          const loaded = loadBindings(bindingFileWithRule(phrase, invalid.value));
+          expect(loaded, invalid.kind).toMatchObject({ type: 'binding' });
+          if ('message' in loaded) expect(loaded.message).toContain(`"${phrase}"`);
+        }),
+        { numRuns: 100 }
+      );
+    }
+  });
+
+  it('accepts every valid errorCondition and preserves it exactly', () => {
+    fc.assert(
+      fc.property(rulePhraseArb, validRuleArb, (phrase, rule) => {
+        const loaded = loadBindings(bindingFileWithRule(phrase, rule));
+        expect('version' in loaded).toBe(true);
+        if (!('version' in loaded)) return;
+        const loadedRule = loaded.bindings[phrase]?.errorCondition;
+        expect(loadedRule).toEqual(rule);
+        for (const op of ERROR_CONDITION_OPERATORS) {
+          expect(typeof loadedRule?.[op]).toBe(typeof rule[op]);
+        }
+      }),
+      { numRuns: 200 }
     );
   });
 });

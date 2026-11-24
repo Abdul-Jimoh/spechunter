@@ -54,7 +54,18 @@ export interface ParseInput {
   filePath?: string;
 }
 
+/** A numbered line the parser recognised and deliberately did not parse. */
+export interface SkippedLine {
+  /** 1-based line in the markdown input. */
+  lineNumber: number;
+  /** The trimmed line, list number included. */
+  text: string;
+  reason: 'property';
+}
+
 export interface ParseResult {
   requirements: Requirement[];
   errors: ParseError[];
+  /** FOR ALL … SHALL … property lines; empty when there are none. */
+  skipped: SkippedLine[];
 }

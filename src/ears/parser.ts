@@ -3,17 +3,17 @@ import type {
   ParseResult,
   Requirement,
   ParseError,
+  SkippedLine,
   EARSPattern,
   RequirementClauses,
   TimingConstraint,
   TimeUnit,
 } from './types.js';
 
-let requirementIdCounter = 0;
-
 export function parseRequirements(input: ParseInput): ParseResult {
   const requirements: Requirement[] = [];
   const errors: ParseError[] = [];
+  const skipped: SkippedLine[] = [];
   
   const lines = input.markdown.split('\n');
   let currentLineNumber = 0;
@@ -27,7 +27,16 @@ export function parseRequirements(input: ParseInput): ParseResult {
     }
     
     if (line.match(/^\d+\./)) {
-      const result = parseRequirementStatement(line, currentLineNumber);
+      // Correctness properties are not EARS; skip them here rather than in
+      // parseRequirementStatement so single-statement parsing stays unchanged.
+      const statement = line.replace(/^\d+\.\s*/, '');
+      if (/^FOR ALL\s/.test(statement) && /\bSHALL\b/.test(statement)) {
+        skipped.push({ lineNumber: currentLineNumber, text: line, reason: 'property' });
+        continue;
+      }
+
+      // Numbered per call so the same markdown always yields the same ids.
+      const result = parseRequirementStatement(line, currentLineNumber, `req-${requirements.length + 1}`);
       if ('type' in result) {
         errors.push(result);
       } else {
@@ -39,12 +48,13 @@ export function parseRequirements(input: ParseInput): ParseResult {
     }
   }
   
-  return { requirements, errors };
+  return { requirements, errors, skipped };
 }
 
 export function parseRequirementStatement(
   text: string,
-  lineNumber: number
+  lineNumber: number,
+  id: string = `req-${lineNumber}`
 ): Requirement | ParseError {
   const trimmed = text.replace(/^\d+\.\s*/, '');
   
@@ -67,7 +77,7 @@ export function parseRequirementStatement(
     }
     
     const requirement: Requirement = {
-      id: `req-${++requirementIdCounter}`,
+      id,
       pattern,
       clauses,
       metadata: {
@@ -87,7 +97,25 @@ export function parseRequirementStatement(
   }
 }
 
-function extractClauses(text: string): RequirementClauses {
+function extractClauses(source: string): RequirementClauses {
+  // Double-quoted text is literal: specs quote EARS templates such as
+  // "IF <condition>, THEN THE <system> SHALL <response>", and their keywords
+  // must not open clauses. Quotes are swapped for placeholders while matching
+  // and put back in every extracted clause.
+  const quoted: string[] = [];
+  const text = source.replace(/"[^"]*"/g, match => `\u0000${quoted.push(match) - 1}\u0000`);
+  const clauses = extractMaskedClauses(text);
+  const restore = (s: string): string => s.replace(/\u0000(\d+)\u0000/g, (_, i: string) => quoted[Number(i)]);
+  for (const key of ['where', 'while', 'when', 'if', 'system', 'response'] as const) {
+    const value = clauses[key];
+    if (value !== undefined) {
+      clauses[key] = restore(value);
+    }
+  }
+  return clauses;
+}
+
+function extractMaskedClauses(text: string): RequirementClauses {
   const clauses: Partial<RequirementClauses> = {};
   
   const whereMatch = text.match(/WHERE\s+(.+?),\s*(WHILE|WHEN|IF|THE)/i);

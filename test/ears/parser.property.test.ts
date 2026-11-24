@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import * as fc from 'fast-check';
-import { extractTimingConstraint, determinePattern, parseRequirementStatement } from '../../src/ears/parser.js';
+import {
+  extractTimingConstraint,
+  determinePattern,
+  parseRequirementStatement,
+  parseRequirements,
+} from '../../src/ears/parser.js';
 import type { RequirementClauses, EARSPattern } from '../../src/ears/types.js';
 
 // Feature: ears-compiler, Property 3: Timing constraint extraction
@@ -10,8 +15,11 @@ describe('Parser Property Tests', () => {
       value: fc.integer({ min: 1, max: 10000 }),
       unit: fc.oneof(
         fc.constant('seconds'),
+        fc.constant('second'),
         fc.constant('milliseconds'),
+        fc.constant('millisecond'),
         fc.constant('minutes'),
+        fc.constant('minute'),
         fc.constant('ms'),
         fc.constant('s'),
         fc.constant('m')
@@ -95,6 +103,98 @@ describe('Parser Property Tests', () => {
           expect(result.message).toBeTruthy();
           expect(result.lineNumber).toBe(1);
         }
+      }),
+      { numRuns: 100 }
+    );
+  });
+});
+
+// Feature: ears-compiler, Property 20: Batch processing completeness
+describe('Property 20: Batch processing completeness', () => {
+  type LineKind = 'valid' | 'malformed' | 'property' | 'other';
+  interface GeneratedLine {
+    kind: LineKind;
+    raw: string;
+  }
+
+  // Lowercase words cannot form THE, SHALL, WHEN, IF, THEN or FOR ALL, so only
+  // the template decides which list a line belongs to.
+  const word = fc.stringMatching(/^[a-z]{1,8}$/);
+  const phrase = fc.array(word, { minLength: 1, maxLength: 4 }).map((ws) => ws.join(' '));
+
+  const numbered = (statement: fc.Arbitrary<string>) =>
+    fc
+      .tuple(fc.integer({ min: 1, max: 99 }), fc.constantFrom('', '  ', '    '), statement)
+      .map(([n, indent, s]) => `${indent}${n}. ${s}`);
+
+  const validStatement = fc.oneof(
+    fc.tuple(phrase, phrase).map(([sys, resp]) => `THE ${sys} SHALL ${resp}`),
+    fc.tuple(phrase, phrase, phrase).map(([t, sys, resp]) => `WHEN ${t}, THE ${sys} SHALL ${resp}`),
+    fc.tuple(phrase, phrase, phrase).map(([t, sys, resp]) => `IF ${t}, THEN THE ${sys} SHALL ${resp}`),
+    fc.tuple(phrase, phrase, phrase).map(([t, sys, resp]) => `WHILE ${t}, THE ${sys} SHALL ${resp}`),
+  );
+
+  const malformedStatement = fc.oneof(
+    fc.tuple(phrase, phrase).map(([sys, resp]) => `THE ${sys} ${resp}`),
+    fc.tuple(phrase, phrase).map(([sys, resp]) => `${sys} SHALL ${resp}`),
+    fc.tuple(phrase, phrase).map(([t, sys]) => `WHEN ${t}, THE ${sys} SHALL`),
+    fc.tuple(phrase, phrase).map(([a, b]) => `FOR ALL ${a}, ${b} holds`),
+  );
+
+  const propertyStatement = fc.oneof(
+    fc.tuple(phrase, phrase, phrase).map(([a, b, c]) => `FOR ALL ${a}, ${b} SHALL ${c}`),
+    fc.tuple(phrase, phrase, phrase).map(([a, sys, resp]) => `FOR ALL ${a}, THE ${sys} SHALL ${resp}`),
+  );
+
+  const otherLine = fc.oneof(
+    fc.constantFrom('', '   '),
+    fc.tuple(fc.integer({ min: 1, max: 4 }), phrase).map(([level, text]) => `${'#'.repeat(level)} ${text}`),
+    fc.tuple(phrase, phrase).map(([a, b]) => `**User Story:** As a ${a}, I want ${b}`),
+    fc.tuple(phrase, phrase).map(([sys, resp]) => `- THE ${sys} SHALL ${resp}`),
+    fc.tuple(phrase, phrase).map(([a, b]) => `FOR ALL ${a} SHALL ${b}`),
+  );
+
+  const lineArb: fc.Arbitrary<GeneratedLine> = fc.oneof(
+    numbered(validStatement).map((raw) => ({ kind: 'valid' as const, raw })),
+    numbered(malformedStatement).map((raw) => ({ kind: 'malformed' as const, raw })),
+    numbered(propertyStatement).map((raw) => ({ kind: 'property' as const, raw })),
+    otherLine.map((raw) => ({ kind: 'other' as const, raw })),
+  );
+
+  it('puts every valid, malformed and property line in exactly one list with its line number', () => {
+    fc.assert(
+      fc.property(fc.array(lineArb, { minLength: 0, maxLength: 40 }), (lines) => {
+        const result = parseRequirements({ markdown: lines.map((l) => l.raw).join('\n') });
+
+        const expectedLines = (kind: LineKind) =>
+          lines.flatMap((l, i) => (l.kind === kind ? [i + 1] : []));
+        const trimmedAt = (lineNumber: number) => lines[lineNumber - 1].raw.trim();
+
+        const requirementLines = result.requirements.map((r) => r.metadata.lineNumber);
+        const errorLines = result.errors.map((e) => e.lineNumber);
+        const skippedLines = result.skipped.map((s) => s.lineNumber);
+
+        // Parser walks lines in order, so exact ordered equality also rules out duplicates.
+        expect(requirementLines).toEqual(expectedLines('valid'));
+        expect(errorLines).toEqual(expectedLines('malformed'));
+        expect(skippedLines).toEqual(expectedLines('property'));
+
+        for (const r of result.requirements) {
+          expect(r.metadata.sourceText).toBe(trimmedAt(r.metadata.lineNumber).replace(/^\d+\.\s*/, ''));
+        }
+        for (const e of result.errors) {
+          expect(e.type).toBe('parse');
+          expect(e.context).toBe(trimmedAt(e.lineNumber!));
+        }
+        for (const s of result.skipped) {
+          expect(s.reason).toBe('property');
+          expect(s.text).toBe(trimmedAt(s.lineNumber));
+        }
+
+        const all = [...requirementLines, ...errorLines, ...skippedLines];
+        expect(new Set(all).size).toBe(all.length);
+        const otherLines = new Set(expectedLines('other'));
+        expect(all.filter((n) => otherLines.has(n!))).toEqual([]);
       }),
       { numRuns: 100 }
     );

@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parseRequirements, parseRequirementStatement, extractTimingConstraint, determinePattern } from '../../src/ears/parser.js';
 import type { RequirementClauses } from '../../src/ears/types.js';
 
@@ -12,6 +14,19 @@ describe('EARS Parser', () => {
         expect(result.clauses.system).toBe('system');
         expect(result.clauses.response).toBe('respond');
       }
+    });
+
+    it('treats EARS keywords inside double quotes as literal text', () => {
+      const text =
+        'WHEN a requirement follows the pattern "IF <condition>, THEN THE <system> SHALL <response>", THE EARS_Parser SHALL parse it';
+      const result = parseRequirementStatement(text, 1);
+      if ('type' in result) throw new Error(result.message);
+      expect(result.pattern).toBe('event-driven');
+      expect(result.clauses).toEqual({
+        when: 'a requirement follows the pattern "IF <condition>, THEN THE <system> SHALL <response>"',
+        system: 'EARS_Parser',
+        response: 'parse it',
+      });
     });
 
     it('should parse event-driven pattern', () => {
@@ -165,6 +180,107 @@ describe('EARS Parser', () => {
       const result = parseRequirements({ markdown });
       expect(result.requirements.length).toBe(2);
       expect(result.errors.length).toBe(1);
+    });
+
+    // Regression: ids came from a module-level counter, so a second parse gave req-3, req-4.
+    it('gives the same result, ids included, when the same markdown is parsed twice', () => {
+      const markdown = [
+        '1. THE system SHALL respond',
+        '2. THE system responds',
+        '3. FOR ALL inputs, parsing SHALL succeed',
+        '4. WHEN triggered, THE system SHALL act within 2 seconds',
+      ].join('\n');
+      const first = parseRequirements({ markdown, filePath: 'specs/a/requirements.md' });
+      const second = parseRequirements({ markdown, filePath: 'specs/a/requirements.md' });
+      expect(second).toEqual(first);
+      expect(first.requirements.map((r) => r.id)).toEqual(['req-1', 'req-2']);
+    });
+
+    it('names a standalone statement by an explicit id, or by its line number', () => {
+      expect(parseRequirementStatement('THE system SHALL respond', 7)).toMatchObject({ id: 'req-7' });
+      expect(parseRequirementStatement('THE system SHALL respond', 7, 'custom')).toMatchObject({ id: 'custom' });
+    });
+  });
+
+  describe('property lines (FOR ALL … SHALL …)', () => {
+    it('skips a single FOR ALL line with reason "property"', () => {
+      const markdown = '1. FOR ALL inputs, parsing SHALL succeed';
+      const result = parseRequirements({ markdown });
+      expect(result.requirements).toEqual([]);
+      expect(result.errors).toEqual([]);
+      expect(result.skipped).toEqual([
+        { lineNumber: 1, text: '1. FOR ALL inputs, parsing SHALL succeed', reason: 'property' },
+      ]);
+    });
+
+    it('skips FOR ALL lines between normal requirements, including one with a THE clause', () => {
+      const markdown = [
+        '1. THE system SHALL respond',
+        '2. FOR ALL valid objects, printing then parsing SHALL give an equal object',
+        '3. WHEN a user logs in, THE system SHALL authenticate',
+        '4. FOR ALL specs in this repository, THE EARS_Parser SHALL parse them',
+      ].join('\n');
+      const result = parseRequirements({ markdown });
+      expect(result.errors).toEqual([]);
+      expect(result.requirements.map((r) => [r.pattern, r.metadata.lineNumber, r.clauses.response])).toEqual([
+        ['ubiquitous', 1, 'respond'],
+        ['event-driven', 3, 'authenticate'],
+      ]);
+      expect(result.skipped.map((s) => s.lineNumber)).toEqual([2, 4]);
+    });
+
+    it('records the 1-based source line and the trimmed text', () => {
+      const markdown = [
+        '# Requirements',
+        '',
+        '### Requirement 3',
+        '',
+        '#### Acceptance Criteria',
+        '',
+        '   1. FOR ALL traces, evaluation SHALL be deterministic   ',
+        '2. THE system SHALL respond',
+      ].join('\n');
+      const result = parseRequirements({ markdown });
+      expect(result.skipped).toEqual([
+        { lineNumber: 7, text: '1. FOR ALL traces, evaluation SHALL be deterministic', reason: 'property' },
+      ]);
+      expect(result.requirements.map((r) => r.metadata.lineNumber)).toEqual([8]);
+    });
+
+    it('keeps a FOR ALL line without SHALL as a parse error', () => {
+      const result = parseRequirements({ markdown: '1. FOR ALL inputs, parsing succeeds' });
+      expect(result.skipped).toEqual([]);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toMatchObject({ lineNumber: 1, message: "Missing required keyword 'SHALL'" });
+    });
+
+    it('does not treat lowercase "for all" as a property line', () => {
+      const result = parseRequirements({ markdown: '1. for all inputs, THE system SHALL respond' });
+      expect(result.skipped).toEqual([]);
+      expect(result.requirements).toHaveLength(1);
+    });
+
+    it('returns an empty skipped list when there are no property lines', () => {
+      const result = parseRequirements({ markdown: '1. THE system SHALL respond\n2. THE system responds' });
+      expect(result.skipped).toEqual([]);
+    });
+
+    it("parses this spec's own requirements.md with 0 errors and 12 skipped property lines", () => {
+      const path = fileURLToPath(new URL('../../.kiro/specs/ears-compiler/requirements.md', import.meta.url));
+      const markdown = readFileSync(path, 'utf8');
+      const result = parseRequirements({ markdown, filePath: path });
+      const sourceLines = markdown.split('\n');
+
+      expect(result.errors).toEqual([]);
+      expect(result.skipped).toHaveLength(12);
+      for (const entry of result.skipped) {
+        expect(entry.reason).toBe('property');
+        expect(sourceLines[entry.lineNumber - 1].trim()).toBe(entry.text);
+      }
+      // 3.1–3.3, 6.9, 8.1–8.7, 13.1 in list-number order.
+      expect(result.skipped.map((s) => s.text.match(/^(\d+)\./)?.[1])).toEqual([
+        '1', '2', '3', '9', '1', '2', '3', '4', '5', '6', '7', '1',
+      ]);
     });
   });
 

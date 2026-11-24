@@ -9,3 +9,4 @@ dist/
 !README.md
 !AGENTS.md
 !.kiro/**
+!test/fixtures/*.md

@@ -4,15 +4,23 @@
   "description": "SpecHunter checks requirements in production using OpenTelemetry",
   "type": "module",
   "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
   "directories": {
     "doc": "docs",
     "test": "test"
   },
   "scripts": {
-    "test": "npm run typecheck && vitest --run",
+    "test": "npm run typecheck && npm run typecheck:test && vitest --run",
     "test:watch": "vitest",
     "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json"
   },
   "repository": {
     "type": "git",

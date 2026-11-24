@@ -377,35 +377,94 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/evaluator/reference.property.test.ts`
     - _Requirements: 7.8_
 
-- [-] 13. Checkpoint - Evaluator complete
+- [x] 13. Checkpoint - Evaluator complete
   - Run all tests: `npm test`
   - Verify all tests pass
   - Make a local commit: `git add -A && git commit -m "Phase 3: Reference evaluator"`
   - Report tests passing and credits used
 
-- [ ] 14. Implement Batch Processing
-  - [~] 14.1 Implement batch operations
+**Post-evaluator fixes (13.1–13.6)**
+
+- [x] 13.1 Parse fractional percentages
+  - In `src/checks/compiler.ts` `compileErrorRateCheck`, replace `/(\d+)\s*%/` and `parseInt` (lines 164 and 172) with `/(\d+(?:\.\d+)?)\s*%/` and `Number.parseFloat`
+  - In `classifyRequirement`, change the `hasPercentage` regex (line 291) to the same number pattern `\d+(?:\.\d+)?\s*%`
+  - Add unit tests in `test/checks/compiler.test.ts`: "0.5%" gives `thresholdPercentage` 0.5 and is asserted not to be 5; "fewer than 1.25% of requests" gives 1.25; "2%" still gives 2
+  - _Requirements: 5.3, 6.6, 6.10_
+
+- [x] 13.2 Type-check test/ in npm test
+  - Add `tsconfig.test.json`: `extends: "./tsconfig.json"`, `include: ["src/**/*", "test/**/*"]`, `exclude: ["node_modules", "dist"]`, `rootDir: "."`, `noEmit: true`, `types: ["node"]`
+  - In `package.json`, add `"typecheck:test": "tsc -p tsconfig.test.json"` and change `test` to `npm run typecheck && npm run typecheck:test && vitest --run`
+  - Run `npx tsc -p tsconfig.test.json` and fix every error it reports; known ones:
+    - `console` in `test/checks/compiler.test.ts:146` (resolved by Node types, or remove the debug log)
+    - `structuredClone` in `test/evaluator/reference.property.test.ts` and `test/evaluator/reference.test.ts:495` (resolved by Node types)
+    - two comparisons that can never be true in `test/ears/parser.property.test.ts:30,32` (`unit === 'millisecond'`, `unit === 'second'`); remove them
+  - Confirm `npm test` passes end to end
+  - _Requirements: 12.10, 12.11_
+
+- [x] 13.3 Write property tests for Properties 22 and 23
+  - **Property 22: Error span classification**
+  - **Validates: Requirements 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.7, 14.8, 14.9, 14.10**
+  - File: `test/evaluator/error-condition.property.test.ts`; generate spans (any status, attributes of string/number/boolean, named attribute present or absent) and optional rules over every operator; assert each bullet of Property 22 against `isErrorSpan`
+  - **Property 23: Invalid error condition rules are rejected**
+  - **Validates: Requirements 4.7, 4.8, 4.9, 4.10, 4.11**
+  - File: `test/checks/bindings.property.test.ts` (append to the existing Property 5 tests); generate a phrase and a malformed `errorCondition` from each case in design.md's validation table; assert `loadBindings` returns a `BindingError` whose message contains the phrase
+  - Use fast-check with at least 100 runs per property; tag each test `// Feature: ears-compiler, Property N: ...`
+  - _Requirements: 4.7, 4.8, 4.9, 4.10, 4.11, 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.7, 14.8, 14.9, 14.10_
+
+- [x] 13.4 Reject conflicting correlation attributes
+  - In `src/checks/compiler.ts` `compileSequenceCheck`, after both bindings resolve, return a compile error when both declare `correlationAttribute` and the values differ; message: `conflicting correlation attributes for requirement <requirementId>: trigger binding uses "<a>", response binding uses "<b>"`
+  - Leave equal values, a single declared value, and no declared value compiling as before
+  - Add unit tests in `test/checks/compiler.test.ts` for all five rows of design.md's correlation table, including the error message contents
+  - Add Property 24 to `test/checks/compiler.property.test.ts`: generate optional trigger/response attribute pairs, assert error exactly when both are present and differ, otherwise a check with at most one distinct name; at least 100 runs
+  - **Property 24: Conflicting correlation attributes are rejected**
+  - **Validates: Requirements 6.11, 6.12**
+  - _Requirements: 6.5, 6.11, 6.12_
+
+- [x] 13.5 Skip FOR ALL property lines in the parser
+  - Types: in `src/ears/types.ts` add `SkippedLine { lineNumber: number; text: string; reason: 'property' }` and a required `skipped: SkippedLine[]` field on `ParseResult`
+  - Parser: in `src/ears/parser.ts` `parseRequirements`, after stripping the list number, push a `SkippedLine` (trimmed line as `text`) when the statement matches `/^FOR ALL\s/` and contains `/\bSHALL\b/`, and skip the line; otherwise parse as before. Leave `parseRequirementStatement` unchanged; skipped lines take no requirement id; a FOR ALL line without SHALL stays a parse error (see design.md "Property Lines")
+  - Unit tests in `test/ears/parser.test.ts`:
+    - a single FOR ALL line gives one skipped entry with reason `'property'`, no requirements and no errors
+    - a FOR ALL line between normal requirements leaves those requirements parsed as before, and a FOR ALL line containing ", THE X SHALL" is skipped, not parsed
+    - line numbers: with blank lines and headings before it, the skipped entry's `lineNumber` is the 1-based source line, and `text` is the trimmed line
+    - a FOR ALL line without SHALL is still a parse error; a document with no property lines gives `skipped: []`
+  - Own-spec check in `test/ears/parser.test.ts`: read `.kiro/specs/ears-compiler/requirements.md` from disk in the test, parse it, and assert zero parse errors and 12 skipped lines (3.1, 3.2, 3.3, 6.9, 8.1–8.7, 13.1); task 15.2 dogfoods all specs more broadly
+  - _Requirements: 1.11, 1.12, 1.13, 1.14, 3.2_
+
+- [x] 13.6 Pair each sequence response with at most one trigger
+  - In `src/evaluator/reference.ts` `evaluateSequence`, replace the "any related response in the window" test with the earliest-first pairing in design.md "Sequence Check Evaluation": stable-sort triggers by `endTime`; each takes the earliest-starting unused valid answer (ties by input order); unanswered triggers become the evidence in input order; keep the timestamp and reason format
+  - In `test/evaluator/reference.test.ts`, replace `it('lets one response answer several triggers')` with a test that the same input (two triggers, one response) is a violation whose evidence is the trigger ending at 200
+  - Add the two-orders-one-email unit test in the cross-trace block of `test/evaluator/reference.test.ts`, using design.md's worked example: one violation, evidence `[B]` (the later order), timestamp 5300
+  - Add a unit test that two responses for two triggers pass, and one where earliest-first matters: trigger A's only valid answer is also inside B's window, and B has a second, later answer, so both are answered
+  - Check `test/evaluator/sequence.property.test.ts` Property 18 and the sequence arbitraries in `test/evaluator/arbitraries.ts` under one-to-one pairing; Property 18 already gives every trigger its own answer, and all related triggers share one group with equal-length windows, so it should hold; update its comment and `Validates` tag to 7.9, 7.10, and fix the generator if it fails
+  - Add Property 25 to `test/evaluator/sequence.property.test.ts` for both modes: generate several related triggers, responses from `timelyStartArb`/`earlyStartArb`/`lateStartArb` anchored on random triggers, and unrelated noise; compute a maximum bipartite matching in the test by brute force (augmenting paths over at most ~8 triggers); assert evidence length = triggers − matching size, pass exactly when that is 0, and every evidence span is a trigger; at least 100 runs, tagged `// Feature: ears-compiler, Property 25: One response per trigger`
+  - **Property 25: One response per trigger**
+  - **Validates: Requirements 7.6, 7.9, 7.10**
+  - _Requirements: 7.6, 7.9, 7.10, 7.11, 8.6_
+
+- [x] 14. Implement Batch Processing
+  - [x] 14.1 Implement batch operations
     - Enhance `parseRequirements` to continue on errors and collect all parse errors
     - Enhance `compileRequirements` to continue on errors and collect all compilation errors
     - Return collections of results and errors
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5_
   
-  - [~] 14.2 Write unit tests for batch processing
+  - [x] 14.2 Write unit tests for batch processing
     - Test batch parsing with mix of valid and invalid requirements
     - Test batch compilation with mix of observable, unobservable, and unbound requirements
     - Verify all results and errors are returned
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5_
   
-  - [~] 14.3 Write property test for batch processing completeness
+  - [x] 14.3 Write property test for batch processing completeness
     - **Property 20: Batch processing completeness**
-    - **Validates: Requirements 10.2, 10.5**
+    - **Validates: Requirements 1.13, 10.2, 10.5**
     - Generate collections of valid and invalid requirements
     - Verify batch parsing returns all parsed requirements plus all parse errors
     - Use fast-check with minimum 100 iterations
     - File: `test/ears/parser.property.test.ts`
     - _Requirements: 10.2, 10.5_
   
-  - [~] 14.4 Write property test for batch compilation completeness
+  - [x] 14.4 Write property test for batch compilation completeness
     - **Property 21: Batch compilation completeness**
     - **Validates: Requirements 10.4, 10.5**
     - Generate collections of parsed requirements
@@ -414,8 +473,8 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - File: `test/checks/compiler.property.test.ts`
     - _Requirements: 10.4, 10.5_
 
-- [ ] 15. Create Test Fixtures
-  - [~] 15.1 Create fixture files
+- [x] 15. Create Test Fixtures
+  - [x] 15.1 Create fixture files
     - Create `test/fixtures/requirements.md` with sample EARS requirements
     - Create `test/fixtures/bindings.json` with sample bindings
     - Create `test/fixtures/traces.json` with synthetic trace data
@@ -423,34 +482,34 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     - Include examples of all check shapes
     - _Requirements: 3.2, 3.3_
   
-  - [~] 15.2 Write dogfooding tests
+  - [x] 15.2 Write dogfooding tests
     - Test parser on repository's own `.kiro/specs/**/requirements.md` files
     - Verify all requirements parse successfully
     - Verify round-trip property holds for real data
     - _Requirements: 3.2, 3.3_
 
-- [ ] 16. Final Integration and Documentation
-  - [~] 16.1 Create main entry point
+- [x] 16. Final Integration and Documentation
+  - [x] 16.1 Create main entry point
     - Create `src/index.ts` exporting all public APIs
     - Export parser, compiler, evaluator, and type definitions
     - Document usage patterns
     - _Requirements: 12.7, 12.8, 12.9_
   
-  - [~] 16.2 Verify TypeScript strict mode compliance
+  - [x] 16.2 Verify TypeScript strict mode compliance
     - Ensure no `any` types in parser, compiler, or evaluator code
     - Verify all functions have explicit return types
     - Verify all parameters have explicit types
     - Run TypeScript compiler in strict mode and fix any errors
     - _Requirements: 12.10_
   
-  - [~] 16.3 Verify purity constraints
+  - [x] 16.3 Verify purity constraints
     - Review parser code to ensure no I/O operations
     - Review compiler code to ensure no I/O operations
     - Review evaluator code to ensure no I/O operations
     - Verify deterministic behavior in all components
     - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6_
 
-- [~] 17. Final checkpoint - All implementation complete
+- [-] 17. Final checkpoint - All implementation complete
   - Run all tests: `npm test`
   - Verify all tests pass
   - Make a local commit: `git add -A && git commit -m "Phase 4: Batch processing, fixtures, and final integration"`
@@ -494,12 +553,14 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
     { "id": 16, "tasks": ["11.1"] },
     { "id": 17, "tasks": ["11.2", "11.3", "12.1"] },
     { "id": 18, "tasks": ["12.2", "12.3", "12.4", "12.5"] },
-    { "id": 19, "tasks": ["13"] },
-    { "id": 20, "tasks": ["14.1"] },
-    { "id": 21, "tasks": ["14.2", "14.3", "14.4", "15.1"] },
-    { "id": 22, "tasks": ["15.2", "16.1"] },
-    { "id": 23, "tasks": ["16.2", "16.3"] },
-    { "id": 24, "tasks": ["17"] }
+    { "id": 19, "tasks": ["13.2"] },
+    { "id": 20, "tasks": ["13.1", "13.3", "13.5"] },
+    { "id": 21, "tasks": ["13.4", "13.6"] },
+    { "id": 22, "tasks": ["14.1"] },
+    { "id": 23, "tasks": ["14.2", "14.3", "14.4", "15.1"] },
+    { "id": 24, "tasks": ["15.2", "16.1"] },
+    { "id": 25, "tasks": ["16.2", "16.3"] },
+    { "id": 26, "tasks": ["17"] }
   ]
 }
 ```

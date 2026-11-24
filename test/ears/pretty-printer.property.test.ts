@@ -3,8 +3,9 @@ import * as fc from 'fast-check';
 import { parseRequirementStatement } from '../../src/ears/parser.js';
 import { prettyPrint } from '../../src/ears/pretty-printer.js';
 
-// Random text must not contain EARS keywords, or it would change the sentence structure.
-const KEYWORDS = /SHALL|THE|WHEN|WHILE|WHERE|IF/;
+// Random text must not contain EARS keywords or double quotes (quoted text is
+// literal to the parser), or it would change the sentence structure.
+const KEYWORDS = /SHALL|THE|WHEN|WHILE|WHERE|IF|"/;
 const freeText = (maxLength: number): fc.Arbitrary<string> =>
   fc.string({ minLength: 1, maxLength }).filter(s => !KEYWORDS.test(s));
 const filledText = (maxLength: number): fc.Arbitrary<string> =>

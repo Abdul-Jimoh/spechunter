@@ -469,13 +469,48 @@ describe('evaluateSequence', () => {
     expect(evaluateSequence(both, [instant, { ...instant }]).status).toBe('violation');
   });
 
-  it('lets one response answer several triggers', () => {
+  it('does not let one response answer several triggers', () => {
+    const later = span({ spanName: 'order.place', traceId: 't1', startTime: 0, endTime: 200 });
+    const traces = [
+      span({ spanName: 'order.place', traceId: 't1', startTime: 0, endTime: 100 }),
+      later,
+      span({ spanName: 'email.send', traceId: 't1', startTime: 1000, endTime: 1100 }),
+    ];
+    const result = evaluateSequence(check, traces);
+    expect(result.status).toBe('violation');
+    expect(result.evidence?.violatingSpans).toEqual([later]);
+    expect(result.evidence?.timestamp).toBe(5200);
+  });
+
+  it('passes when two triggers each have their own response', () => {
     const traces = [
       span({ spanName: 'order.place', traceId: 't1', startTime: 0, endTime: 100 }),
       span({ spanName: 'order.place', traceId: 't1', startTime: 0, endTime: 200 }),
       span({ spanName: 'email.send', traceId: 't1', startTime: 1000, endTime: 1100 }),
+      span({ spanName: 'email.send', traceId: 't1', startTime: 1500, endTime: 1600 }),
     ];
     expect(evaluateSequence(check, traces).status).toBe('pass');
+  });
+
+  it('pairs earliest first so a trigger with a later option leaves the early answer to the other', () => {
+    // A's window is [100, 5100]: only E1 fits. B's window is [3000, 8000]: E1 and E2 fit.
+    // Giving B the earliest answer would starve A; pairing A first lets both be answered.
+    // B is listed first so the endTime ordering, not input order, decides.
+    const traces = [
+      span({ spanName: 'order.place', traceId: 't1', startTime: 2000, endTime: 3000 }),
+      span({ spanName: 'order.place', traceId: 't1', startTime: 0, endTime: 100 }),
+      span({ spanName: 'email.send', traceId: 't1', startTime: 7000, endTime: 7100 }),
+      span({ spanName: 'email.send', traceId: 't1', startTime: 4000, endTime: 4100 }),
+    ];
+    expect(evaluateSequence(check, traces).status).toBe('pass');
+  });
+
+  it('lists unanswered triggers in input order', () => {
+    const late = span({ spanName: 'order.place', traceId: 't1', startTime: 0, endTime: 300 });
+    const early = span({ spanName: 'order.place', traceId: 't1', startTime: 0, endTime: 100 });
+    const result = evaluateSequence(check, [late, early]);
+    expect(result.evidence?.violatingSpans).toEqual([late, early]);
+    expect(result.evidence?.timestamp).toBe(5100);
   });
 
   describe('cross-trace correlation', () => {
@@ -534,6 +569,17 @@ describe('evaluateSequence', () => {
       const result = evaluateSequence(responseOnly, traces);
       expect(result.status).toBe('violation');
       expect(result.evidence?.violatingSpans).toEqual([traces[2]]);
+    });
+
+    it('does not let one email confirm two orders sharing a correlation value', () => {
+      // design.md worked example: A takes E, B is left unanswered.
+      const a = span({ spanName: 'order.place', traceId: 't1', startTime: 0, endTime: 100, attributes: { 'order.id': 'o-1' } });
+      const b = span({ spanName: 'order.place', traceId: 't2', startTime: 150, endTime: 300, attributes: { 'order.id': 'o-1' } });
+      const e = span({ spanName: 'email.send', traceId: 't3', startTime: 1000, endTime: 1100, attributes: { 'order.id': 'o-1' } });
+      const result = evaluateSequence(correlated, [a, b, e]);
+      expect(result.status).toBe('violation');
+      expect(result.evidence?.violatingSpans).toEqual([b]);
+      expect(result.evidence?.timestamp).toBe(5300);
     });
 
     it('still applies the time window across traces', () => {

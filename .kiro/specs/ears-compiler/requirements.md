@@ -25,6 +25,11 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 - **Span_Status**: The OpenTelemetry status code of a span: UNSET, OK or ERROR. A span with no recorded status has Span_Status UNSET
 - **Error_Condition_Rule**: An optional object on a span binding that names one span attribute and exactly one comparison operator (equals, notEquals, gte or lte) with an operand; when present, the Error_Condition_Rule replaces Span_Status as the test for an error span
 - **Error_Span**: A span that counts as a failure when the Reference_Evaluator computes an error rate
+- **Test_Command**: The repository's `npm test` script, which runs the type-checks and the Vitest suite
+- **Property_Line**: A numbered acceptance-criterion line whose statement, after the list number, starts with the uppercase words "FOR ALL" and contains the keyword "SHALL"; such a line states a correctness property rather than an EARS requirement
+- **Skipped_Entry**: An item in the `skipped` list of a ParseResult, holding the 1-based line number, the trimmed line text and the reason a line was neither parsed nor reported as an error (reason "property" for a Property_Line)
+- **Related_Response**: For a trigger span of a sequence check, a span matching the response binding that is a different span from the trigger and is in the same trace as the trigger (no correlation attribute) or carries the same correlation attribute value as the trigger
+- **Streaming evaluator**: The phase 2 component that evaluates checks over incoming spans in rolling windows
 
 ## Requirements
 
@@ -44,6 +49,10 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 8. WHEN a requirement statement contains malformed EARS syntax, THE EARS_Parser SHALL return a descriptive parse error with line number and position
 9. WHEN a requirement contains timing constraints like "within 2 seconds" or "within 200ms", THE EARS_Parser SHALL extract the numeric value and time unit
 10. WHEN acceptance criteria are numbered under a requirement heading, THE EARS_Parser SHALL associate each criterion with its parent requirement
+11. WHEN a markdown file contains a Property_Line, THE EARS_Parser SHALL add a Skipped_Entry with reason "property" for that line to the ParseResult's skipped list
+12. WHEN the EARS_Parser adds a Skipped_Entry, THE EARS_Parser SHALL set the entry's line number to the 1-based line of the Property_Line in the markdown file and the entry's text to the trimmed line
+13. WHEN the EARS_Parser skips a Property_Line, THE EARS_Parser SHALL leave the Property_Line out of the ParseResult's requirements list and errors list
+14. WHEN a markdown file contains no Property_Line, THE EARS_Parser SHALL return an empty skipped list
 
 ### Requirement 2: Pretty Print Requirements
 
@@ -117,6 +126,9 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 7. THE Check_Compiler SHALL produce intermediate form checks as serializable JSON objects
 8. WHEN an error-rate check is compiled from a binding with no errorCondition, THE Check_Compiler SHALL produce the error-rate check without an Error_Condition_Rule instead of reporting a compile error
 9. FOR ALL compiled checks with or without an Error_Condition_Rule, serializing then deserializing SHALL produce an equivalent check, including the rule's attribute, operator and operand (round-trip property)
+10. WHEN an error-rate requirement states its threshold as a percentage such as "2%" or "0.5%" or "1.25%", THE Check_Compiler SHALL set the error-rate check's threshold percentage to the full number written before the percent sign including any decimal part (2 or 0.5 or 1.25)
+11. IF the trigger binding and the response binding of a sequence requirement both declare a correlationAttribute and the two values differ, THEN THE Check_Compiler SHALL return a compile error whose message contains "conflicting correlation attributes" and names both attribute values and the requirement id
+12. WHEN the trigger binding and the response binding of a sequence requirement declare equal correlationAttribute values or at most one of the two bindings declares a correlationAttribute, THE Check_Compiler SHALL compile the sequence check with at most one distinct correlation attribute name
 
 ### Requirement 7: Implement Reference Evaluator
 
@@ -132,6 +144,9 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 6. WHEN evaluating a sequence check against traces, THE Reference_Evaluator SHALL return violation if event Y does not occur within the time window after event X, or if event Y is missing
 7. WHEN a check evaluation succeeds without violations, THE Reference_Evaluator SHALL return a success result
 8. WHEN a check evaluation finds a violation, THE Reference_Evaluator SHALL return the violating trace spans as evidence
+9. WHEN evaluating a sequence check, THE Reference_Evaluator SHALL count each response span as the answer to at most one trigger span
+10. WHEN evaluating a sequence check, THE Reference_Evaluator SHALL take trigger spans in ascending endTime order, breaking endTime ties by input order, and pair each trigger span with the earliest-starting unpaired Related_Response whose startTime lies in the inclusive range [trigger endTime, trigger endTime + time window], breaking startTime ties by input order
+11. WHEN two "order placed" trigger spans with the same correlation value are followed by one "confirmation email" response span with that correlation value starting within the time window of both triggers, THE Reference_Evaluator SHALL return a violation whose evidence is the later-ending "order placed" span alone
 
 ### Requirement 8: Validate Compiled Checks with Property-Based Tests
 
@@ -199,6 +214,7 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 8. THE Check_Compiler SHALL operate on parsed requirement objects and return check objects or errors
 9. THE Reference_Evaluator SHALL operate on check objects and trace data and return evaluation results
 10. THE system SHALL enforce strict TypeScript typing with no use of `any` types in parser, compiler, or evaluator code
+11. WHEN the Test_Command runs, THE Test_Command SHALL type-check every TypeScript file under `src/` and `test/` in strict mode and fail if the type-check reports any error
 
 ### Requirement 13: Define Canonical Evaluation Semantics
 
@@ -207,7 +223,7 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 #### Acceptance Criteria
 
 1. FOR ALL compiled checks and synthetic trace collections, THE Reference_Evaluator SHALL produce a deterministic evaluation result
-2. WHEN the phase 2 streaming evaluator is implemented, it SHALL agree with the Reference_Evaluator on all synthetic trace collections (consistency property)
+2. WHEN the phase 2 streaming evaluator is implemented, THE streaming evaluator SHALL agree with the Reference_Evaluator on all synthetic trace collections (consistency property)
 3. THE Reference_Evaluator SHALL serve as the source of truth for check evaluation semantics
 4. THE Reference_Evaluator SHALL be simple and obviously correct, prioritizing clarity over performance
 5. THE system SHALL include property-based tests that generate random traces and verify streaming evaluator consistency with the Reference_Evaluator

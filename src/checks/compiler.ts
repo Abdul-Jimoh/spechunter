@@ -161,7 +161,7 @@ export function compileErrorRateCheck(req: Requirement, bindings: BindingFile): 
   const responseText = req.clauses.response;
 
   // Extract threshold percentage
-  const percentMatch = responseText.match(/(\d+)\s*%/);
+  const percentMatch = responseText.match(/(\d+(?:\.\d+)?)\s*%/);
   if (!percentMatch) {
     return {
       type: 'compile',
@@ -169,7 +169,7 @@ export function compileErrorRateCheck(req: Requirement, bindings: BindingFile): 
       message: 'Cannot extract threshold percentage from error-rate requirement',
     };
   }
-  const thresholdPercentage = parseInt(percentMatch[1], 10);
+  const thresholdPercentage = Number.parseFloat(percentMatch[1]);
 
   // Extract time window
   const timeWindowMatch = responseText.match(/over\s+(?:any\s+)?(\d+)-?(\w+)\s+window|over\s+(\d+)\s+(minute|second|hour)s?|per\s+(\d+)-?(minute|second|hour)\s+window/i);
@@ -235,6 +235,20 @@ export function compileSequenceCheck(req: Requirement, bindings: BindingFile): S
   const responseBinding = resolveOrError(req, responsePhrase(req), 'response', bindings);
   if ('type' in responseBinding) return responseBinding;
 
+  const triggerCorrelation = triggerBinding.correlationAttribute;
+  const responseCorrelation = responseBinding.correlationAttribute;
+  if (
+    triggerCorrelation !== undefined &&
+    responseCorrelation !== undefined &&
+    triggerCorrelation !== responseCorrelation
+  ) {
+    return {
+      type: 'compile',
+      requirementId: req.id,
+      message: `conflicting correlation attributes for requirement ${req.id}: trigger binding uses "${triggerCorrelation}", response binding uses "${responseCorrelation}"`,
+    };
+  }
+
   return {
     type: 'sequence',
     id: req.id,
@@ -288,7 +302,7 @@ function detectShape(req: Requirement, bindings: BindingFile): CheckShape | null
   }
 
   const responseText = req.clauses.response.toLowerCase();
-  const hasPercentage = /\b\d+\s*%/.test(responseText) || /fewer than|below|less than/.test(responseText);
+  const hasPercentage = /\b\d+(?:\.\d+)?\s*%/.test(responseText) || /fewer than|below|less than/.test(responseText);
   const hasTimeWindow = /over|per|within/.test(responseText) && /minute|hour|second/.test(responseText);
   const hasFailureLanguage = /fail|error|unsuccessful/.test(responseText);
   if (hasPercentage && hasTimeWindow && hasFailureLanguage) {

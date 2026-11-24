@@ -1,0 +1,72 @@
+/**
+ * SpecHunter EARS compiler: parse EARS requirements from Kiro spec markdown, compile the observable ones into
+ * checks using an explicit binding file, and evaluate those checks against trace spans. Every function here is
+ * pure: strings and plain objects in, plain objects out, no I/O.
+ *
+ * @example
+ * ```ts
+ * import { parseRequirements, loadBindings, compileRequirements, evaluate } from 'spechunter';
+ *
+ * const parsed = parseRequirements({
+ *   markdown: '1. WHEN a customer loads the product page, THE system SHALL respond within 2 seconds',
+ *   filePath: '.kiro/specs/shop/requirements.md',
+ * });
+ * // parsed.errors lists lines that are not valid EARS; parsed.skipped lists FOR ALL … SHALL property lines.
+ *
+ * const bindings = loadBindings('{"version":"1.0","bindings":{"product page":{"spanName":"GET /product"}}}');
+ * if ('type' in bindings) throw new Error(bindings.message); // BindingError
+ *
+ * const compiled = compileRequirements({ requirements: parsed.requirements, bindings });
+ * // compiled.unobservable and compiled.unbound list requirements that produced no check, with reasons.
+ *
+ * for (const check of compiled.checks) {
+ *   const result = evaluate({ check, traces: spans }); // spans: TraceSpan[]
+ *   if (result.status === 'violation') console.log(result.evidence?.reason, result.evidence?.violatingSpans);
+ * }
+ * ```
+ *
+ * Compiled checks can be stored with `serializeCheck` and read back with `deserializeCheck`.
+ */
+
+export { parseRequirements, parseRequirementStatement } from './ears/parser.js';
+export { prettyPrint, prettyPrintAll } from './ears/pretty-printer.js';
+export { loadBindings, resolveBinding } from './checks/bindings.js';
+export { compileRequirements, classifyRequirement } from './checks/compiler.js';
+export { serializeCheck, deserializeCheck } from './checks/serializer.js';
+export { evaluate, isErrorSpan } from './evaluator/reference.js';
+
+export type {
+  EARSPattern,
+  TimeUnit,
+  TimingConstraint,
+  RequirementClauses,
+  RequirementMetadata,
+  Requirement,
+  ParseError,
+  ParseInput,
+  SkippedLine,
+  ParseResult,
+} from './ears/types.js';
+export type {
+  AttributeFilter,
+  AttributeValue,
+  ErrorConditionRule,
+  SpanBinding,
+  BindingMap,
+  BindingFile,
+  BindingResolution,
+  BindingError,
+  CheckMetadata,
+  LatencyCheck,
+  ErrorRateCheck,
+  SequenceCheck,
+  CompiledCheck,
+  UnobservableRequirement,
+  UnboundRequirement,
+  CompileError,
+  CompileResult,
+  CompileInput,
+} from './checks/types.js';
+export type { AmbiguousBinding } from './checks/compiler.js';
+export type { SerializedCheck } from './checks/serializer.js';
+export type { TraceSpan, ViolationEvidence, EvaluationResult, EvaluateInput } from './evaluator/types.js';

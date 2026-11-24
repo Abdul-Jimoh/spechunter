@@ -106,19 +106,33 @@ export function evaluateSequence(check: SequenceCheck, traces: TraceSpan[]): Eva
   const triggers = traces.filter((span) => matchesBinding(span, check.triggerEvent));
   const responses = traces.filter((span) => matchesBinding(span, check.responseEvent));
 
-  const unanswered = triggers.filter((trigger) => {
-    const related = responses.filter(
-      (response) =>
-        !isSameSpan(trigger, response) &&
-        (correlationAttribute === undefined
-          ? response.traceId === trigger.traceId
-          : sharesCorrelation(trigger, response, correlationAttribute)),
-    );
-    return !related.some(
-      (response) =>
-        response.startTime >= trigger.endTime && response.startTime - trigger.endTime <= windowMs,
-    );
-  });
+  const isValidAnswer = (trigger: TraceSpan, response: TraceSpan): boolean =>
+    !isSameSpan(trigger, response) &&
+    (correlationAttribute === undefined
+      ? response.traceId === trigger.traceId
+      : sharesCorrelation(trigger, response, correlationAttribute)) &&
+    response.startTime >= trigger.endTime &&
+    response.startTime - trigger.endTime <= windowMs;
+
+  // Each response answers at most one trigger. Within a related group every window has the
+  // same length, so pairing by trigger endTime with the earliest-starting free answer
+  // answers as many triggers as any one-to-one assignment (see design.md).
+  const order = triggers.map((_, i) => i).sort((a, b) => triggers[a].endTime - triggers[b].endTime || a - b);
+  const used = new Array<boolean>(responses.length).fill(false);
+  const answered = new Array<boolean>(triggers.length).fill(false);
+  for (const t of order) {
+    let best = -1;
+    for (let r = 0; r < responses.length; r++) {
+      if (used[r] || !isValidAnswer(triggers[t], responses[r])) continue;
+      // Strict comparison keeps the earliest input position on startTime ties.
+      if (best === -1 || responses[r].startTime < responses[best].startTime) best = r;
+    }
+    if (best === -1) continue;
+    used[best] = true;
+    answered[t] = true;
+  }
+
+  const unanswered = triggers.filter((_, i) => !answered[i]);
   if (unanswered.length === 0) return pass(check);
 
   return {

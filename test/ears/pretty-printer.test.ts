@@ -40,7 +40,7 @@ describe('Pretty Printer', () => {
         response: 'log the attempt',
       };
       const result = formatClauses(clauses);
-      expect(result).toBe('IF authentication fails, THEN, THE system SHALL log the attempt');
+      expect(result).toBe('IF authentication fails, THEN THE system SHALL log the attempt');
     });
 
     it('should format optional-feature pattern', () => {
