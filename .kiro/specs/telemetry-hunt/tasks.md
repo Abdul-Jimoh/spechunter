@@ -112,13 +112,13 @@ The plan builds Telemetry Hunt from the inside out: dependencies and vendored pr
     - A capturing logger never sees the token
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10_
 
-- [-] 5. Checkpoint - OTLP ingest complete
+- [x] 5. Checkpoint - OTLP ingest complete
   - Run `npm test`; all tests pass, including `test/dogfood.test.ts`, which parses this spec's `requirements.md` with no parse errors
   - Make a local commit, staging the files of this phase by name, with the message "Telemetry hunt: OTLP receiver and span mapping"; no AI attribution; do not push
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 6. Implement the Hunt_Store
-  - [~] 6.1 Implement `src/store/schema.ts` and `src/store/store.ts`
+- [x] 6. Implement the Hunt_Store
+  - [x] 6.1 Implement `src/store/schema.ts` and `src/store/store.ts`
     - DDL exactly as in design.md "SQLite Schema", `schema_version` 1 in `meta`, `PRAGMA journal_mode = WAL` and `PRAGMA busy_timeout = 2000`
     - `openHuntStore(path)` (`':memory:'` for tests) and `defaultDbPath(env)` (`SPECHUNTER_DB_PATH` or `spechunter.db`)
     - All `HuntStore` methods from design.md section 5 with prepared statements only: `insertSpans` (`INSERT OR IGNORE`, one transaction), `spansByEndTime` (bounds from the range flags, ordered by endTime, traceId, spanId), `saveChecks` (upsert `serializeCheck`), `applyEvaluation` (Check_Result plus the violation action in one transaction), `openViolation`, `latestStatus`, `history`, `violations`, `prune`, `close`
@@ -128,74 +128,74 @@ The plan builds Telemetry Hunt from the inside out: dependencies and vendored pr
     - Switch the receiver's store type to `Pick<HuntStore, 'insertSpans'>`
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 5.10, 5.11, 5.12, 6.1, 6.2, 6.3, 8.4_
 
-  - [~] 6.2 Write property test for span storage idempotence
+  - [x] 6.2 Write property test for span storage idempotence
     - **Property 8: Stored spans load back unchanged, once per key**
     - **Validates: Requirements 5.1, 5.2, 5.11**
     - File: `test/store/store.property.test.ts`; fractional times and repeated Span_Keys; at least 100 runs; tagged
 
-  - [~] 6.3 Write property test for range queries
+  - [x] 6.3 Write property test for range queries
     - **Property 9: Range queries return exactly the spans in range**
     - **Validates: Requirements 5.3**
     - File: `test/store/store.property.test.ts`; range ends drawn from stored endTimes and ±1 ms of them, each end inclusive or exclusive; at least 100 runs; tagged
 
-  - [~] 6.4 Write property test for prune
+  - [x] 6.4 Write property test for prune
     - **Property 10: Prune removes only old, uncited records**
     - **Validates: Requirements 6.1, 6.2, 6.3, 8.4**
     - File: `test/store/store.property.test.ts`; also assert a span older than the cutoff survives when its trace is cited (covers 5.12 together with 8.4); at least 100 runs; tagged
 
-  - [~] 6.5 Write store unit tests in `test/store/store.test.ts`
+  - [x] 6.5 Write store unit tests in `test/store/store.test.ts`
     - Checks saved and deserialised by id (5.4); one Check_Result per `applyEvaluation` (5.5); latest status with a tie on Evaluation_Time and with no result (5.6); history order (5.7); open, extend (repeated ids ignored) and close, read back with reason, trace ids, span keys and both times (5.8); `defaultDbPath` with and without the variable (5.9, 5.10); a Late_Span is stored and loads back (5.12); reopening a temp-dir file keeps the data
     - _Requirements: 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 5.10, 5.12_
 
-- [ ] 7. Implement window selection and retention
-  - [~] 7.1 Implement `src/evaluator/window.ts`
+- [x] 7. Implement window selection and retention
+  - [x] 7.1 Implement `src/evaluator/window.ts`
     - `windowRange`, `inEvaluationWindow` and `selectWindowSpans` per the table in design.md section 6, using `matchesBinding` and `toMilliseconds` from `src/evaluator/reference.ts`; `t` is the Evaluation_Time
     - `longestWindowMs` (latency contributes 0), `effectiveRetentionMs` (`max(configured, settle + lookback + longest)`), `affectedChecks` (span, trigger or response binding names a stored span name; input order)
     - No `node:*` imports
     - _Requirements: 6.5, 7.2, 7.4, 7.9, 7.10, 7.11, 7.13_
 
-  - [~] 7.2 Write property test for affected checks
+  - [x] 7.2 Write property test for affected checks
     - **Property 11: Affected checks are the checks naming a stored span**
     - **Validates: Requirements 7.2**
     - File: `test/evaluator/window.property.test.ts`; reuse the check arbitraries in `test/evaluator/arbitraries.ts`; at least 100 runs; tagged
 
-  - [~] 7.3 Write property test for settled triggers
+  - [x] 7.3 Write property test for settled triggers
     - **Property 13: Unsettled triggers are left out of sequence windows**
     - **Validates: Requirements 7.9**
     - File: `test/evaluator/window.property.test.ts`; at least 100 runs; tagged
 
-  - [~] 7.4 Write property test for window boundaries
+  - [x] 7.4 Write property test for window boundaries
     - **Property 14: Window boundaries are exact**
     - **Validates: Requirements 7.10**
     - File: `test/evaluator/window.property.test.ts`; every closed bound of every check type, and the same span 1 ms outside; at least 100 runs; tagged
 
-  - [~] 7.5 Write property test for late spans
+  - [x] 7.5 Write property test for late spans
     - **Property 18: Late spans stay out of every later evaluation**
     - **Validates: Requirements 7.11**
     - File: `test/evaluator/window.property.test.ts`; at least 100 runs; tagged
 
-  - [~] 7.6 Write window unit tests in `test/evaluator/window.test.ts`
+  - [x] 7.6 Write window unit tests in `test/evaluator/window.test.ts`
     - One `windowRange` example per check type; a sequence response inside (T − W, T] kept and a trigger there dropped; `effectiveRetentionMs` below and above Settle_Delay + Lookback + longest window, and with only latency checks
     - _Requirements: 6.5, 7.4, 7.9_
 
-- [ ] 8. Implement the violation rule
-  - [~] 8.1 Implement `nextViolationAction` and `evidenceOf` in `src/evaluator/violations.ts`
+- [x] 8. Implement the violation rule
+  - [x] 8.1 Implement `nextViolationAction` and `evidenceOf` in `src/evaluator/violations.ts`
     - The four rows of design.md section 7's table; `extend` carries only the trace ids and span keys the Open_Violation lacks (possibly none); reason unchanged on extend
     - `evidenceOf` returns distinct, sorted trace ids and span keys from `evidence.violatingSpans`
     - No `node:*` imports
     - _Requirements: 8.1, 8.2, 8.3_
 
-  - [~] 8.2 Write property test for one violation per incident
+  - [x] 8.2 Write property test for one violation per incident
     - **Property 15: One violation per incident**
     - **Validates: Requirements 8.1, 8.3, 8.5, 8.6**
     - File: `test/evaluator/violations.property.test.ts`; apply actions to an in-test model of the check's Violations; at least 100 runs; tagged
 
-  - [~] 8.3 Write property test for evidence accumulation
+  - [x] 8.3 Write property test for evidence accumulation
     - **Property 16: An open violation collects all its evidence**
     - **Validates: Requirements 8.2**
     - File: `test/evaluator/violations.property.test.ts`; at least 100 runs; tagged
 
-- [~] 9. Checkpoint - Store and pure hunt rules complete
+- [-] 9. Checkpoint - Store and pure hunt rules complete
   - Run `npm test`; all tests pass, including `test/dogfood.test.ts`
   - Make a local commit, staging the files of this phase by name, with the message "Telemetry hunt: store, windows and violation rule"; no AI attribution; do not push
   - Ensure all tests pass, ask the user if questions arise.

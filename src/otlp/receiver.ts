@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { gunzipSync } from 'node:zlib';
-import type { TraceSpan } from '../evaluator/types.js';
+import type { HuntStore } from '../store/store.js';
 import type { DecodeError, DecodedExport } from './decoded.js';
 import { decodeJsonExport, encodeJsonResponse, encodeJsonStatus } from './json.js';
 import { mapExport } from './mapper.js';
@@ -12,13 +12,8 @@ export interface Logger {
   error(message: string): void;
 }
 
-// Minimal stand-in for Pick<HuntStore, 'insertSpans'> until the Hunt_Store exists.
-export interface SpanSink {
-  insertSpans(spans: TraceSpan[]): void;
-}
-
 export interface ReceiverOptions {
-  store: SpanSink;
+  store: Pick<HuntStore, 'insertSpans'>;
   onStored: (spanNames: ReadonlySet<string>) => void;
   maxBodySize?: number;
   ingestToken?: string;

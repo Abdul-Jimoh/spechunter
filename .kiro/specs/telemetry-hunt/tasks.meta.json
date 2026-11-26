@@ -27,6 +27,42 @@
     "4.3 Write property test for authorization": {
       "status": "passed",
       "lastRunTimestamp": 1795705598894
+    },
+    "7.2 Write property test for affected checks": {
+      "status": "passed",
+      "lastRunTimestamp": 1795706206391
+    },
+    "6.2 Write property test for span storage idempotence": {
+      "status": "passed",
+      "lastRunTimestamp": 1795706206807
+    },
+    "6.3 Write property test for range queries": {
+      "status": "passed",
+      "lastRunTimestamp": 1795706414945
+    },
+    "8.2 Write property test for one violation per incident": {
+      "status": "passed",
+      "lastRunTimestamp": 1795706625838
+    },
+    "7.3 Write property test for settled triggers": {
+      "status": "passed",
+      "lastRunTimestamp": 1795706629124
+    },
+    "6.4 Write property test for prune": {
+      "status": "passed",
+      "lastRunTimestamp": 1795706936978
+    },
+    "7.4 Write property test for window boundaries": {
+      "status": "passed",
+      "lastRunTimestamp": 1795706937128
+    },
+    "8.3 Write property test for evidence accumulation": {
+      "status": "passed",
+      "lastRunTimestamp": 1795706937522
+    },
+    "7.5 Write property test for late spans": {
+      "status": "passed",
+      "lastRunTimestamp": 1795707379534
     }
   },
   "executionHistory": {
@@ -329,6 +365,11 @@
         "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
         "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
         "timestamp": 1795705631424
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795705718252
       }
     ],
     "6.1 Implement `src/store/schema.ts` and `src/store/store.ts`": [
@@ -336,6 +377,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626091
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795705945987
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706122986
       }
     ],
     "6.2 Write property test for span storage idempotence": [
@@ -343,6 +394,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626198
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706129239
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706340477
       }
     ],
     "6.3 Write property test for range queries": [
@@ -350,6 +411,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626277
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706348762
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706653499
       }
     ],
     "6.4 Write property test for prune": [
@@ -357,6 +428,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626352
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706664422
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706960762
       }
     ],
     "6.5 Write store unit tests in `test/store/store.test.ts`": [
@@ -364,6 +445,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626419
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706130719
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706339730
       }
     ],
     "7.1 Implement `src/evaluator/window.ts`": [
@@ -371,6 +462,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626485
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795705946297
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706123452
       }
     ],
     "7.2 Write property test for affected checks": [
@@ -378,6 +479,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626555
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706131247
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706337823
       }
     ],
     "7.3 Write property test for settled triggers": [
@@ -385,6 +496,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626721
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706348911
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706653687
       }
     ],
     "7.4 Write property test for window boundaries": [
@@ -392,6 +513,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626772
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706664511
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706959800
       }
     ],
     "7.5 Write property test for late spans": [
@@ -399,6 +530,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626818
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706968348
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795707475028
       }
     ],
     "7.6 Write window unit tests in `test/evaluator/window.test.ts`": [
@@ -406,6 +547,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626865
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706132686
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706338271
       }
     ],
     "8.1 Implement `nextViolationAction` and `evidenceOf` in `src/evaluator/violations.ts`": [
@@ -413,6 +564,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626906
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706132904
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706340912
       }
     ],
     "8.2 Write property test for one violation per incident": [
@@ -420,6 +581,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682626954
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706349228
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706653741
       }
     ],
     "8.3 Write property test for evidence accumulation": [
@@ -427,6 +598,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682627002
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706664559
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706961079
       }
     ],
     "9. Checkpoint - Store and pure hunt rules complete": [
@@ -434,6 +615,11 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682627051
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795707480528
       }
     ],
     "10.1 Implement `createRunner` in `src/evaluator/runner.ts`": [
@@ -525,6 +711,27 @@
         "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
         "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
         "timestamp": 1795705626085
+      }
+    ],
+    "6. Implement the Hunt_Store": [
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706960818
+      }
+    ],
+    "8. Implement the violation rule": [
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795706961144
+      }
+    ],
+    "7. Implement window selection and retention": [
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795707475167
       }
     ]
   }

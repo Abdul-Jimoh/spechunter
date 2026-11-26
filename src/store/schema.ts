@@ -1,0 +1,57 @@
+export const SCHEMA_VERSION = 1;
+
+export const PRAGMAS = ['PRAGMA journal_mode = WAL', 'PRAGMA busy_timeout = 2000'] as const;
+
+export const SCHEMA_DDL = `
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS spans (
+  trace_id       TEXT NOT NULL,
+  span_id        TEXT NOT NULL,
+  span_name      TEXT NOT NULL,
+  start_time     REAL NOT NULL,
+  end_time       REAL NOT NULL,
+  parent_span_id TEXT,
+  status         TEXT,
+  attributes     TEXT NOT NULL,
+  PRIMARY KEY (trace_id, span_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS spans_end_time ON spans (end_time);
+
+CREATE TABLE IF NOT EXISTS checks (
+  id         TEXT PRIMARY KEY,
+  serialized TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS check_results (
+  id              INTEGER PRIMARY KEY,
+  check_id        TEXT NOT NULL,
+  evaluation_time REAL NOT NULL,
+  status          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS check_results_by_check ON check_results (check_id, evaluation_time);
+CREATE INDEX IF NOT EXISTS check_results_by_time  ON check_results (evaluation_time);
+
+CREATE TABLE IF NOT EXISTS violations (
+  id        INTEGER PRIMARY KEY,
+  check_id  TEXT NOT NULL,
+  opened_at REAL NOT NULL,
+  closed_at REAL,
+  reason    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS violations_by_check ON violations (check_id, opened_at);
+
+CREATE TABLE IF NOT EXISTS violation_traces (
+  violation_id INTEGER NOT NULL REFERENCES violations (id),
+  trace_id     TEXT NOT NULL,
+  PRIMARY KEY (violation_id, trace_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS violation_traces_by_trace ON violation_traces (trace_id);
+
+CREATE TABLE IF NOT EXISTS violation_spans (
+  violation_id INTEGER NOT NULL REFERENCES violations (id),
+  trace_id     TEXT NOT NULL,
+  span_id      TEXT NOT NULL,
+  PRIMARY KEY (violation_id, trace_id, span_id)
+) WITHOUT ROWID;
+`;
