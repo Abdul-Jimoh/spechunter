@@ -35,4 +35,11 @@ Anything else is classified unobservable until a shape is added for it.
 
 ## Status
 
-Early build. Update this section as phases land.
+Update this section as phases land.
+
+- **Landed: EARS parser and check compiler.** Requirements compile into latency, error-rate and sequence checks;
+  the rest are listed as unobservable, unbound or as parse or compile errors.
+- **Landed: OTLP receiver, evaluator and store.** `npm run hunt` accepts OTLP/HTTP traces (JSON or protobuf,
+  optionally gzipped), stores spans in SQLite, evaluates checks over rolling windows and records violations with
+  their evidence traces. Specs are read from a local directory for now; the GitHub connection is not built yet.
+- **Not built yet:** the demo shop, the bugfix-spec writer, the MCP server and the dashboard.
