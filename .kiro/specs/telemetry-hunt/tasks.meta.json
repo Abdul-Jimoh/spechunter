@@ -1,0 +1,531 @@
+{
+  "pbtResults": {
+    "2.4 Write property test for span field mapping": {
+      "status": "passed",
+      "lastRunTimestamp": 1795685805477
+    },
+    "2.5 Write property test for attribute mapping": {
+      "status": "passed",
+      "lastRunTimestamp": 1795693629800
+    },
+    "2.6 Write property test for rejected spans": {
+      "status": "passed",
+      "lastRunTimestamp": 1795695200007
+    },
+    "3.4 Write property test for the encoding round trip": {
+      "status": "passed",
+      "lastRunTimestamp": 1795698702459
+    },
+    "3.5 Write property test for JSON and protobuf equivalence": {
+      "status": "passed",
+      "lastRunTimestamp": 1795705199826
+    },
+    "4.2 Write property test for media type matching": {
+      "status": "passed",
+      "lastRunTimestamp": 1795705217539
+    },
+    "4.3 Write property test for authorization": {
+      "status": "passed",
+      "lastRunTimestamp": 1795705598894
+    }
+  },
+  "executionHistory": {
+    "1. Add dependencies, vendored proto files and shared types": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682621902
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682643314
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795685262233
+      }
+    ],
+    "2.1 Implement `mapExport` in `src/otlp/mapper.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682623671
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795685267436
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795685722830
+      }
+    ],
+    "2.2 Implement `toDecodedExport` in `src/otlp/encoder.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682623915
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795685268813
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795685723047
+      }
+    ],
+    "2.3 Write OTLP test arbitraries in `test/otlp/arbitraries.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682623973
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795685269451
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795685723428
+      }
+    ],
+    "2.4 Write property test for span field mapping": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682624065
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795685736334
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795693164515
+      }
+    ],
+    "2.5 Write property test for attribute mapping": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682624167
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795693173861
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795693766046
+      }
+    ],
+    "2.6 Write property test for rejected spans": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682624270
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795693772963
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795699381804
+      }
+    ],
+    "3.1 Implement the OTLP JSON codec in `src/otlp/json.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682624374
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795685737706
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795693164938
+      }
+    ],
+    "3.2 Implement the OTLP protobuf codec in `src/otlp/protobuf.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682624491
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795685738026
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795693165532
+      }
+    ],
+    "3.3 Add `encodeSpans(spans, encoding)` to `src/otlp/encoder.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682624613
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795693175243
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795693766764
+      }
+    ],
+    "3.4 Write property test for the encoding round trip": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682624755
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795693773749
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795699381545
+      }
+    ],
+    "3.5 Write property test for JSON and protobuf equivalence": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682624907
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795704422559
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795705394649
+      }
+    ],
+    "3.6 Write fixed-example codec tests": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682625077
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795693175395
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795693767297
+      }
+    ],
+    "4.1 Implement `createReceiver`, `parseMediaType` and `isAuthorized` in `src/otlp/receiver.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682625177
+      },
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795693774236
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795704394221
+      }
+    ],
+    "4.2 Write property test for media type matching": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682625266
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795704439156
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795705395470
+      }
+    ],
+    "4.3 Write property test for authorization": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682625727
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795705402623
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795705625980
+      }
+    ],
+    "4.4 Write receiver integration tests in `test/otlp/receiver.test.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682625920
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795704441806
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795705396006
+      }
+    ],
+    "5. Checkpoint - OTLP ingest complete": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626020
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795705631424
+      }
+    ],
+    "6.1 Implement `src/store/schema.ts` and `src/store/store.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626091
+      }
+    ],
+    "6.2 Write property test for span storage idempotence": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626198
+      }
+    ],
+    "6.3 Write property test for range queries": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626277
+      }
+    ],
+    "6.4 Write property test for prune": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626352
+      }
+    ],
+    "6.5 Write store unit tests in `test/store/store.test.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626419
+      }
+    ],
+    "7.1 Implement `src/evaluator/window.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626485
+      }
+    ],
+    "7.2 Write property test for affected checks": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626555
+      }
+    ],
+    "7.3 Write property test for settled triggers": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626721
+      }
+    ],
+    "7.4 Write property test for window boundaries": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626772
+      }
+    ],
+    "7.5 Write property test for late spans": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626818
+      }
+    ],
+    "7.6 Write window unit tests in `test/evaluator/window.test.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626865
+      }
+    ],
+    "8.1 Implement `nextViolationAction` and `evidenceOf` in `src/evaluator/violations.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626906
+      }
+    ],
+    "8.2 Write property test for one violation per incident": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682626954
+      }
+    ],
+    "8.3 Write property test for evidence accumulation": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682627002
+      }
+    ],
+    "9. Checkpoint - Store and pure hunt rules complete": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682627051
+      }
+    ],
+    "10.1 Implement `createRunner` in `src/evaluator/runner.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682627104
+      }
+    ],
+    "10.2 Write property test for the runner model": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682627154
+      }
+    ],
+    "10.3 Write property test for the settle delay": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682627222
+      }
+    ],
+    "10.4 Write runner unit tests in `test/evaluator/runner.test.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682627295
+      }
+    ],
+    "11.1 Implement `src/hunt-server.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682627361
+      }
+    ],
+    "11.2 Add the npm script and public exports": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682627426
+      }
+    ],
+    "11.3 Write Hunt_Server tests in `test/hunt-server.test.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682627496
+      }
+    ],
+    "11.4 Write the end-to-end test in `test/hunt-server.e2e.test.ts`": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682627556
+      }
+    ],
+    "12. Checkpoint - Hunt runs end to end": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682627619
+      }
+    ],
+    "13. Final checkpoint - Steering and commit": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795682627689
+      }
+    ],
+    "2. Implement the Span_Mapper and the pure OTLP_Encoder half": [
+      {
+        "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
+        "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
+        "timestamp": 1795699381917
+      }
+    ],
+    "3. Implement the OTLP wire codecs and `encodeSpans`": [
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795705394783
+      }
+    ],
+    "4. Implement the OTLP_Receiver": [
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795705626085
+      }
+    ]
+  }
+}

@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "SpecHunter checks requirements in production using OpenTelemetry",
   "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -26,7 +29,12 @@
     "type": "git",
     "url": "git+https://github.com/Abdul-Jimoh/spechunter.git"
   },
-  "keywords": ["ears", "requirements", "opentelemetry", "testing"],
+  "keywords": [
+    "ears",
+    "requirements",
+    "opentelemetry",
+    "testing"
+  ],
   "author": "",
   "license": "MIT",
   "bugs": {
@@ -38,5 +46,8 @@
     "fast-check": "^3.23.1",
     "typescript": "^5.7.2",
     "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "protobufjs": "^8.8.1"
   }
 }

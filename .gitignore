@@ -4,9 +4,12 @@ dist/
 .env.*
 .claude/
 *.db
+*.db-wal
+*.db-shm
 # planning stays private; Kiro specs, hooks and steering must be public
 *.md
 !README.md
 !AGENTS.md
 !.kiro/**
 !test/fixtures/*.md
+!proto/README.md
