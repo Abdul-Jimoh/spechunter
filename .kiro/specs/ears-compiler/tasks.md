@@ -593,7 +593,7 @@ This implementation plan breaks down the EARS Compiler into discrete coding task
   - Tests: the edited test still passes, and `grep -rn "console\." test/` finds no other debug output
   - _Requirements: 12.11_
 
-- [-] 17.10 Checkpoint - Compiler gaps fixed
+- [x] 17.10 Checkpoint - Compiler gaps fixed
   - Run `npm test` three times; all three runs must be green
   - Make a local commit with exactly the message "Fix compiler gaps"
   - Do NOT push

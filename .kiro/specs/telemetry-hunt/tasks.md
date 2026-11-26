@@ -258,7 +258,7 @@ The plan builds Telemetry Hunt from the inside out: dependencies and vendored pr
   - Make a local commit, staging the files of this phase by name, with the message "Telemetry hunt: runner and hunt server"; no AI attribution; do not push
   - Ensure all tests pass, ask the user if questions arise.
 
-- [-] 13. Final checkpoint - Steering and commit
+- [x] 13. Final checkpoint - Steering and commit
   - Update the `## Commands` section of `.kiro/steering/tech.md` with the commands that now exist (`npm test`, `npm run build`, `npm run hunt` and the environment variables it reads: `SPECHUNTER_SPECS_DIR`, `SPECHUNTER_BINDINGS_FILE`, `SPECHUNTER_PORT`, `SPECHUNTER_HOST`, `SPECHUNTER_DB_PATH`, `SPECHUNTER_INGEST_TOKEN`, `SPECHUNTER_LOOKBACK_MS`, `SPECHUNTER_SETTLE_MS`); in the Stack section, set the SQLite driver to `node:sqlite` and note Node >= 22.13
   - Update the tree in `.kiro/steering/structure.md` to add `proto/`, `src/store/`, `src/hunt-server.ts` and the new evaluator modules; keep the planned entries that do not exist yet marked as planned
   - Run `npm test` once more; all tests pass
