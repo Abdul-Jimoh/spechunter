@@ -22,6 +22,7 @@
     "test": "npm run typecheck && npm run typecheck:test && vitest --run",
     "test:watch": "vitest",
     "build": "tsc",
+    "hunt": "npm run build && node dist/hunt-server.js",
     "typecheck": "tsc --noEmit",
     "typecheck:test": "tsc -p tsconfig.test.json"
   },

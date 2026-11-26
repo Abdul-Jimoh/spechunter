@@ -1,0 +1,317 @@
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { loadBindings } from './checks/bindings.js';
+import { compileRequirements } from './checks/compiler.js';
+import type { BindingError, CompileResult, CompiledCheck } from './checks/types.js';
+import { parseRequirements } from './ears/parser.js';
+import type { Requirement } from './ears/types.js';
+import { createRunner, DEFAULT_LOOKBACK_MS, DEFAULT_SETTLE_MS, type HuntRunner } from './evaluator/runner.js';
+import type { Logger } from './logger.js';
+import { createReceiver } from './otlp/receiver.js';
+import { defaultDbPath, openHuntStore, type HuntStore } from './store/store.js';
+
+export interface HuntServerConfig {
+  specsDir: string;
+  bindingsFile?: string;
+  port: number;
+  host: string;
+  dbPath: string;
+  ingestToken?: string;
+  lookbackMs: number;
+  settleMs: number;
+}
+
+export interface ConfigError {
+  type: 'config';
+  message: string;
+}
+
+export const DEFAULT_SPECS_DIR = '.kiro/specs';
+export const DEFAULT_PORT = 4318;
+export const DEFAULT_HOST = '127.0.0.1';
+
+const DIGITS = /^\d+$/;
+
+function configError(message: string): ConfigError {
+  return { type: 'config', message };
+}
+
+export function readConfig(env: NodeJS.ProcessEnv): HuntServerConfig | ConfigError {
+  const bindingsFile = env.SPECHUNTER_BINDINGS_FILE;
+  if (bindingsFile === undefined || bindingsFile === '') {
+    return configError('binding file not set: SPECHUNTER_BINDINGS_FILE');
+  }
+
+  let port = DEFAULT_PORT;
+  if (env.SPECHUNTER_PORT !== undefined) {
+    const raw = env.SPECHUNTER_PORT;
+    if (!DIGITS.test(raw) || Number(raw) > 65535) {
+      return configError(`SPECHUNTER_PORT must be a port number from 0 to 65535, got "${raw}"`);
+    }
+    port = Number(raw);
+  }
+
+  let lookbackMs = DEFAULT_LOOKBACK_MS;
+  if (env.SPECHUNTER_LOOKBACK_MS !== undefined) {
+    const raw = env.SPECHUNTER_LOOKBACK_MS;
+    if (!DIGITS.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) <= 0) {
+      return configError(`SPECHUNTER_LOOKBACK_MS must be a positive integer of milliseconds, got "${raw}"`);
+    }
+    lookbackMs = Number(raw);
+  }
+
+  let settleMs = DEFAULT_SETTLE_MS;
+  if (env.SPECHUNTER_SETTLE_MS !== undefined) {
+    const raw = env.SPECHUNTER_SETTLE_MS;
+    if (!DIGITS.test(raw) || !Number.isSafeInteger(Number(raw))) {
+      return configError(`SPECHUNTER_SETTLE_MS must be a non-negative integer of milliseconds, got "${raw}"`);
+    }
+    settleMs = Number(raw);
+  }
+
+  const config: HuntServerConfig = {
+    specsDir: env.SPECHUNTER_SPECS_DIR || DEFAULT_SPECS_DIR,
+    bindingsFile,
+    port,
+    host: env.SPECHUNTER_HOST || DEFAULT_HOST,
+    dbPath: defaultDbPath(env),
+    lookbackMs,
+    settleMs,
+  };
+  // An empty token would make "Bearer " the password, so treat it as unset.
+  if (env.SPECHUNTER_INGEST_TOKEN) config.ingestToken = env.SPECHUNTER_INGEST_TOKEN;
+  return config;
+}
+
+export interface LoadCounts {
+  checks: number;
+  unobservable: number;
+  unbound: number;
+  parseErrors: number;
+  compileErrors: number;
+}
+
+export interface LoadSummary {
+  checks: CompiledCheck[];
+  compiled: CompileResult;
+  files: string[];
+  counts: LoadCounts;
+  /** `compiled N checks; U unobservable, B unbound, P parse errors, C compile errors` */
+  summary: string;
+  /** One line per parse or compile error, naming the file and line. */
+  errorLines: string[];
+}
+
+const REQUIREMENTS_FILE = /(^|[\\/])requirements\.md$/;
+
+/** Pure given `readFile` and `listFiles`; `listFiles` returns paths relative to `dir`. */
+export function loadChecks(
+  specsDir: string,
+  bindingsJson: string,
+  readFile: (path: string) => string,
+  listFiles: (dir: string) => string[],
+): LoadSummary | BindingError {
+  const bindings = loadBindings(bindingsJson);
+  if ('type' in bindings) return bindings;
+
+  const files = listFiles(specsDir)
+    .filter((rel) => REQUIREMENTS_FILE.test(rel))
+    .map((rel) => join(specsDir, rel))
+    .sort();
+
+  const requirements: Requirement[] = [];
+  const errorLines: string[] = [];
+  let parseErrors = 0;
+  for (const file of files) {
+    const parsed = parseRequirements({ markdown: readFile(file), filePath: file });
+    requirements.push(...parsed.requirements);
+    for (const error of parsed.errors) {
+      parseErrors += 1;
+      errorLines.push(`parse error in ${file}:${error.lineNumber ?? '?'}: ${error.message}`);
+    }
+  }
+
+  const compiled = compileRequirements({ requirements, bindings });
+  for (const error of compiled.errors) {
+    // Requirement ids are line-based and repeat across files, so match the text as well.
+    const req =
+      requirements.find((r) => r.id === error.requirementId && r.metadata.sourceText === error.requirementText) ??
+      requirements.find((r) => r.id === error.requirementId);
+    const where = req ? `${req.metadata.filePath ?? '?'}:${req.metadata.lineNumber}` : error.requirementId;
+    errorLines.push(`compile error in ${where}: ${error.message}`);
+  }
+
+  const counts: LoadCounts = {
+    checks: compiled.checks.length,
+    unobservable: compiled.unobservable.length,
+    unbound: compiled.unbound.length,
+    parseErrors,
+    compileErrors: compiled.errors.length,
+  };
+  const summary =
+    `compiled ${counts.checks} checks; ${counts.unobservable} unobservable, ${counts.unbound} unbound, ` +
+    `${counts.parseErrors} parse errors, ${counts.compileErrors} compile errors`;
+  return { checks: compiled.checks, compiled, files, counts, summary, errorLines };
+}
+
+export interface StartOptions {
+  /** Clock for the runner; tests fix it. */
+  now?: () => number;
+}
+
+export interface RunningHunt {
+  server: Server;
+  runner: HuntRunner;
+  store: HuntStore;
+  /** The bound port, useful when the config asked for port 0. */
+  port: number;
+  checks: CompiledCheck[];
+  /** Stops listening, stops the runner and closes the store. */
+  close(): Promise<void>;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function listRecursive(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' });
+}
+
+/** Rejects with a readable message on start-up errors; never exits the process. */
+export async function startHuntServer(
+  config: HuntServerConfig,
+  log: Logger = console,
+  options: StartOptions = {},
+): Promise<RunningHunt> {
+  log.info(
+    `hunt config: specs ${config.specsDir}, bindings ${config.bindingsFile ?? '(not set)'}, db ${config.dbPath}, ` +
+      `listen ${config.host}:${config.port}, lookback ${config.lookbackMs} ms, settle ${config.settleMs} ms, ` +
+      `ingest token: ${config.ingestToken === undefined ? 'not set' : 'set'}`,
+  );
+
+  const bindingsFile = config.bindingsFile;
+  if (bindingsFile === undefined) throw new Error('binding file not set: SPECHUNTER_BINDINGS_FILE');
+  let bindingsJson: string;
+  try {
+    bindingsJson = readFileSync(bindingsFile, 'utf8');
+  } catch (error) {
+    throw new Error(`cannot load binding file ${bindingsFile}: ${messageOf(error)}`);
+  }
+
+  let loaded: LoadSummary | BindingError;
+  try {
+    loaded = loadChecks(config.specsDir, bindingsJson, (path) => readFileSync(path, 'utf8'), listRecursive);
+  } catch (error) {
+    throw new Error(`cannot read specs directory ${config.specsDir}: ${messageOf(error)}`);
+  }
+  if ('type' in loaded) throw new Error(`cannot load binding file ${bindingsFile}: ${loaded.message}`);
+
+  log.info(loaded.summary);
+  for (const line of loaded.errorLines) log.error(line);
+
+  const store = openHuntStore(config.dbPath);
+  const runnerOptions: Parameters<typeof createRunner>[0] = {
+    store,
+    settleMs: config.settleMs,
+    lookbackMs: config.lookbackMs,
+    log,
+  };
+  if (options.now !== undefined) runnerOptions.now = options.now;
+  const runner = createRunner(runnerOptions);
+
+  let closing = false;
+  const receiverOptions: Parameters<typeof createReceiver>[0] = {
+    store,
+    // A request finishing during shutdown must not queue work against a closed store.
+    onStored: (names) => {
+      if (!closing) runner.spansStored(names);
+    },
+    log,
+  };
+  if (config.ingestToken !== undefined) receiverOptions.ingestToken = config.ingestToken;
+  const server = createServer(createReceiver(receiverOptions));
+
+  try {
+    runner.setChecks(loaded.checks);
+    runner.start();
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(config.port, config.host, () => {
+        server.off('error', reject);
+        resolve();
+      });
+    });
+  } catch (error) {
+    runner.stop();
+    store.close();
+    throw new Error(`cannot listen on ${config.host}:${config.port}: ${messageOf(error)}`);
+  }
+
+  const port = (server.address() as AddressInfo).port;
+  log.info(`hunt listening on ${config.host}:${port}`);
+
+  let closed: Promise<void> | undefined;
+  const close = (): Promise<void> => {
+    closed ??= new Promise<void>((resolve) => {
+      closing = true;
+      // Waiting for in-flight requests keeps insertSpans from hitting a closed store.
+      server.close(() => {
+        runner.stop();
+        store.close();
+        resolve();
+      });
+      server.closeIdleConnections();
+    });
+    return closed;
+  };
+
+  return { server, runner, store, port, checks: loaded.checks, close };
+}
+
+async function main(): Promise<void> {
+  const config = readConfig(process.env);
+  if ('type' in config) {
+    console.error(config.message);
+    process.exit(1);
+  }
+
+  let hunt: RunningHunt;
+  try {
+    hunt = await startHuntServer(config);
+  } catch (error) {
+    console.error(messageOf(error));
+    process.exit(1);
+  }
+
+  let signals = 0;
+  const onSignal = (signal: NodeJS.Signals): void => {
+    signals += 1;
+    if (signals > 1) process.exit(1);
+    console.info(`${signal} received, shutting down`);
+    hunt.close().then(
+      () => process.exit(0),
+      (error: unknown) => {
+        console.error(messageOf(error));
+        process.exit(1);
+      },
+    );
+  };
+  process.on('SIGINT', onSignal);
+  process.on('SIGTERM', onSignal);
+}
+
+function isEntryPoint(): boolean {
+  const entry = process.argv[1];
+  if (entry === undefined) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryPoint()) void main();

@@ -25,10 +25,26 @@ function loadRoot(): protobuf.Root {
   );
 }
 
-const root = loadRoot();
-const RequestType = root.lookupType('opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest');
-const ResponseType = root.lookupType('opentelemetry.proto.collector.trace.v1.ExportTraceServiceResponse');
-const StatusType = root.lookupType('google.rpc.Status');
+interface MessageTypes {
+  request: protobuf.Type;
+  response: protobuf.Type;
+  status: protobuf.Type;
+}
+
+// Loaded on first use so that importing the public entry point (src/index.ts) reads no files.
+let types: MessageTypes | undefined;
+
+function messageTypes(): MessageTypes {
+  if (types === undefined) {
+    const root = loadRoot();
+    types = {
+      request: root.lookupType('opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest'),
+      response: root.lookupType('opentelemetry.proto.collector.trace.v1.ExportTraceServiceResponse'),
+      status: root.lookupType('google.rpc.Status'),
+    };
+  }
+  return types;
+}
 
 const TO_OBJECT: protobuf.IConversionOptions = { longs: String, oneofs: true };
 
@@ -77,8 +93,10 @@ export interface DecodedResponse {
 }
 
 export function decodeProtobufExport(bytes: Uint8Array): DecodedExport | DecodeError {
+  // Outside the try: a missing proto/ directory is a server fault, not a bad request.
+  const { request } = messageTypes();
   try {
-    const plain = RequestType.toObject(RequestType.decode(bytes), TO_OBJECT) as PlainExport;
+    const plain = request.toObject(request.decode(bytes), TO_OBJECT) as PlainExport;
     return { resourceSpans: (plain.resourceSpans ?? []).map(fromResourceSpans) };
   } catch (err) {
     return { type: 'decode', message: err instanceof Error ? err.message : String(err) };
@@ -86,27 +104,32 @@ export function decodeProtobufExport(bytes: Uint8Array): DecodedExport | DecodeE
 }
 
 export function encodeProtobufExport(req: DecodedExport): Uint8Array {
-  const message = RequestType.fromObject({ resourceSpans: req.resourceSpans.map(toResourceSpans) });
-  return RequestType.encode(message).finish();
+  const { request } = messageTypes();
+  const message = request.fromObject({ resourceSpans: req.resourceSpans.map(toResourceSpans) });
+  return request.encode(message).finish();
 }
 
 export function encodeProtobufResponse(rejected: number, errorMessage: string): Uint8Array {
   const fields =
     rejected === 0 ? {} : { partialSuccess: { rejectedSpans: toLong(BigInt(rejected), false), errorMessage } };
-  return ResponseType.encode(ResponseType.fromObject(fields)).finish();
+  const { response } = messageTypes();
+  return response.encode(response.fromObject(fields)).finish();
 }
 
 export function encodeProtobufStatus(code: number, message: string): Uint8Array {
-  return StatusType.encode(StatusType.fromObject({ code, message })).finish();
+  const { status } = messageTypes();
+  return status.encode(status.fromObject({ code, message })).finish();
 }
 
 export function decodeProtobufStatus(bytes: Uint8Array): DecodedStatus {
-  const plain = StatusType.toObject(StatusType.decode(bytes)) as { code?: number; message?: string };
+  const { status } = messageTypes();
+  const plain = status.toObject(status.decode(bytes)) as { code?: number; message?: string };
   return { code: plain.code ?? 0, message: plain.message ?? '' };
 }
 
 export function decodeProtobufResponse(bytes: Uint8Array): DecodedResponse {
-  const plain = ResponseType.toObject(ResponseType.decode(bytes), TO_OBJECT) as {
+  const { response } = messageTypes();
+  const plain = response.toObject(response.decode(bytes), TO_OBJECT) as {
     partialSuccess?: { rejectedSpans?: string; errorMessage?: string };
   };
   if (plain.partialSuccess === undefined) return {};

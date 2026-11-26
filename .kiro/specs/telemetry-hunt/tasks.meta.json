@@ -63,6 +63,14 @@
     "7.5 Write property test for late spans": {
       "status": "passed",
       "lastRunTimestamp": 1795707379534
+    },
+    "10.2 Write property test for the runner model": {
+      "status": "passed",
+      "lastRunTimestamp": 1795709664369
+    },
+    "10.3 Write property test for the settle delay": {
+      "status": "passed",
+      "lastRunTimestamp": 1795709986487
     }
   },
   "executionHistory": {
@@ -620,6 +628,11 @@
         "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
         "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
         "timestamp": 1795707480528
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795709171358
       }
     ],
     "10.1 Implement `createRunner` in `src/evaluator/runner.ts`": [
@@ -627,6 +640,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682627104
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795709283693
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795709460180
       }
     ],
     "10.2 Write property test for the runner model": [
@@ -634,6 +657,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682627154
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795709465808
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795709923902
       }
     ],
     "10.3 Write property test for the settle delay": [
@@ -641,6 +674,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682627222
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795709930276
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795710244823
       }
     ],
     "10.4 Write runner unit tests in `test/evaluator/runner.test.ts`": [
@@ -648,6 +691,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682627295
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795709466633
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795709924628
       }
     ],
     "11.1 Implement `src/hunt-server.ts`": [
@@ -655,6 +708,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682627361
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795709467287
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795709923624
       }
     ],
     "11.2 Add the npm script and public exports": [
@@ -662,6 +725,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682627426
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795709931086
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795710245450
       }
     ],
     "11.3 Write Hunt_Server tests in `test/hunt-server.test.ts`": [
@@ -669,6 +742,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682627496
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795709931655
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795710243946
       }
     ],
     "11.4 Write the end-to-end test in `test/hunt-server.e2e.test.ts`": [
@@ -676,6 +759,16 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682627556
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795710250535
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795710505680
       }
     ],
     "12. Checkpoint - Hunt runs end to end": [
@@ -683,6 +776,11 @@
         "executionId": "f4335749-6c7a-482f-b84e-a5e1f3694e4c",
         "chatSessionId": "sess_b4527216-a4d0-437b-9a5c-64274497726f",
         "timestamp": 1795682627619
+      },
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795710513210
       }
     ],
     "13. Final checkpoint - Steering and commit": [
@@ -732,6 +830,20 @@
         "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
         "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
         "timestamp": 1795707475167
+      }
+    ],
+    "10. Implement the Hunt_Runner": [
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795710244869
+      }
+    ],
+    "11. Implement the Hunt_Server and wire everything together": [
+      {
+        "executionId": "1cf6536b-dfaf-4cf5-8a6e-7f0c29ce22f7",
+        "chatSessionId": "sess_e21f8d57-b731-4707-b80a-b42654cd474d",
+        "timestamp": 1795710505818
       }
     ]
   }

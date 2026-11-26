@@ -195,13 +195,13 @@ The plan builds Telemetry Hunt from the inside out: dependencies and vendored pr
     - **Validates: Requirements 8.2**
     - File: `test/evaluator/violations.property.test.ts`; at least 100 runs; tagged
 
-- [-] 9. Checkpoint - Store and pure hunt rules complete
+- [x] 9. Checkpoint - Store and pure hunt rules complete
   - Run `npm test`; all tests pass, including `test/dogfood.test.ts`
   - Make a local commit, staging the files of this phase by name, with the message "Telemetry hunt: store, windows and violation rule"; no AI attribution; do not push
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 10. Implement the Hunt_Runner
-  - [~] 10.1 Implement `createRunner` in `src/evaluator/runner.ts`
+- [x] 10. Implement the Hunt_Runner
+  - [x] 10.1 Implement `createRunner` in `src/evaluator/runner.ts`
     - Options and defaults from design.md section 8 (`now`, `settleMs` 10000, `lookbackMs` 300000, `tickIntervalMs` 10000, `retentionMs` 86400000, `pruneIntervalMs` 600000, `schedule`, `timers`, `log`)
     - `setChecks` replaces the held list and id map and calls `store.saveChecks`; `spansStored` marks the Affected_Checks dirty; the tick marks every check dirty; one drain is scheduled at a time and evaluates each dirty id once from a snapshot; ids no longer held are skipped
     - One evaluation: read the clock once, `T = now() − settleMs`, load `windowRange` from the store, filter with `selectWindowSpans`, call `evaluate`, compute `nextViolationAction` from `openViolation`, then `applyEvaluation`; an exception from `evaluate` or the store logs `check <id>: <message>`, records nothing and moves on
@@ -209,22 +209,22 @@ The plan builds Telemetry Hunt from the inside out: dependencies and vendored pr
     - `start()` starts both timers; `stop()` clears them and drops queued work
     - _Requirements: 6.4, 6.5, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.11, 7.12, 7.13, 8.1, 8.2, 8.3_
 
-  - [~] 10.2 Write property test for the runner model
+  - [x] 10.2 Write property test for the runner model
     - **Property 12: The runner records what `evaluate()` returns**
     - **Validates: Requirements 7.4, 7.5, 7.8, 5.5**
     - File: `test/evaluator/runner.property.test.ts`; `openHuntStore(':memory:')`, fixed clock, check arbitraries from `test/evaluator/arbitraries.ts`; at least 100 runs; tagged
 
-  - [~] 10.3 Write property test for the settle delay
+  - [x] 10.3 Write property test for the settle delay
     - **Property 17: Settle delay shifts the window back by exactly the delay**
     - **Validates: Requirements 7.12, 7.13**
     - File: `test/evaluator/runner.property.test.ts`; compare clock C with delay S against clock C − S with delay 0; at least 100 runs; tagged
 
-  - [~] 10.4 Write runner unit tests in `test/evaluator/runner.test.ts`
+  - [x] 10.4 Write runner unit tests in `test/evaluator/runner.test.ts`
     - Fixed clock, manual `schedule`, fake `timers`: `setChecks` replaces and saves (7.1); one batch evaluates each Affected_Check once and no other check (7.2); many `spansStored` calls before one drain still evaluate each check once (7.7); a tick evaluates every check (7.3); Evaluation_Time is clock minus Settle_Delay (7.12); a Late_Span stored after its window has moved past it changes no later result (7.11); violation opened, extended and closed across evaluations (8.1–8.3); prune runs every 10 minutes with the raised retention (6.4, 6.5); a check whose evaluation throws is logged with its id and the next check is still recorded (7.6)
     - _Requirements: 6.4, 6.5, 7.1, 7.2, 7.3, 7.6, 7.7, 7.11, 7.12, 8.1, 8.2, 8.3_
 
-- [ ] 11. Implement the Hunt_Server and wire everything together
-  - [~] 11.1 Implement `src/hunt-server.ts`
+- [x] 11. Implement the Hunt_Server and wire everything together
+  - [x] 11.1 Implement `src/hunt-server.ts`
     - `readConfig(env)` (pure): defaults from design.md section 9; unset `SPECHUNTER_BINDINGS_FILE` is an error naming the variable; `SPECHUNTER_PORT` must parse to a port; `SPECHUNTER_LOOKBACK_MS` must match `/^\d+$/` and be positive, `SPECHUNTER_SETTLE_MS` must match `/^\d+$/` (0 allowed), each error naming its variable
     - `loadChecks(specsDir, bindingsJson, readFile, listFiles)`: every `requirements.md` under the directory, sorted, parsed with its relative path, compiled in one `compileRequirements` call, returning the checks and the counts for the summary line
     - `startHuntServer(config, log)`: binding read or `loadBindings` error exits with `cannot load binding file <path>: <message>`; log `compiled N checks; U unobservable, B unbound, P parse errors, C compile errors` and one line per error with file and line; open the store, create the runner with `lookbackMs` and `settleMs`, `setChecks`, `start()`, listen on `host:port` with the receiver wired to `runner.spansStored`; return a handle with `close()`
@@ -233,13 +233,13 @@ The plan builds Telemetry Hunt from the inside out: dependencies and vendored pr
     - Run `main()` only when the module is the process entry point (compare `import.meta.url` with `process.argv[1]`), so tests can import it; config and start-up errors exit 1
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 9.9, 9.10_
 
-  - [~] 11.2 Add the npm script and public exports
+  - [x] 11.2 Add the npm script and public exports
     - `package.json`: `"hunt": "npm run build && node dist/hunt-server.js"`
     - `src/index.ts`: export `mapExport`, `toDecodedExport`, `encodeSpans`, `selectWindowSpans`, `nextViolationAction` and their types; export nothing that opens a socket or a file
     - Run `npm run build` and confirm `dist/otlp/protobuf.js` finds `proto/` at `../../proto/`
     - _Requirements: 4.1, 9.2_
 
-  - [~] 11.3 Write Hunt_Server tests in `test/hunt-server.test.ts`
+  - [x] 11.3 Write Hunt_Server tests in `test/hunt-server.test.ts`
     - `readConfig` defaults, port parsing and the missing binding variable (9.2, 9.4)
     - `SPECHUNTER_LOOKBACK_MS` and `SPECHUNTER_SETTLE_MS` accepted when valid and passed through (9.7, 9.8), and rejected with a message naming the variable for `-1`, `1.5`, `1e3`, `abc`, `  5 ` and, for Lookback only, `0`; `0` accepted for Settle_Delay (9.9, 9.10)
     - `loadChecks` on a temp dir holding `test/fixtures/requirements.md` with `test/fixtures/bindings.json`, checking the counts and the summary line (9.1, 9.3); an unreadable or invalid binding file gives the error naming the file (9.4)
@@ -247,12 +247,12 @@ The plan builds Telemetry Hunt from the inside out: dependencies and vendored pr
     - A capturing logger never sees the token across start-up, a 401 request and a 200 request (9.6)
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 9.9, 9.10_
 
-  - [~] 11.4 Write the end-to-end test in `test/hunt-server.e2e.test.ts`
+  - [x] 11.4 Write the end-to-end test in `test/hunt-server.e2e.test.ts`
     - Start the server on port 0 with the fixtures and an injected fixed clock, post spans encoded with `encodeSpans` that break a fixture latency requirement, advance the clock past the Settle_Delay, trigger a drain, and assert the store holds an Open_Violation whose Evidence_Trace_IDs include the posted trace id
     - If `startHuntServer` does not accept a clock, add an optional `now` to its options for this test
     - _Requirements: 1.1, 7.2, 7.4, 8.1_
 
-- [~] 12. Checkpoint - Hunt runs end to end
+- [-] 12. Checkpoint - Hunt runs end to end
   - Run `npm test`; all tests pass, including `test/dogfood.test.ts`, which must still parse `.kiro/specs/telemetry-hunt/requirements.md` with no parse errors
   - Run `npx vitest --run test/otlp test/store test/evaluator test/hunt-server.test.ts test/hunt-server.e2e.test.ts` three times; all three runs green
   - Make a local commit, staging the files of this phase by name, with the message "Telemetry hunt: runner and hunt server"; no AI attribution; do not push

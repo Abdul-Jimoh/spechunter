@@ -1,16 +1,14 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { gunzipSync } from 'node:zlib';
+import type { Logger } from '../logger.js';
 import type { HuntStore } from '../store/store.js';
 import type { DecodeError, DecodedExport } from './decoded.js';
 import { decodeJsonExport, encodeJsonResponse, encodeJsonStatus } from './json.js';
 import { mapExport } from './mapper.js';
 import { decodeProtobufExport, encodeProtobufResponse, encodeProtobufStatus } from './protobuf.js';
 
-export interface Logger {
-  info(message: string): void;
-  error(message: string): void;
-}
+export type { Logger } from '../logger.js';
 
 export interface ReceiverOptions {
   store: Pick<HuntStore, 'insertSpans'>;

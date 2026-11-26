@@ -26,6 +26,10 @@
  * ```
  *
  * Compiled checks can be stored with `serializeCheck` and read back with `deserializeCheck`.
+ *
+ * `encodeSpans(spans, 'protobuf')` reads the vendored `.proto` files on its first call; importing this module
+ * reads nothing. The OTLP receiver, the store, the runner and the hunt server open sockets or files and are
+ * imported from their own modules.
  */
 
 export { parseRequirements, parseRequirementStatement } from './ears/parser.js';
@@ -34,6 +38,10 @@ export { loadBindings, resolveBinding } from './checks/bindings.js';
 export { compileRequirements, classifyRequirement } from './checks/compiler.js';
 export { serializeCheck, deserializeCheck } from './checks/serializer.js';
 export { evaluate, isErrorSpan } from './evaluator/reference.js';
+export { mapExport } from './otlp/mapper.js';
+export { toDecodedExport, encodeSpans } from './otlp/encoder.js';
+export { selectWindowSpans } from './evaluator/window.js';
+export { nextViolationAction } from './evaluator/violations.js';
 
 export type {
   EARSPattern,
@@ -70,3 +78,16 @@ export type {
 export type { AmbiguousBinding } from './checks/compiler.js';
 export type { SerializedCheck } from './checks/serializer.js';
 export type { TraceSpan, ViolationEvidence, EvaluationResult, EvaluateInput } from './evaluator/types.js';
+export type { MapResult } from './otlp/mapper.js';
+export type { OtlpEncoding } from './otlp/encoder.js';
+export type {
+  DecodedExport,
+  DecodedResourceSpans,
+  DecodedScopeSpans,
+  DecodedSpan,
+  DecodedKeyValue,
+  DecodedAnyValue,
+  DecodeError,
+} from './otlp/decoded.js';
+export type { ViolationAction, OpenViolationView } from './evaluator/violations.js';
+export type { EndTimeRange, SpanKey } from './store/store.js';
