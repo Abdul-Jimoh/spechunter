@@ -1,0 +1,12 @@
+catalog.json in this directory is a derivative database of Open Prices, made available under the Open Database
+License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1.0/
+
+Contains data from Open Prices (https://prices.openfoodfacts.org), a project of Open Food Facts, available under the Open Database License (ODbL) 1.0 (https://opendatacommons.org/licenses/odbl/1.0/).
+
+Source: prices.parquet from the Hugging Face dataset openfoodfacts/open-prices
+(https://huggingface.co/datasets/openfoodfacts/open-prices), revision b243714295718f14e339e347734459650cdef0e3,
+SHA-256 7090383c19fb274a99de160d5d2cbf65777fc84705407cd6fb78d5113fb9a8cc, published 2026-11-23.
+
+catalog.json holds one product per unbranded category: the median price of its EUR records without a barcode, in
+the category's most common unit, with the number and date range of those records. It is rebuilt with
+`npm run build:catalog -w demo/shop`. No contributor data, store locations or proof images are included.
