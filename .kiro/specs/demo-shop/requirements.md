@@ -12,6 +12,7 @@ Styling the shop pages, the dashboard, the bugfix-spec writer, the MCP server, t
 - **Price_Unit**: The quantity a price record is for, per kilogram or per item
 - **Sold_Quantity**: What one checkout buys: 1 kg for a product whose Price_Unit is per kilogram, one item for a product priced per item
 - **Catalog_Builder**: The script in `demo/shop/` that builds the seed file from the Pinned_Snapshot
+- **Excluded_Category**: A Catalog_Dataset category tag on the Catalog_Builder's exclusion list, each with a written reason; the list holds `en:allium-neapolitanum`, because its records are likely mis-tagged garlic
 - **Attribution_Text**: The sentence "Contains data from Open Prices (https://prices.openfoodfacts.org), a project of Open Food Facts, available under the Open Database License (ODbL) 1.0 (https://opendatacommons.org/licenses/odbl/1.0/)."
 - **Shop_Database**: The Demo_Shop's SQLite database file, holding the Catalog, the placed orders and the Fault_State
 - **Payment_Simulator**: The in-process stand-in for a card network and payment gateway; it authorizes and charges without contacting any outside service
@@ -55,6 +56,8 @@ Styling the shop pages, the dashboard, the bugfix-spec writer, the MCP server, t
 10. THE Demo_Shop SHALL read products for the product page, the search page and checkout from the Shop_Database on each request
 11. THE Demo_Shop SHALL query the Shop_Database with parameterized statements only
 12. WHERE the environment variable naming the Shop_Database path is set, THE Demo_Shop SHALL open that file instead of the default path
+13. THE Catalog_Builder SHALL build no product from an Excluded_Category and SHALL fill the Catalog from the next categories in its ranking instead
+14. THE seed file's source description and the Demo_Shop's README SHALL list every Excluded_Category with its reason
 ### Requirement 3: Check Out
 **User Story:** As a shopper, I want to pay for a product and get an order, so that the shop has a payment path and an order path to watch.
 #### Acceptance Criteria
