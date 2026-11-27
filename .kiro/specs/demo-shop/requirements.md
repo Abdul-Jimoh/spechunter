@@ -5,9 +5,13 @@ This document is also the Demo_Shop's own requirements: the Hunt_Server compiles
 Styling the shop pages, the dashboard, the bugfix-spec writer, the MCP server, the GitHub connection and hosting are out of scope. No real card is charged and no real email is sent.
 ## Glossary
 - **Demo_Shop**: The Node.js and TypeScript web shop in `demo/shop/`, served with `node:http` and no web framework
-- **Catalog**: The products the Demo_Shop sells, stored in the Demo_Shop's SQLite database with an id, name, description and price for each product
-- **Catalog_Dataset**: A real, openly licensed public product dataset, chosen with the project owner's approval, from which the Catalog seed file is built
-- **Demo_Price**: A price the Demo_Shop assigns to a product because the Catalog_Dataset gives none
+- **Catalog**: The products the Demo_Shop sells, stored in the Demo_Shop's SQLite database with an id, name, price, Price_Unit, price record count and price date range for each product
+- **Catalog_Dataset**: Open Prices, the public price database run by Open Food Facts, published under the Open Database License (ODbL) 1.0
+- **Pinned_Snapshot**: The copy of the Catalog_Dataset's `prices.parquet` published on 2026-11-23, identified by its dataset revision and SHA-256 digest
+- **Unbranded_Record**: A Catalog_Dataset price record with no barcode and an English category tag, so that it names a kind of product such as bananas rather than a brand
+- **Price_Unit**: The quantity a price record is for, per kilogram or per item
+- **Catalog_Builder**: The script in `demo/shop/` that builds the seed file from the Pinned_Snapshot
+- **Attribution_Text**: The sentence "Contains data from Open Prices (https://prices.openfoodfacts.org), a project of Open Food Facts, available under the Open Database License (ODbL) 1.0 (https://opendatacommons.org/licenses/odbl/1.0/)."
 - **Shop_Database**: The Demo_Shop's SQLite database file, holding the Catalog, the placed orders and the Fault_State
 - **Payment_Simulator**: The in-process stand-in for a card network and payment gateway; it authorizes and charges without contacting any outside service
 - **Email_Simulator**: The in-process stand-in for an email provider; it records that a confirmation email was sent and sends nothing
@@ -27,25 +31,29 @@ Styling the shop pages, the dashboard, the bugfix-spec writer, the MCP server, t
 ### Requirement 1: Serve the Shop Pages
 **User Story:** As a judge watching the demo, I want a working shop with real pages, so that the telemetry SpecHunter checks comes from a real app.
 #### Acceptance Criteria
-1. WHEN a GET request for `/products/{id}` names a product in the Catalog, THE Demo_Shop SHALL respond with status 200 and an HTML page showing the product's name, description and price and a checkout form
+1. WHEN a GET request for `/products/{id}` names a product in the Catalog, THE Demo_Shop SHALL respond with status 200 and an HTML page showing the product's name, its price in EUR with its Price_Unit, the number and date range of the price records behind the price, and a checkout form
 2. IF a GET request for `/products/{id}` names no product in the Catalog, THEN THE Demo_Shop SHALL respond with status 404
-3. WHEN a GET request for `/search` has a query parameter `q`, THE Demo_Shop SHALL respond with status 200 and an HTML page listing the Catalog products whose name or description contains `q`, ignoring case
+3. WHEN a GET request for `/search` has a query parameter `q`, THE Demo_Shop SHALL respond with status 200 and an HTML page listing the Catalog products whose name contains `q`, ignoring case
 4. WHEN a GET request for `/` arrives, THE Demo_Shop SHALL respond with status 200 and an HTML page linking to every product in the Catalog
 5. WHEN a GET request for `/orders/{id}` names a placed order, THE Demo_Shop SHALL respond with status 200 and a confirmation page showing the order id, the product and the amount charged
 6. IF a request targets a path or method the Demo_Shop does not serve, THEN THE Demo_Shop SHALL respond with status 404 or 405
 7. THE Demo_Shop SHALL escape every Catalog value and request value it writes into HTML
 8. THE Demo_Shop SHALL serve plain HTML pages with no styling beyond browser defaults
 ### Requirement 2: Keep the Catalog in SQLite
-**User Story:** As a developer, I want the catalog in a real database, so that a slow database is a real fault in the request path.
+**User Story:** As a developer, I want the catalog in a real database and built from real public data, so that a slow database is a real fault in the request path and no product or price is invented.
 #### Acceptance Criteria
-1. WHEN the Demo_Shop starts with a Shop_Database that holds no Catalog, THE Demo_Shop SHALL create the tables and load the Catalog from a seed file in `demo/shop/`
-2. THE seed file SHALL hold only products taken from the Catalog_Dataset, with no invented products
-3. THE Demo_Shop SHALL credit the Catalog_Dataset with the attribution its licence requires on every shop page and in the Demo_Shop's README
-4. WHERE the Catalog holds Demo_Prices, THE Demo_Shop SHALL label every shown price as a demo price, and the README SHALL say the prices are demo prices
-5. WHEN the Demo_Shop starts with a Shop_Database that already holds a Catalog, THE Demo_Shop SHALL keep the existing rows
-6. THE Demo_Shop SHALL read products for the product page, the search page and checkout from the Shop_Database on each request
-7. THE Demo_Shop SHALL query the Shop_Database with parameterized statements only
-8. WHERE the environment variable naming the Shop_Database path is set, THE Demo_Shop SHALL open that file instead of the default path
+1. WHEN the Demo_Shop starts with a Shop_Database that holds no Catalog, THE Demo_Shop SHALL create the tables and load the Catalog from the seed file in `demo/shop/`
+2. THE Catalog_Builder SHALL build the seed file only from Unbranded_Records in the Pinned_Snapshot whose currency is EUR
+3. WHEN the Catalog_Builder builds a product, THE Catalog_Builder SHALL set the product's Price_Unit to the Price_Unit most common among its category's EUR Unbranded_Records
+4. WHEN the Catalog_Builder builds a product, THE Catalog_Builder SHALL set the product's price to the median of its category's EUR Unbranded_Records in that Price_Unit, rounded to the cent
+5. WHEN the Catalog_Builder builds a product, THE Catalog_Builder SHALL store in the seed file the number of price records behind the price and the earliest and latest dates of those records
+6. IF the downloaded file's SHA-256 digest differs from the Pinned_Snapshot's, THEN THE Catalog_Builder SHALL stop and write no seed file
+7. THE repository SHALL hold, next to the seed file, a notice that the seed file is a derivative of the Catalog_Dataset made available under the ODbL 1.0
+8. THE Demo_Shop SHALL show the Attribution_Text on every shop page, and the Demo_Shop's README SHALL show the Attribution_Text and explain how the prices were derived
+9. WHEN the Demo_Shop starts with a Shop_Database that already holds a Catalog, THE Demo_Shop SHALL keep the existing rows
+10. THE Demo_Shop SHALL read products for the product page, the search page and checkout from the Shop_Database on each request
+11. THE Demo_Shop SHALL query the Shop_Database with parameterized statements only
+12. WHERE the environment variable naming the Shop_Database path is set, THE Demo_Shop SHALL open that file instead of the default path
 ### Requirement 3: Check Out
 **User Story:** As a shopper, I want to pay for a product and get an order, so that the shop has a payment path and an order path to watch.
 #### Acceptance Criteria
