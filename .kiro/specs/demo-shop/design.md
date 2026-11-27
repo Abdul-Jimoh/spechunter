@@ -122,21 +122,30 @@ interface CatalogProduct {
   firstDate: string;     // ISO date
   lastDate: string;
 }
-function buildCatalog(records: readonly PriceRecord[], options: { size: number; minRecords: number }): CatalogProduct[];
+function buildCatalog(
+  records: readonly PriceRecord[],
+  options: { size: number; minRecords: number; exclude: readonly { tag: string; reason: string }[] },
+): CatalogProduct[];
+
+const EXCLUDED_CATEGORIES = [{ tag: 'en:allium-neapolitanum', reason: 'likely mis-tagged garlic' }] as const;
 ```
+
+The script passes `EXCLUDED_CATEGORIES`, defined in `src/catalog-build.ts`, as `exclude`.
 
 Rules, in order:
 
 1. Keep records with `productCode` null, `categoryTag` starting `en:`, `currency` `EUR`, a finite `price` above 0,
    and `pricePer` `KILOGRAM` or `UNIT` (Requirement 2.2). The one `LITER` record is dropped.
-2. Group by `categoryTag`. A category's unit is its most common `pricePer`; ties go to `KILOGRAM` (2.3).
-3. Each record's price is `priceWithoutDiscount` when that is a finite number above 0, and `price` otherwise. The
+2. Drop every record whose `categoryTag` is on the `exclude` list, before grouping and ranking, so the next-ranked
+   category fills the place an Excluded_Category would have taken (2.13).
+3. Group by `categoryTag`. A category's unit is its most common `pricePer`; ties go to `KILOGRAM` (2.3).
+4. Each record's price is `priceWithoutDiscount` when that is a finite number above 0, and `price` otherwise. The
    product's price is the median of those values over the group's records in that unit (mean of the two middle
    values for an even count), computed in cents: `Math.round(median * 100)` (2.4).
-4. `recordCount`, `firstDate`, `lastDate` cover exactly the records behind the median (2.5).
-5. Drop categories with fewer than `minRecords` (20) records, sort by `recordCount` descending then `id`, keep the
+5. `recordCount`, `firstDate`, `lastDate` cover exactly the records behind the median (2.5).
+6. Drop categories with fewer than `minRecords` (20) records, sort by `recordCount` descending then `id`, keep the
    first `size` (50).
-6. `name` is the tag slug with hyphens as spaces and the first letter capitalised. No other text is added, so every
+7. `name` is the tag slug with hyphens as spaces and the first letter capitalised. No other text is added, so every
    word shown comes from the dataset.
 
 The builder reads the `product_code`, `category_tag`, `price`, `price_without_discount`, `price_per`, `currency`
@@ -152,7 +161,8 @@ SHA-256 before parsing and exits non-zero without writing on a mismatch (2.6), t
     "revision": "b243714295718f14e339e347734459650cdef0e3",
     "snapshotDate": "2026-11-23",
     "sha256": "7090383c19fb274a99de160d5d2cbf65777fc84705407cd6fb78d5113fb9a8cc",
-    "licence": "ODbL-1.0"
+    "licence": "ODbL-1.0",
+    "excludedCategories": [{ "tag": "en:allium-neapolitanum", "reason": "likely mis-tagged garlic" }]
   },
   "products": [{ "id": "bananas", "name": "Bananas", "priceCents": 199, "currency": "EUR", "unit": "kg",
                  "recordCount": 398, "firstDate": "2023-11-07", "lastDate": "2026-11-22" }]
@@ -161,7 +171,8 @@ SHA-256 before parsing and exits non-zero without writing on a mismatch (2.6), t
 
 The seed file is committed so the shop runs without the 83 MB download. `demo/shop/data/NOTICE.txt` says the seed
 file is a derivative database of Open Prices, made available under ODbL 1.0, and carries the Attribution_Text and
-a link to the licence (2.7). Contributor hashes, store locations and proof images are never read.
+a link to the licence (2.7). The seed file's `source.excludedCategories` and `demo/shop/README.md` both list every
+Excluded_Category with its reason, written from `EXCLUDED_CATEGORIES` (2.14). Contributor hashes, store locations and proof images are never read.
 
 ### 2. Shop_Database (`src/db.ts`)
 
@@ -506,6 +517,14 @@ product from the list, never `/admin`, and every pause lies in the configured ra
 
 **Validates: Requirements 8.3**
 
+### Property 10: Excluded categories never appear
+
+*For any* list of PriceRecords and any exclusion list, no product from `buildCatalog` has an id from an excluded
+tag, and the result equals `buildCatalog` run on the records with the excluded categories removed beforehand and an
+empty exclusion list.
+
+**Validates: Requirements 2.13**
+
 ## Error Handling
 
 | Situation | Behaviour |
@@ -520,7 +539,7 @@ product from the list, never `/admin`, and every pause lies in the configured ra
 
 ## Testing Strategy
 
-- **Property tests** (fast-check, 100 runs, in `demo/shop/test/`): Properties 1-9.
+- **Property tests** (fast-check, 100 runs, in `demo/shop/test/`): Properties 1-10.
 - **Unit tests** with the shop server on port 0, an in-memory SQLite database, an `InMemorySpanExporter` and an
   injected `sleep`: each route's status and content (1.1-1.6), 402/502/400 checkout paths with no order placed
   (3.4-3.6), no card number in spans or the database (3.8), each fault's effect and that the other paths stay
@@ -549,4 +568,5 @@ Data: Open Prices, ODbL 1.0, Pinned_Snapshot as above.
 
 Resolved by the human on 2026-11-27: prices use `price_without_discount` where present; each category keeps only its
 most common unit; the catalog has 50 products. Before `catalog.json` is committed, the 50 product names are shown to
-the human for approval.
+the human for approval. Also resolved on 2026-11-27: `en:allium-neapolitanum` is excluded as likely mis-tagged
+garlic; the 51st-ranked category takes its place.
