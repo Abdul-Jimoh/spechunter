@@ -2,10 +2,9 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CatalogProduct } from './catalog-build.js';
+import { FAULT_NAMES } from './faults.js';
 
 export type ShopDatabase = DatabaseSync;
-
-export const FAULT_NAMES = ['slow-db', 'payment-failure', 'skip-email'] as const;
 
 const SCHEMA_DDL = `
 CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, name TEXT NOT NULL, price_cents INTEGER NOT NULL,
