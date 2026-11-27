@@ -119,3 +119,25 @@ describe('Property 1: The catalog is exactly the median of the right records', (
     );
   });
 });
+
+// Feature: demo-shop, Property 2: The catalog does not depend on record order
+// **Validates: Requirements 2.4, 2.5**
+describe('Property 2: The catalog does not depend on record order', () => {
+  it('returns the same products in the same order for any permutation of the records', () => {
+    const recordsAndPermutationArb = fc
+      .array(recordArb, { maxLength: 60 })
+      .chain((records) =>
+        fc.tuple(
+          fc.constant(records),
+          fc.shuffledSubarray(records, { minLength: records.length, maxLength: records.length }),
+        ),
+      );
+    fc.assert(
+      fc.property(recordsAndPermutationArb, optionsArb, ([records, permuted], { size, minRecords }) => {
+        const options = { size, minRecords, exclude: [] };
+        expect(buildCatalog(permuted, options)).toEqual(buildCatalog(records, options));
+      }),
+      { numRuns: 200 },
+    );
+  });
+});
