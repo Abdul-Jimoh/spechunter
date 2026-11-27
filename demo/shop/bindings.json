@@ -1,0 +1,13 @@
+{
+  "version": "1.0",
+  "bindings": {
+    "product page": { "spanName": "GET /products/:id" },
+    "payment gateway": { "spanName": "payment.charge" },
+    "order": { "spanName": "order.place", "correlationAttribute": "order.id" },
+    "confirmation email": {
+      "spanName": "email.send",
+      "attributes": [{ "key": "email.template", "value": "order-confirmation" }],
+      "correlationAttribute": "order.id"
+    }
+  }
+}
