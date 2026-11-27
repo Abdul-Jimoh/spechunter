@@ -141,3 +141,84 @@ describe('Property 2: The catalog does not depend on record order', () => {
     );
   });
 });
+
+const EXCLUDABLE_TAGS = ['en:allium-neapolitanum', 'en:bananas', 'en:apples', 'en:leeks'] as const;
+const ABSENT_TAGS = ['en:not-in-records', 'fr:pommes', 'allium-neapolitanum'] as const;
+
+/** Allowed records for one tag, enough of them that the category ranks near the top by record count. */
+function heavyCategoryArb(tag: string): fc.Arbitrary<PriceRecord[]> {
+  return fc.array(
+    fc.record({
+      productCode: fc.constant(null),
+      categoryTag: fc.constant(tag),
+      price: fc.integer({ min: 1, max: 2_000 }).map((cents) => cents / 100),
+      priceWithoutDiscount: fc.option(fc.integer({ min: 1, max: 2_000 }).map((cents) => cents / 100), { freq: 4 }),
+      pricePer: fc.constantFrom<string | null>('KILOGRAM', 'UNIT'),
+      currency: fc.constant<string | null>('EUR'),
+      date: fc
+        .integer({ min: Date.UTC(2023, 0, 1), max: Date.UTC(2026, 10, 22) })
+        .map((ms) => new Date(ms).toISOString().slice(0, 10)),
+    }),
+    { minLength: 10, maxLength: 30 },
+  );
+}
+
+const recordsWithExclusionArb = fc
+  .tuple(
+    fc.array(recordArb, { maxLength: 60 }),
+    fc.subarray([...EXCLUDABLE_TAGS]),
+    fc.subarray([...EXCLUDABLE_TAGS, ...ABSENT_TAGS]),
+  )
+  .chain(([base, heavyTags, excludeTags]) =>
+    fc
+      .tuple(fc.constant(base), ...heavyTags.map(heavyCategoryArb))
+      .chain(([b, ...heavy]) =>
+        fc.tuple(
+          fc.shuffledSubarray([...b, ...heavy.flat()], {
+            minLength: b.length + heavy.flat().length,
+            maxLength: b.length + heavy.flat().length,
+          }),
+          fc.constant(excludeTags.map((tag) => ({ tag, reason: 'test exclusion' }))),
+        ),
+      ),
+  );
+
+// Feature: demo-shop, Property 10: Excluded categories never appear
+// **Validates: Requirements 2.13**
+describe('Property 10: Excluded categories never appear', () => {
+  it('drops excluded categories before ranking, as if their records were never there', () => {
+    fc.assert(
+      fc.property(recordsWithExclusionArb, optionsArb, ([records, exclude], { size, minRecords }) => {
+        const catalog = buildCatalog(records, { size, minRecords, exclude });
+        const excludedTags = new Set<string>(exclude.map((category) => category.tag));
+
+        for (const product of catalog) {
+          expect(excludedTags.has(`en:${product.id}`)).toBe(false);
+        }
+
+        const prefiltered = records.filter((r) => r.categoryTag === null || !excludedTags.has(r.categoryTag));
+        expect(catalog).toEqual(buildCatalog(prefiltered, { size, minRecords, exclude: [] }));
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  it('keeps an excluded category out even when it would rank first', () => {
+    const heavy: PriceRecord[] = Array.from({ length: 30 }, (_, i) => ({
+      productCode: null,
+      categoryTag: 'en:allium-neapolitanum',
+      price: 1 + i / 100,
+      priceWithoutDiscount: null,
+      pricePer: 'KILOGRAM',
+      currency: 'EUR',
+      date: '2026-01-01',
+    }));
+    const other: PriceRecord = { ...heavy[0]!, categoryTag: 'en:garlic' };
+    const catalog = buildCatalog([...heavy, other], {
+      size: 1,
+      minRecords: 1,
+      exclude: [{ tag: 'en:allium-neapolitanum', reason: 'likely mis-tagged garlic' }],
+    });
+    expect(catalog.map((p) => p.id)).toEqual(['garlic']);
+  });
+});
