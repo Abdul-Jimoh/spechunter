@@ -23,8 +23,10 @@ src/
   store/        SQLite schema and store on node:sqlite
   bugfix/       (planned) bugfix-spec writer
   mcp/          (planned) MCP server exposing violations and traces to Kiro
+demo/
+  shop/         (planned) instrumented demo shop with fault switches, its bindings.json and traffic generator;
+                SpecHunter hunts its spec in .kiro/specs/demo-shop
 apps/
-  demo-shop/    (planned) instrumented demo app with fault switches
   dashboard/    (planned) web UI
 test/           property-based and unit tests, mirroring src/; fixtures/ holds sample requirements, bindings and traces
 ```
