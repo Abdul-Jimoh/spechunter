@@ -33,7 +33,9 @@ environment variables.
 - In that snapshot: 9,511 EUR records have no barcode and a category tag (unbranded); 9,326 of them have an `en:`
   tag. Units are `KILOGRAM` (7,126), `UNIT` (2,384) and `LITER` (1). Taking each category's most common unit, the
   top 50 categories each have at least 41 records (bananas per kilogram: 398 records, median 1.99 EUR).
-- 436 of the unbranded EUR records are discounted; `price` holds the price paid, discount included.
+- 436 of the unbranded EUR records are discounted; `price` holds the price paid, discount included, and
+  `price_without_discount` holds the undiscounted price. The builder uses `price_without_discount` where present
+  (Requirement 2.4). The bananas median above (1.99 EUR) was computed from `price`; the builder recomputes it.
 - `@opentelemetry/sdk-trace` 3.1.1 exports `TracerProvider`, `BatchSpanProcessor`, `SimpleSpanProcessor` and
   `InMemorySpanExporter`. `@opentelemetry/sdk-trace-node` is deprecated in its favour. In 3.x the span processors
   take an options object (`new SimpleSpanProcessor({ exporter })`); passing the exporter directly fails at export
@@ -75,7 +77,7 @@ flowchart LR
 ```
 POST /checkout                      server span, kind SERVER
 ├─ catalog.query                    product lookup; +2500 ms while slow-db is on
-├─ payment.authorize                payment.result = approved | declined
+├─ payment.authorize                priceCents of the Sold_Quantity; payment.result = approved | declined
 ├─ payment.charge                   only when approved; status ERROR when it fails
 └─ order.place                      order.id; inserts the order row
    (response 303 sent, server span ends)
@@ -108,7 +110,7 @@ build and type-check it.
 ```ts
 interface PriceRecord {            // the Parquet columns the builder reads
   productCode: string | null; categoryTag: string | null; price: number | null;
-  pricePer: string | null; currency: string | null; date: string; // ISO date, UTC
+  priceWithoutDiscount: number | null; pricePer: string | null; currency: string | null; date: string; // ISO date, UTC
 }
 interface CatalogProduct {
   id: string;            // tag without "en:", e.g. "yellow-onions"
@@ -128,15 +130,17 @@ Rules, in order:
 1. Keep records with `productCode` null, `categoryTag` starting `en:`, `currency` `EUR`, a finite `price` above 0,
    and `pricePer` `KILOGRAM` or `UNIT` (Requirement 2.2). The one `LITER` record is dropped.
 2. Group by `categoryTag`. A category's unit is its most common `pricePer`; ties go to `KILOGRAM` (2.3).
-3. The price is the median of the group's prices in that unit (mean of the two middle values for an even count),
-   computed in cents: `Math.round(median * 100)` (2.4). Discounted records count at the price paid.
+3. Each record's price is `priceWithoutDiscount` when that is a finite number above 0, and `price` otherwise. The
+   product's price is the median of those values over the group's records in that unit (mean of the two middle
+   values for an even count), computed in cents: `Math.round(median * 100)` (2.4).
 4. `recordCount`, `firstDate`, `lastDate` cover exactly the records behind the median (2.5).
 5. Drop categories with fewer than `minRecords` (20) records, sort by `recordCount` descending then `id`, keep the
    first `size` (50).
 6. `name` is the tag slug with hyphens as spaces and the first letter capitalised. No other text is added, so every
    word shown comes from the dataset.
 
-The script downloads the snapshot by its pinned revision URL into `demo/shop/var/cache/` (git-ignored), checks the
+The builder reads the `product_code`, `category_tag`, `price`, `price_without_discount`, `price_per`, `currency`
+and `date` columns. The script downloads the snapshot by its pinned revision URL into `demo/shop/var/cache/` (git-ignored), checks the
 SHA-256 before parsing and exits non-zero without writing on a mismatch (2.6), then writes
 `demo/shop/data/catalog.json`:
 
@@ -166,13 +170,14 @@ CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, name TEXT NOT NULL, pr
   currency TEXT NOT NULL, unit TEXT NOT NULL, record_count INTEGER NOT NULL, first_date TEXT NOT NULL,
   last_date TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products (id),
-  amount_cents INTEGER NOT NULL, currency TEXT NOT NULL, placed_at INTEGER NOT NULL);
+  quantity_label TEXT NOT NULL, amount_cents INTEGER NOT NULL, currency TEXT NOT NULL,
+  placed_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS fault_state (name TEXT PRIMARY KEY, enabled INTEGER NOT NULL);
 ```
 
 `openShopDatabase(path)` sets WAL mode, creates the tables, and seeds `products` from the seed file in one
 transaction only when the table is empty (2.1, 2.9). It inserts the three `fault_state` rows with `INSERT OR IGNORE`
-as off. The path comes from `SHOP_DB_PATH`, default `demo/shop/var/shop.db` (2.12). Every statement is prepared with
+as off. `quantity_label` holds the Sold_Quantity as shown, `1 kg` or `1 item`. The path comes from `SHOP_DB_PATH`, default `demo/shop/var/shop.db` (2.12). Every statement is prepared with
 `?` parameters (2.11). Orders store no card data (3.8).
 
 ### 3. Catalog Repository (`src/catalog.ts`)
@@ -259,12 +264,19 @@ so it covers the full response (5.2, 5.3). A 5xx sets status ERROR.
 
 `POST /checkout` reads an `application/x-www-form-urlencoded` body of at most 4 KiB with `productId` and
 `cardNumber`. A missing product or a card number that is not 12-19 digits after removing spaces gives 400 (3.6).
-Then: authorize, and on decline respond 402 (3.4); charge, and on failure respond 502 (3.5); place the order with a
-`crypto.randomUUID()` id in an `order.place` span carrying `order.id` (5.6); redirect 303 to `/orders/{id}` (3.3).
+Then: authorize `priceCents`, the price of the product's Sold_Quantity (3.1), and on decline respond 402 (3.4);
+charge the authorized amount, and on failure respond 502 (3.5); place the order with a `crypto.randomUUID()` id,
+the quantity label and the amount charged, in an `order.place` span carrying `order.id` (5.6); redirect 303 to
+`/orders/{id}` (3.3).
+
+Sold_Quantity: a product with unit `kg` is sold as 1 kg and a product with unit `item` as one item, so one checkout
+always buys exactly the quantity `priceCents` is for, and the amount charged equals `priceCents`.
 
 Pages are plain HTML5 with no CSS (1.8). Every dynamic value goes through `escapeHtml`, which replaces `& < > " '`
-(1.7). Prices show as `1.99 EUR per kg`, with `median of 398 Open Prices records, 2023-11-07 to 2026-11-22` beneath
-(1.1). Every page ends with a footer holding the Attribution_Text with both links (2.8).
+(1.7). The product page shows the price as `1.99 EUR for 1 kg` (or `for 1 item`), with
+`median of 398 Open Prices records, 2023-11-07 to 2026-11-22` beneath (1.1). The order page shows the order id,
+the product name, `1 kg` or `1 item`, and the amount charged (1.5). Every page ends with a footer holding the
+Attribution_Text with both links (2.8).
 
 ### 9. Telemetry (`src/telemetry.ts`)
 
@@ -324,8 +336,11 @@ produce no charge span (5.7), so normal traffic has a payment failure rate of 0%
 Two independent cadences, each a slot schedule: slot `k` starts at `k × interval + jitter`, with jitter uniform in
 ±30% of the interval.
 
-- **Buyers**, default 60 per minute (8.4): open 1-3 product pages, search with probability 0.3, then check out with a
-  declining test card with probability 0.03 (8.3), otherwise a random valid test card number.
+- **Buyers**, default 90 per minute (8.4): open 1-3 product pages, search with probability 0.3, then check out. Buyer
+  slot `k` uses a declining test card exactly when `floor((k + phase) × share) > floor((k − 1 + phase) × share)`,
+  where `share` is the decline share (default 0.03) and `phase` is drawn once from the seeded RNG in `[0, 1/share)`.
+  Declines are therefore evenly spread: any n consecutive checkouts hold at most `ceil(n × share) + 1` declines
+  (8.3). Every other buyer uses a random valid test card number.
 - **Browsers**, default 20 per minute: open 1-4 product pages and search with probability 0.6; no checkout. Together
   these make "sometimes check out" (8.2).
 
@@ -339,11 +354,22 @@ stops new slots and exits once running requests finish or after 5 seconds (8.8).
 ```ts
 function slotStarts(rng: Rng, intervalMs: number, fromMs: number, toMs: number): number[];
 function planSession(rng: Rng, kind: 'buyer' | 'browser', products: ProductRef[], config: TrafficConfig): Step[];
+function chargeTimes(rng: Rng, config: TrafficConfig, fromMs: number, toMs: number): number[];
 ```
 
-Both are pure and take a seeded RNG, so the schedule and plans are property-tested.
+`chargeTimes` returns, for each non-declined buyer, its planned charge time: slot start plus jitter, plus the
+planned pauses before the checkout step, plus a request allowance of 250 ms for each request before the charge (the
+product pages, the optional search and the checkout request itself). All three functions are pure and take a seeded
+RNG, so the schedule, the plans and the charge times are property-tested.
 
-Config: `SHOP_URL` (default `http://127.0.0.1:3000`), `TRAFFIC_CHECKOUTS_PER_MINUTE` (60),
+Sizing (8.4). A buyer's charge offset from its slot lies in [300 ms, 4 × 1500 + 5 × 250 = 7250 ms], and jitter is
+±30% of the interval `I`. A 30-second window is therefore guaranteed `floor((30000 − 0.6·I − 6950) / I)` buyers whose
+charge lands inside it. At 60 per minute (I = 1000 ms) that is 22 buyers, at most 2 declined, so 20 charges with no
+margin. At 90 per minute (I = 666.7 ms) it is 33 buyers. The bound `ceil(33 × 0.03) + 1` gives 2 declines; the design
+counts 3 to be conservative, which leaves at least 30 charges, 50% above the 20 the error-rate check needs. A quick
+simulation of 200 random runs at 90 per minute gave a minimum of 39 charges in any window.
+
+Config: `SHOP_URL` (default `http://127.0.0.1:3000`), `TRAFFIC_CHECKOUTS_PER_MINUTE` (90),
 `TRAFFIC_BROWSERS_PER_MINUTE` (20), `TRAFFIC_DECLINE_SHARE` (0.03), `TRAFFIC_MAX_IN_FLIGHT` (200), each validated
 at start with a message naming the variable.
 
@@ -367,7 +393,7 @@ Run with `npm run test:e2e:demo`, with its own Vitest config and a 20-minute tim
 
 1. Make a temp dir. Start the Hunt_Server (built `dist/hunt-server.js`) with the Demo_Hunt_Config, port 0 and a temp
    database; read its port from the log line. Start the shop on port 0 with a random admin token and the hunt URL;
-   start the Traffic_Generator with defaults (10.5).
+   start the Traffic_Generator with defaults, so buyers arrive at 90 per minute (10.5).
 2. Warm up until all three checks have a `pass` result with no violation, which takes at least settle + lookback +
    30 s for the email check.
 3. For each Fault_Switch in turn: turn it on; poll the hunt database every second (read-only `node:sqlite`) until an
@@ -419,7 +445,7 @@ test/demo-shop-spec.test.ts   compiles the shop's spec with its Bindings_File (9
 
 *For any* list of PriceRecords, every product from `buildCatalog` has a unit that is the most common `pricePer`
 among its category's kept records, a `priceCents` equal to the rounded median of those records' prices in that
-unit, and a `recordCount`, `firstDate` and `lastDate` matching those records; no product comes from a record with a
+unit (each record's `priceWithoutDiscount` when it is a finite number above 0, else its `price`), and a `recordCount`, `firstDate` and `lastDate` matching those records; no product comes from a record with a
 barcode, a non-`en:` tag, a non-EUR currency or a non-positive price.
 
 **Validates: Requirements 2.2, 2.3, 2.4, 2.5**
@@ -459,12 +485,12 @@ SpecHunter's own `matchesBinding`).
 
 **Validates: Requirements 5.2, 5.4, 5.6, 5.11**
 
-### Property 7: Every 30 seconds holds enough checkouts
+### Property 7: Every 30 seconds holds enough charges
 
-*For any* seed and any 30-second window of the buyer schedule at the default rate, the window holds at least 20
-buyer slot starts.
+*For any* seed and any 30-second window inside the generated schedule at the default settings, `chargeTimes` places
+at least 20 charges in the window.
 
-**Validates: Requirements 8.4, 8.5**
+**Validates: Requirements 8.3, 8.4, 8.5**
 
 ### Property 8: Session plans stay on the shop's public routes
 
@@ -472,6 +498,13 @@ buyer slot starts.
 product from the list, never `/admin`, and every pause lies in the configured range.
 
 **Validates: Requirements 8.2, 8.6**
+
+### Property 9: Declines are evenly spread
+
+*For any* seed, share in (0, 1) and run of n consecutive buyer slots, the number of declined checkouts is at most
+`ceil(n × share) + 1`, and over 10,000 slots the declined share is within 1 percentage point of share.
+
+**Validates: Requirements 8.3**
 
 ## Error Handling
 
@@ -487,7 +520,7 @@ product from the list, never `/admin`, and every pause lies in the configured ra
 
 ## Testing Strategy
 
-- **Property tests** (fast-check, 100 runs, in `demo/shop/test/`): Properties 1-8.
+- **Property tests** (fast-check, 100 runs, in `demo/shop/test/`): Properties 1-9.
 - **Unit tests** with the shop server on port 0, an in-memory SQLite database, an `InMemorySpanExporter` and an
   injected `sleep`: each route's status and content (1.1-1.6), 402/502/400 checkout paths with no order placed
   (3.4-3.6), no card number in spans or the database (3.8), each fault's effect and that the other paths stay
@@ -514,7 +547,6 @@ Data: Open Prices, ODbL 1.0, Pinned_Snapshot as above.
 
 ## Open Questions
 
-1. Discounted records (436 of 9,511) count at the price paid. The alternative is the undiscounted price where given.
-2. Categories priced both per kilogram and per item use only their most common unit, so "Bananas" is per kg and the
-   27 per-item banana records are left out. The alternative is a separate product per unit.
-3. The catalog keeps the 50 categories with the most records (at least 41 each in this snapshot).
+Resolved by the human on 2026-11-27: prices use `price_without_discount` where present; each category keeps only its
+most common unit; the catalog has 50 products. Before `catalog.json` is committed, the 50 product names are shown to
+the human for approval.
