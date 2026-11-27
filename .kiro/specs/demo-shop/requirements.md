@@ -10,6 +10,7 @@ Styling the shop pages, the dashboard, the bugfix-spec writer, the MCP server, t
 - **Pinned_Snapshot**: The copy of the Catalog_Dataset's `prices.parquet` published on 2026-11-23, identified by its dataset revision and SHA-256 digest
 - **Unbranded_Record**: A Catalog_Dataset price record with no barcode and an English category tag, so that it names a kind of product such as bananas rather than a brand
 - **Price_Unit**: The quantity a price record is for, per kilogram or per item
+- **Sold_Quantity**: What one checkout buys: 1 kg for a product whose Price_Unit is per kilogram, one item for a product priced per item
 - **Catalog_Builder**: The script in `demo/shop/` that builds the seed file from the Pinned_Snapshot
 - **Attribution_Text**: The sentence "Contains data from Open Prices (https://prices.openfoodfacts.org), a project of Open Food Facts, available under the Open Database License (ODbL) 1.0 (https://opendatacommons.org/licenses/odbl/1.0/)."
 - **Shop_Database**: The Demo_Shop's SQLite database file, holding the Catalog, the placed orders and the Fault_State
@@ -31,11 +32,11 @@ Styling the shop pages, the dashboard, the bugfix-spec writer, the MCP server, t
 ### Requirement 1: Serve the Shop Pages
 **User Story:** As a judge watching the demo, I want a working shop with real pages, so that the telemetry SpecHunter checks comes from a real app.
 #### Acceptance Criteria
-1. WHEN a GET request for `/products/{id}` names a product in the Catalog, THE Demo_Shop SHALL respond with status 200 and an HTML page showing the product's name, its price in EUR with its Price_Unit, the number and date range of the price records behind the price, and a checkout form
+1. WHEN a GET request for `/products/{id}` names a product in the Catalog, THE Demo_Shop SHALL respond with status 200 and an HTML page showing the product's name, its price in EUR for its Sold_Quantity, shown as "1 kg" for a product priced per kilogram, the number and date range of the price records behind the price, and a checkout form
 2. IF a GET request for `/products/{id}` names no product in the Catalog, THEN THE Demo_Shop SHALL respond with status 404
 3. WHEN a GET request for `/search` has a query parameter `q`, THE Demo_Shop SHALL respond with status 200 and an HTML page listing the Catalog products whose name contains `q`, ignoring case
 4. WHEN a GET request for `/` arrives, THE Demo_Shop SHALL respond with status 200 and an HTML page linking to every product in the Catalog
-5. WHEN a GET request for `/orders/{id}` names a placed order, THE Demo_Shop SHALL respond with status 200 and a confirmation page showing the order id, the product and the amount charged
+5. WHEN a GET request for `/orders/{id}` names a placed order, THE Demo_Shop SHALL respond with status 200 and a confirmation page showing the order id, the product, the Sold_Quantity and the amount charged
 6. IF a request targets a path or method the Demo_Shop does not serve, THEN THE Demo_Shop SHALL respond with status 404 or 405
 7. THE Demo_Shop SHALL escape every Catalog value and request value it writes into HTML
 8. THE Demo_Shop SHALL serve plain HTML pages with no styling beyond browser defaults
@@ -45,7 +46,7 @@ Styling the shop pages, the dashboard, the bugfix-spec writer, the MCP server, t
 1. WHEN the Demo_Shop starts with a Shop_Database that holds no Catalog, THE Demo_Shop SHALL create the tables and load the Catalog from the seed file in `demo/shop/`
 2. THE Catalog_Builder SHALL build the seed file only from Unbranded_Records in the Pinned_Snapshot whose currency is EUR
 3. WHEN the Catalog_Builder builds a product, THE Catalog_Builder SHALL set the product's Price_Unit to the Price_Unit most common among its category's EUR Unbranded_Records
-4. WHEN the Catalog_Builder builds a product, THE Catalog_Builder SHALL set the product's price to the median of its category's EUR Unbranded_Records in that Price_Unit, rounded to the cent
+4. WHEN the Catalog_Builder builds a product, THE Catalog_Builder SHALL set the product's price to the median, rounded to the cent, of its category's EUR Unbranded_Records in that Price_Unit, taking each record's price without discount where the record gives one and its price otherwise
 5. WHEN the Catalog_Builder builds a product, THE Catalog_Builder SHALL store in the seed file the number of price records behind the price and the earliest and latest dates of those records
 6. IF the downloaded file's SHA-256 digest differs from the Pinned_Snapshot's, THEN THE Catalog_Builder SHALL stop and write no seed file
 7. THE repository SHALL hold, next to the seed file, a notice that the seed file is a derivative of the Catalog_Dataset made available under the ODbL 1.0
@@ -57,7 +58,7 @@ Styling the shop pages, the dashboard, the bugfix-spec writer, the MCP server, t
 ### Requirement 3: Check Out
 **User Story:** As a shopper, I want to pay for a product and get an order, so that the shop has a payment path and an order path to watch.
 #### Acceptance Criteria
-1. WHEN a POST request to `/checkout` names a Catalog product and a card number, THE Demo_Shop SHALL ask the Payment_Simulator to authorize the card for the product's price
+1. WHEN a POST request to `/checkout` names a Catalog product and a card number, THE Demo_Shop SHALL ask the Payment_Simulator to authorize the card for the price of the product's Sold_Quantity
 2. WHEN the Payment_Simulator authorizes the card, THE Demo_Shop SHALL ask the Payment_Simulator to charge the authorized amount
 3. WHEN the Payment_Simulator charges the payment, THE Demo_Shop SHALL place the order in the Shop_Database and redirect the shopper to the order's confirmation page
 4. IF the Payment_Simulator declines the card, THEN THE Demo_Shop SHALL place no order and respond with status 402 and a page saying the card was declined
@@ -113,8 +114,8 @@ Styling the shop pages, the dashboard, the bugfix-spec writer, the MCP server, t
 #### Acceptance Criteria
 1. WHEN the Traffic_Generator starts with a Demo_Shop URL, THE Traffic_Generator SHALL run Shopper_Sessions against that URL until it is stopped
 2. WHEN the Traffic_Generator runs a Shopper_Session, THE Traffic_Generator SHALL pick the products, search terms, card numbers and pauses between steps at random from configured ranges
-3. THE Traffic_Generator SHALL use a declining test card in a configured share of checkouts, 3% unless configured
-4. WHILE the Traffic_Generator runs with its default settings, THE Traffic_Generator SHALL attempt on average at least 60 checkouts per minute, so that every 30-second window holds the 20 payment charges the Payment_Requirement check needs before it judges a failure rate
+3. THE Traffic_Generator SHALL use a declining test card in a configured share of checkouts, 3% unless configured, spread so that any run of consecutive checkouts holds at most one more declined checkout than that share of the run, rounded up
+4. WHILE the Traffic_Generator runs with its default settings, THE Traffic_Generator SHALL start 90 buyer sessions per minute, so that every 30-second window holds at least 20 planned payment charges, counting each charge at its buyer's start time plus the planned steps and pauses before it and leaving out declined checkouts
 5. THE Traffic_Generator SHALL run Shopper_Sessions concurrently, starting each one on its schedule without waiting for earlier sessions to finish, up to a configured maximum of sessions in flight, so that the checkout rate in 8.4 holds while the `slow-db` Fault_Switch is on
 6. THE Traffic_Generator SHALL never call the admin endpoint
 7. IF a request from the Traffic_Generator fails or times out, THEN THE Traffic_Generator SHALL log the failure and keep running Shopper_Sessions
