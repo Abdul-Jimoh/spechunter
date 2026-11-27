@@ -1,0 +1,518 @@
+{
+  "source": {
+    "dataset": "Open Prices (openfoodfacts/open-prices)",
+    "url": "https://huggingface.co/datasets/openfoodfacts/open-prices",
+    "revision": "b243714295718f14e339e347734459650cdef0e3",
+    "snapshotDate": "2026-11-23",
+    "sha256": "7090383c19fb274a99de160d5d2cbf65777fc84705407cd6fb78d5113fb9a8cc",
+    "licence": "ODbL-1.0",
+    "excludedCategories": [
+      {
+        "tag": "en:allium-neapolitanum",
+        "reason": "likely mis-tagged garlic"
+      }
+    ]
+  },
+  "products": [
+    {
+      "id": "bananas",
+      "name": "Bananas",
+      "priceCents": 199,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 398,
+      "firstDate": "2023-11-07",
+      "lastDate": "2026-11-22"
+    },
+    {
+      "id": "apples",
+      "name": "Apples",
+      "priceCents": 299,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 329,
+      "firstDate": "2023-12-16",
+      "lastDate": "2026-11-19"
+    },
+    {
+      "id": "tomatoes",
+      "name": "Tomatoes",
+      "priceCents": 350,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 329,
+      "firstDate": "2023-05-13",
+      "lastDate": "2026-11-19"
+    },
+    {
+      "id": "carrots",
+      "name": "Carrots",
+      "priceCents": 220,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 259,
+      "firstDate": "2023-12-22",
+      "lastDate": "2026-11-16"
+    },
+    {
+      "id": "oranges",
+      "name": "Oranges",
+      "priceCents": 279,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 223,
+      "firstDate": "2023-05-01",
+      "lastDate": "2026-11-19"
+    },
+    {
+      "id": "potatoes",
+      "name": "Potatoes",
+      "priceCents": 229,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 216,
+      "firstDate": "2024-01-02",
+      "lastDate": "2026-11-19"
+    },
+    {
+      "id": "zucchini",
+      "name": "Zucchini",
+      "priceCents": 299,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 208,
+      "firstDate": "2020-09-17",
+      "lastDate": "2026-10-30"
+    },
+    {
+      "id": "cucumbers",
+      "name": "Cucumbers",
+      "priceCents": 145,
+      "currency": "EUR",
+      "unit": "item",
+      "recordCount": 183,
+      "firstDate": "2023-08-05",
+      "lastDate": "2026-10-27"
+    },
+    {
+      "id": "yellow-onions",
+      "name": "Yellow onions",
+      "priceCents": 295,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 151,
+      "firstDate": "2023-02-15",
+      "lastDate": "2026-11-02"
+    },
+    {
+      "id": "lemons",
+      "name": "Lemons",
+      "priceCents": 385,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 149,
+      "firstDate": "2024-01-04",
+      "lastDate": "2026-11-19"
+    },
+    {
+      "id": "leeks",
+      "name": "Leeks",
+      "priceCents": 349,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 147,
+      "firstDate": "2023-12-29",
+      "lastDate": "2026-11-18"
+    },
+    {
+      "id": "mushrooms",
+      "name": "Mushrooms",
+      "priceCents": 1012,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 132,
+      "firstDate": "2024-01-18",
+      "lastDate": "2026-08-31"
+    },
+    {
+      "id": "clementines",
+      "name": "Clementines",
+      "priceCents": 389,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 129,
+      "firstDate": "2023-12-02",
+      "lastDate": "2026-11-18"
+    },
+    {
+      "id": "aubergines",
+      "name": "Aubergines",
+      "priceCents": 409,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 127,
+      "firstDate": "2024-01-27",
+      "lastDate": "2026-11-01"
+    },
+    {
+      "id": "pears",
+      "name": "Pears",
+      "priceCents": 395,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 127,
+      "firstDate": "2020-09-22",
+      "lastDate": "2026-11-09"
+    },
+    {
+      "id": "avocados",
+      "name": "Avocados",
+      "priceCents": 169,
+      "currency": "EUR",
+      "unit": "item",
+      "recordCount": 125,
+      "firstDate": "2023-12-29",
+      "lastDate": "2026-11-19"
+    },
+    {
+      "id": "lettuces",
+      "name": "Lettuces",
+      "priceCents": 139,
+      "currency": "EUR",
+      "unit": "item",
+      "recordCount": 116,
+      "firstDate": "2024-02-25",
+      "lastDate": "2026-09-30"
+    },
+    {
+      "id": "ginger",
+      "name": "Ginger",
+      "priceCents": 787,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 110,
+      "firstDate": "2024-01-20",
+      "lastDate": "2026-11-04"
+    },
+    {
+      "id": "onions",
+      "name": "Onions",
+      "priceCents": 270,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 109,
+      "firstDate": "2022-03-25",
+      "lastDate": "2026-11-16"
+    },
+    {
+      "id": "red-onions",
+      "name": "Red onions",
+      "priceCents": 363,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 104,
+      "firstDate": "2023-12-30",
+      "lastDate": "2026-11-02"
+    },
+    {
+      "id": "turnip",
+      "name": "Turnip",
+      "priceCents": 350,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 102,
+      "firstDate": "2023-10-24",
+      "lastDate": "2026-10-10"
+    },
+    {
+      "id": "red-bell-peppers",
+      "name": "Red bell peppers",
+      "priceCents": 499,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 96,
+      "firstDate": "2024-02-04",
+      "lastDate": "2026-10-04"
+    },
+    {
+      "id": "broccoli",
+      "name": "Broccoli",
+      "priceCents": 462,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 94,
+      "firstDate": "2020-09-22",
+      "lastDate": "2026-11-18"
+    },
+    {
+      "id": "garlic",
+      "name": "Garlic",
+      "priceCents": 1290,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 93,
+      "firstDate": "2024-01-02",
+      "lastDate": "2026-11-16"
+    },
+    {
+      "id": "grapes",
+      "name": "Grapes",
+      "priceCents": 595,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 80,
+      "firstDate": "2024-05-06",
+      "lastDate": "2026-11-14"
+    },
+    {
+      "id": "cauliflowers",
+      "name": "Cauliflowers",
+      "priceCents": 295,
+      "currency": "EUR",
+      "unit": "item",
+      "recordCount": 79,
+      "firstDate": "2024-02-16",
+      "lastDate": "2026-08-29"
+    },
+    {
+      "id": "fennel-bulbs",
+      "name": "Fennel bulbs",
+      "priceCents": 480,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 77,
+      "firstDate": "2023-10-24",
+      "lastDate": "2026-09-28"
+    },
+    {
+      "id": "mangoes",
+      "name": "Mangoes",
+      "priceCents": 199,
+      "currency": "EUR",
+      "unit": "item",
+      "recordCount": 77,
+      "firstDate": "2023-11-02",
+      "lastDate": "2026-10-17"
+    },
+    {
+      "id": "peaches",
+      "name": "Peaches",
+      "priceCents": 509,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 77,
+      "firstDate": "2024-05-06",
+      "lastDate": "2026-09-29"
+    },
+    {
+      "id": "cherry-tomatoes",
+      "name": "Cherry tomatoes",
+      "priceCents": 747,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 74,
+      "firstDate": "2024-01-27",
+      "lastDate": "2026-09-28"
+    },
+    {
+      "id": "kiwis",
+      "name": "Kiwis",
+      "priceCents": 89,
+      "currency": "EUR",
+      "unit": "item",
+      "recordCount": 74,
+      "firstDate": "2024-02-05",
+      "lastDate": "2026-09-05"
+    },
+    {
+      "id": "leaf-salads",
+      "name": "Leaf salads",
+      "priceCents": 130,
+      "currency": "EUR",
+      "unit": "item",
+      "recordCount": 73,
+      "firstDate": "2024-01-27",
+      "lastDate": "2026-11-05"
+    },
+    {
+      "id": "shallots",
+      "name": "Shallots",
+      "priceCents": 504,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 72,
+      "firstDate": "2024-01-02",
+      "lastDate": "2026-08-29"
+    },
+    {
+      "id": "sweet-potatoes",
+      "name": "Sweet potatoes",
+      "priceCents": 357,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 70,
+      "firstDate": "2024-01-04",
+      "lastDate": "2026-09-20"
+    },
+    {
+      "id": "nectarines",
+      "name": "Nectarines",
+      "priceCents": 499,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 69,
+      "firstDate": "2024-05-06",
+      "lastDate": "2026-10-04"
+    },
+    {
+      "id": "gala-apples",
+      "name": "Gala apples",
+      "priceCents": 297,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 68,
+      "firstDate": "2024-02-29",
+      "lastDate": "2026-10-13"
+    },
+    {
+      "id": "golden-delicious-apples",
+      "name": "Golden delicious apples",
+      "priceCents": 279,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 61,
+      "firstDate": "2024-01-04",
+      "lastDate": "2026-10-30"
+    },
+    {
+      "id": "apricots",
+      "name": "Apricots",
+      "priceCents": 620,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 59,
+      "firstDate": "2024-05-06",
+      "lastDate": "2026-09-04"
+    },
+    {
+      "id": "mandarins",
+      "name": "Mandarins",
+      "priceCents": 350,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 58,
+      "firstDate": "2024-01-20",
+      "lastDate": "2026-09-20"
+    },
+    {
+      "id": "plums",
+      "name": "Plums",
+      "priceCents": 499,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 58,
+      "firstDate": "2024-01-17",
+      "lastDate": "2026-10-17"
+    },
+    {
+      "id": "limes",
+      "name": "Limes",
+      "priceCents": 678,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 51,
+      "firstDate": "2024-02-23",
+      "lastDate": "2026-08-31"
+    },
+    {
+      "id": "celery-stalk",
+      "name": "Celery stalk",
+      "priceCents": 314,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 50,
+      "firstDate": "2023-12-29",
+      "lastDate": "2026-10-12"
+    },
+    {
+      "id": "green-sweet-peppers",
+      "name": "Green sweet peppers",
+      "priceCents": 488,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 50,
+      "firstDate": "2024-01-02",
+      "lastDate": "2026-09-03"
+    },
+    {
+      "id": "pumpkins",
+      "name": "Pumpkins",
+      "priceCents": 325,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 50,
+      "firstDate": "2024-01-02",
+      "lastDate": "2026-11-09"
+    },
+    {
+      "id": "walnuts",
+      "name": "Walnuts",
+      "priceCents": 799,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 47,
+      "firstDate": "2024-01-04",
+      "lastDate": "2026-09-15"
+    },
+    {
+      "id": "pomelos",
+      "name": "Pomelos",
+      "priceCents": 109,
+      "currency": "EUR",
+      "unit": "item",
+      "recordCount": 45,
+      "firstDate": "2024-09-24",
+      "lastDate": "2026-08-11"
+    },
+    {
+      "id": "champignon-mushrooms",
+      "name": "Champignon mushrooms",
+      "priceCents": 1095,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 42,
+      "firstDate": "2023-12-29",
+      "lastDate": "2026-11-07"
+    },
+    {
+      "id": "cabbages",
+      "name": "Cabbages",
+      "priceCents": 295,
+      "currency": "EUR",
+      "unit": "item",
+      "recordCount": 41,
+      "firstDate": "2024-11-01",
+      "lastDate": "2026-09-12"
+    },
+    {
+      "id": "granny-smith-apples",
+      "name": "Granny smith apples",
+      "priceCents": 330,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 41,
+      "firstDate": "2024-01-04",
+      "lastDate": "2026-10-13"
+    },
+    {
+      "id": "mixed-bell-peppers",
+      "name": "Mixed bell peppers",
+      "priceCents": 499,
+      "currency": "EUR",
+      "unit": "kg",
+      "recordCount": 41,
+      "firstDate": "2024-02-06",
+      "lastDate": "2026-09-05"
+    }
+  ]
+}
