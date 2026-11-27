@@ -17,9 +17,10 @@ The plan sets up `demo/shop` as an npm workspace first, then builds the catalog 
 
 - [ ] 2. Build the catalog from the Pinned_Snapshot
   - [ ] 2.1 Implement `buildCatalog` in `demo/shop/src/catalog-build.ts`
-    - `PriceRecord` and `CatalogProduct` types and the six rules of design.md component 1, in order: keep unbranded `en:` EUR records with a positive price and `KILOGRAM` or `UNIT`; most common unit per category, ties to `KILOGRAM`; per-record price is `priceWithoutDiscount` when finite and above 0, else `price`; median in cents with `Math.round(median * 100)`; record count and date range over the records behind the median; drop categories under `minRecords`, sort by `recordCount` descending then `id`, keep `size`; name from the slug
+    - `PriceRecord` and `CatalogProduct` types and the seven rules of design.md component 1, in order: keep unbranded `en:` EUR records with a positive price and `KILOGRAM` or `UNIT`; drop every record whose `categoryTag` is on the `exclude` option, before grouping and ranking, so the next-ranked category fills the freed place; most common unit per category, ties to `KILOGRAM`; per-record price is `priceWithoutDiscount` when finite and above 0, else `price`; median in cents with `Math.round(median * 100)`; record count and date range over the records behind the median; drop categories under `minRecords`, sort by `recordCount` descending then `id`, keep `size`; name from the slug
+    - Export `EXCLUDED_CATEGORIES = [{ tag: 'en:allium-neapolitanum', reason: 'likely mis-tagged garlic' }] as const` from this module
     - Pure: no `node:*` imports, no clock
-    - _Requirements: 2.2, 2.3, 2.4, 2.5_
+    - _Requirements: 2.2, 2.3, 2.4, 2.5, 2.13_
 
   - [ ] 2.2 Write property test for the catalog median
     - **Property 1: The catalog is exactly the median of the right records**
@@ -33,20 +34,27 @@ The plan sets up `demo/shop` as an npm workspace first, then builds the catalog 
     - File: `demo/shop/test/catalog-build.property.test.ts`; at least 100 runs; tagged
     - Commit: "Demo shop: catalog order property"
 
-  - [ ] 2.4 Implement the builder script and NOTICE
+  - [ ] 2.4 Write property test for excluded categories
+    - **Property 10: Excluded categories never appear**
+    - **Validates: Requirements 2.13**
+    - File: `demo/shop/test/catalog-build.property.test.ts`; the generator sometimes puts excluded tags among the records, including categories that would rank in the top positions by record count, and generates exclusion lists both with and without tags present in the records; assert no product id comes from an excluded tag and the result equals `buildCatalog` on the records with excluded categories removed beforehand and an empty `exclude`; at least 100 runs; tagged
+    - Commit: "Demo shop: catalog exclusion property"
+
+  - [ ] 2.5 Implement the builder script and NOTICE
     - `demo/shop/scripts/build-catalog.ts`: download `prices.parquet` by the pinned revision URL into `demo/shop/var/cache/` (reuse a cached file), check its SHA-256 against `7090383c19fb274a99de160d5d2cbf65777fc84705407cd6fb78d5113fb9a8cc` before parsing, and on a mismatch exit non-zero and write no seed file
-    - Read only the seven columns named in design.md with `hyparquet`, call `buildCatalog` with `size` 50 and `minRecords` 20, and write `demo/shop/data/catalog.json` with the `source` block from design.md
+    - Read only the seven columns named in design.md with `hyparquet`, call `buildCatalog` with `size` 50, `minRecords` 20 and `exclude: EXCLUDED_CATEGORIES`, and write `demo/shop/data/catalog.json` with the `source` block from design.md, including `source.excludedCategories` written from `EXCLUDED_CATEGORIES` with each tag and reason
     - Split the digest check into a small exported function and unit-test it in `demo/shop/test/build-catalog.test.ts`: a matching file passes, a changed byte stops the build and leaves no seed file
     - `demo/shop/data/NOTICE.txt`: the seed file is a derivative database of Open Prices made available under ODbL 1.0, the Attribution_Text, and a link to the licence
     - Commit: "Demo shop: catalog builder script and ODbL notice"
-    - _Requirements: 2.2, 2.6, 2.7_
+    - _Requirements: 2.2, 2.6, 2.7, 2.14_
 
-  - [ ] 2.5 Run the builder and get the catalog approved
+  - [ ] 2.6 Run the builder and get the catalog approved
     - Run `npm run build:catalog -w demo/shop` to write `demo/shop/data/catalog.json`
     - A throwaway preview on 2026-11-27 listed 50 product names. Compare the builder's output with that list and report every difference (added, missing or reordered names) together with the reason where it is known, such as the switch to `price_without_discount`
+    - The comparison must show that "Allium neapolitanum" is gone, that categories 1-44 and 46-50 of the preview are unchanged, and name the category that took the freed place with its price in EUR, unit, record count and date range; report any other difference separately
     - STOP: show the human all 50 products with name, price in EUR, unit, record count and date range, and wait for their explicit approval
     - Only after the approval, commit `catalog.json`: "Demo shop: catalog seed from Open Prices"
-    - _Requirements: 2.2, 2.3, 2.4, 2.5_
+    - _Requirements: 2.2, 2.3, 2.4, 2.5, 2.13_
 
 - [ ] 3. Lock the hunted spec
   - [ ] 3.1 Write the Bindings_File and the spec test
@@ -187,11 +195,12 @@ The plan sets up `demo/shop` as an npm workspace first, then builds the catalog 
   - [ ] 9.2 Write `demo/shop/README.md`
     - The Exporter_Config line, with and without `OTEL_EXPORTER_OTLP_HEADERS`, and how to point any Node.js app at a Hunt_Server the same way, as in design.md component 9
     - The Attribution_Text, how the prices were derived (Pinned_Snapshot revision and digest, unbranded EUR records, most common unit, median of `price_without_discount` or `price`), and how to rebuild the seed file
+    - Every Excluded_Category with its reason, written from `EXCLUDED_CATEGORIES` (currently `en:allium-neapolitanum`, likely mis-tagged garlic)
     - The declining test card `4000000000000002`
     - How to run `npm run demo` and toggle each Fault_Switch with `curl` and `Authorization: Bearer $SHOP_ADMIN_TOKEN`, without showing a real token
     - Confirm `git check-ignore -v demo/shop/README.md` reports nothing
     - Commit: "Demo shop: README"
-    - _Requirements: 2.8, 3.7, 5.9_
+    - _Requirements: 2.8, 2.14, 3.7, 5.9_
 
 - [ ] 10. Prove each fault end to end
   - [ ] 10.1 Implement the E2E_Test
@@ -223,11 +232,11 @@ The plan sets up `demo/shop` as an npm workspace first, then builds the catalog 
 
 ## Notes
 
-- No task is optional, matching the telemetry-hunt plan; Properties 1-9 each have their own sub-task
+- No task is optional, matching the telemetry-hunt plan; Properties 1-10 each have their own sub-task
 - Each property test uses fast-check with at least 100 runs and a `// Feature: demo-shop, Property N: ...` tag
 - The shop under `demo/shop/src/` imports nothing from SpecHunter's `src/`; only tests do
 - `catalog-build.ts`, `pages.ts`, `isAuthorized`, `schedule.ts`, `session.ts` and `readShopConfig` stay free of I/O
-- Task 2.5 waits for the human's approval of the 50 products before `catalog.json` is committed
+- Task 2.6 waits for the human's approval of the 50 products before `catalog.json` is committed
 - Checkpoints only ask about the backup push; each commit happens in the task that produced the tested work
 - Never commit `.env` files or tokens, and never print `SHOP_ADMIN_TOKEN`
 - `tasks.meta.json` is written by the PBT status tool as property tasks are run; it is not created by hand
@@ -240,26 +249,27 @@ The plan sets up `demo/shop` as an npm workspace first, then builds the catalog 
     { "id": 0, "tasks": ["1"] },
     { "id": 1, "tasks": ["2.1", "3.1"] },
     { "id": 2, "tasks": ["2.2"] },
-    { "id": 3, "tasks": ["2.3", "2.4"] },
-    { "id": 4, "tasks": ["2.5"] },
-    { "id": 5, "tasks": ["4"] },
-    { "id": 6, "tasks": ["5.1"] },
-    { "id": 7, "tasks": ["5.2"] },
-    { "id": 8, "tasks": ["5.3", "5.4"] },
-    { "id": 9, "tasks": ["6.1", "6.3"] },
-    { "id": 10, "tasks": ["6.2", "6.4", "5.5"] },
-    { "id": 11, "tasks": ["6.5"] },
-    { "id": 12, "tasks": ["6.6", "6.7"] },
-    { "id": 13, "tasks": ["7"] },
-    { "id": 14, "tasks": ["8.1", "8.3"] },
-    { "id": 15, "tasks": ["8.2", "8.4"] },
-    { "id": 16, "tasks": ["8.5"] },
-    { "id": 17, "tasks": ["8.6", "8.7"] },
-    { "id": 18, "tasks": ["9.1", "9.2"] },
-    { "id": 19, "tasks": ["10.1"] },
-    { "id": 20, "tasks": ["10.2"] },
-    { "id": 21, "tasks": ["11"] },
-    { "id": 22, "tasks": ["12"] }
+    { "id": 3, "tasks": ["2.3", "2.5"] },
+    { "id": 4, "tasks": ["2.4"] },
+    { "id": 5, "tasks": ["2.6"] },
+    { "id": 6, "tasks": ["4"] },
+    { "id": 7, "tasks": ["5.1"] },
+    { "id": 8, "tasks": ["5.2"] },
+    { "id": 9, "tasks": ["5.3", "5.4"] },
+    { "id": 10, "tasks": ["6.1", "6.3"] },
+    { "id": 11, "tasks": ["6.2", "6.4", "5.5"] },
+    { "id": 12, "tasks": ["6.5"] },
+    { "id": 13, "tasks": ["6.6", "6.7"] },
+    { "id": 14, "tasks": ["7"] },
+    { "id": 15, "tasks": ["8.1", "8.3"] },
+    { "id": 16, "tasks": ["8.2", "8.4"] },
+    { "id": 17, "tasks": ["8.5"] },
+    { "id": 18, "tasks": ["8.6", "8.7"] },
+    { "id": 19, "tasks": ["9.1", "9.2"] },
+    { "id": 20, "tasks": ["10.1"] },
+    { "id": 21, "tasks": ["10.2"] },
+    { "id": 22, "tasks": ["11"] },
+    { "id": 23, "tasks": ["12"] }
   ]
 }
 ```
