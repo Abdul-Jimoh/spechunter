@@ -19,13 +19,17 @@
     "test": "test"
   },
   "scripts": {
-    "test": "npm run typecheck && npm run typecheck:test && vitest --run",
+    "test": "npm run typecheck && npm run typecheck:test && npm run typecheck:shop && vitest --run",
     "test:watch": "vitest",
     "build": "tsc",
     "hunt": "npm run build && node dist/hunt-server.js",
     "typecheck": "tsc --noEmit",
-    "typecheck:test": "tsc -p tsconfig.test.json"
+    "typecheck:test": "tsc -p tsconfig.test.json",
+    "typecheck:shop": "tsc -p demo/shop/tsconfig.json --noEmit && tsc -p demo/shop/tsconfig.test.json"
   },
+  "workspaces": [
+    "demo/shop"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Abdul-Jimoh/spechunter.git"

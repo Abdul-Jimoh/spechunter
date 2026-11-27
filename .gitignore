@@ -13,3 +13,5 @@ dist/
 !.kiro/**
 !test/fixtures/*.md
 !proto/README.md
+!demo/shop/README.md
+demo/shop/var/

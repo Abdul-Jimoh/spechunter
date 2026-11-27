@@ -1,0 +1,28 @@
+{
+  "name": "spechunter-demo-shop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Instrumented demo shop that SpecHunter hunts",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "npm run build && node dist/src/main.js",
+    "traffic": "npm run build && node dist/src/traffic/main.js",
+    "build:catalog": "npm run build && node dist/scripts/build-catalog.js"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/context-async-hooks": "3.1.1",
+    "@opentelemetry/exporter-trace-otlp-proto": "0.301.2",
+    "@opentelemetry/resources": "3.1.1",
+    "@opentelemetry/sdk-trace": "3.1.1"
+  },
+  "devDependencies": {
+    "hyparquet": "1.33.2",
+    "hyparquet-compressors": "1.1.3"
+  }
+}
