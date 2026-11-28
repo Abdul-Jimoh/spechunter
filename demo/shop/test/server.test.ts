@@ -35,6 +35,8 @@ interface Harness {
   catalogSleeps: number[];
   paymentSleeps: number[];
   logs: string[];
+  /** Ordered log of checkout response `finish`, email delay start and email delivery. */
+  events: string[];
   /** Resolves the pending email delay; emails wait until released. */
   releaseEmail(): void;
 }
@@ -49,6 +51,7 @@ async function startShop(options: { holdEmail?: boolean } = {}): Promise<Harness
   const paymentSleeps: number[] = [];
   const logs: string[] = [];
   const logger: Logger = { info: (m) => logs.push(m), error: (m) => logs.push(m) };
+  const events: string[] = [];
   const pending: (() => void)[] = [];
   let released = !options.holdEmail;
 
@@ -60,10 +63,19 @@ async function startShop(options: { holdEmail?: boolean } = {}): Promise<Harness
     email: createEmailSimulator({
       faults,
       logger,
-      sleep: () => (released ? Promise.resolve() : new Promise<void>((resolve) => pending.push(resolve))),
+      sleep: () => {
+        events.push('email delay started');
+        return released ? Promise.resolve() : new Promise<void>((resolve) => pending.push(resolve));
+      },
+      deliver: () => void events.push('email delivered'),
     }),
     admin: createAdminHandler({ faults, token: TOKEN, logger }),
     logger,
+  });
+  // Runs right after the shop's request handler, so this `finish` listener is in place before the checkout
+  // handler, which first reads the body, could schedule the email.
+  server.on('request', (req, res) => {
+    if (req.url === '/checkout') res.once('finish', () => events.push('checkout response sent'));
   });
   const listening = server;
   await new Promise<void>((resolve) => listening.listen(0, '127.0.0.1', resolve));
@@ -75,6 +87,7 @@ async function startShop(options: { holdEmail?: boolean } = {}): Promise<Harness
     catalogSleeps,
     paymentSleeps,
     logs,
+    events,
     releaseEmail() {
       released = true;
       for (const resolve of pending.splice(0)) resolve();
@@ -313,6 +326,7 @@ describe('checkout', () => {
     const h = await startShop({ holdEmail: true });
     const res = await checkout(h.base, { productId: 'bananas', cardNumber: CARD });
     expect(res.status).toBe(303);
+    h.events.push('client has 303');
     const checkoutSpan = await serverSpan('POST /checkout');
     expect(spans('email.send')).toHaveLength(0);
 
@@ -321,8 +335,14 @@ describe('checkout', () => {
     const orderId = (res.headers.get('location') ?? '').split('/').pop();
     expect(email.attributes).toMatchObject({ 'order.id': orderId, 'email.template': 'order-confirmation' });
     expect(email.parentSpanContext?.spanId).toBe(checkoutSpan.spanContext().spanId);
-    const ns = ([s, n]: readonly [number, number]) => BigInt(s) * 1_000_000_000n + BigInt(n);
-    expect(ns(email.startTime) >= ns(checkoutSpan.endTime)).toBe(true);
+    // Compared by event order: span timestamps are anchored to Date.now() per span and can disagree by ~1 ms.
+    const at = (event: string) => {
+      const index = h.events.indexOf(event);
+      expect(index, event).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    expect(at('checkout response sent')).toBeLessThan(at('email delay started'));
+    expect(at('client has 303')).toBeLessThan(at('email delivered'));
   });
 });
 
