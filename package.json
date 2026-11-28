@@ -23,6 +23,7 @@
     "test:watch": "vitest",
     "build": "tsc",
     "hunt": "npm run build && node dist/hunt-server.js",
+    "demo": "npm run build && npm run build -w demo/shop && node demo/shop/dist/scripts/demo.js",
     "typecheck": "tsc --noEmit",
     "typecheck:test": "tsc -p tsconfig.test.json",
     "typecheck:shop": "tsc -p demo/shop/tsconfig.json --noEmit && tsc -p demo/shop/tsconfig.test.json"
