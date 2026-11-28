@@ -1,3 +1,7 @@
+// Type-only imports are erased at compile time; planSession is the one runtime import, and session.ts imports only
+// the Rng type from here, so there is no runtime cycle.
+import { planSession, type ProductRef, type Step, type TrafficConfig } from './session.js';
+
 /** A seeded source of uniform numbers, so schedules and plans can be replayed and property-tested. */
 export interface Rng {
   /** Uniform in [0, 1). */
@@ -70,4 +74,63 @@ export function createDeclineRule(rng: Rng, share: number): (slot: number) => bo
   assertShare(share);
   const phase = rng.next() / share;
   return (slot) => isDeclinedSlot(slot, phase, share);
+}
+
+/** Time allowed for each request a buyer sends up to and including the checkout that triggers the charge. */
+export const REQUEST_ALLOWANCE_MS = 250;
+
+/** Nominal milliseconds between consecutive buyer slots at the configured checkouts per minute. */
+export function buyerIntervalMs(config: TrafficConfig): number {
+  return 60_000 / config.checkoutsPerMinute;
+}
+
+/**
+ * The buyer cadence's random streams, split from one seeded RNG in a fixed order: the decline phase (one draw),
+ * then the seed of the jitter stream, then the seed of the plan stream. Keeping jitter and plans on separate streams
+ * means slot k always gets the k-th jitter and the k-th plan counted from the first slot, however the caller chunks
+ * its time range, so the generator can schedule slot by slot and still match chargeTimes. Plans are drawn for
+ * declined slots too, so a decline never shifts later plans.
+ */
+export interface BuyerStreams {
+  readonly isDeclined: (slot: number) => boolean;
+  readonly jitter: Rng;
+  readonly plans: Rng;
+}
+
+export function splitBuyerStreams(rng: Rng, declineShare: number): BuyerStreams {
+  const isDeclined = createDeclineRule(rng, declineShare);
+  const jitter = createRng(rng.int(0, 0xffffffff));
+  const plans = createRng(rng.int(0, 0xffffffff));
+  return { isDeclined, jitter, plans };
+}
+
+/** Planned delay from a buyer's slot start to its charge: every pause plus one allowance per request sent. */
+export function plannedChargeOffsetMs(steps: readonly Step[]): number {
+  const checkout = steps.findIndex((s) => s.request.kind === 'checkout');
+  if (checkout < 0) throw new RangeError('plannedChargeOffsetMs needs a plan with a checkout step');
+  let offset = 0;
+  for (let i = 0; i <= checkout; i++) offset += (steps[i] as Step).pauseMs + REQUEST_ALLOWANCE_MS;
+  return offset;
+}
+
+// planSession draws the same number of values whatever the product list (each pick and word index is one draw),
+// and its pauses never depend on the products, so one placeholder gives the same timings as the shop's catalog.
+const TIMING_PRODUCTS: readonly ProductRef[] = [{ id: 'timing', name: 'timing' }];
+
+/**
+ * Planned charge times of every non-declined buyer whose slot's nominal start lies in [fromMs, toMs), in slot order.
+ * The streams come from splitBuyerStreams(rng, config.declineShare); each buyer's plan is planSession itself, so the
+ * times follow the generator's plans exactly. A charge may land after toMs.
+ */
+export function chargeTimes(rng: Rng, config: TrafficConfig, fromMs: number, toMs: number): number[] {
+  const streams = splitBuyerStreams(rng, config.declineShare);
+  const intervalMs = buyerIntervalMs(config);
+  const starts = slotStarts(streams.jitter, intervalMs, fromMs, toMs);
+  const first = firstSlot(intervalMs, fromMs);
+  const times: number[] = [];
+  starts.forEach((start, i) => {
+    const plan = planSession(streams.plans, 'buyer', TIMING_PRODUCTS, config);
+    if (!streams.isDeclined(first + i)) times.push(start + plannedChargeOffsetMs(plan));
+  });
+  return times;
 }

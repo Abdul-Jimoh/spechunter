@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  REQUEST_ALLOWANCE_MS,
+  buyerIntervalMs,
+  chargeTimes,
   createDeclineRule,
   createRng,
   firstSlot,
   isDeclinedSlot,
+  plannedChargeOffsetMs,
   slotStarts,
+  splitBuyerStreams,
 } from '../../src/traffic/schedule.js';
+import { DEFAULT_TRAFFIC_CONFIG, planSession } from '../../src/traffic/session.js';
 
 describe('createRng', () => {
   it('replays the same sequence for the same seed and stays in range', () => {
@@ -66,5 +72,65 @@ describe('declines', () => {
     let count = 0;
     for (let k = 0; k < 10_000; k++) if (rule(k)) count++;
     expect(Math.abs(count - 300)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('chargeTimes', () => {
+  const products = [
+    { id: 'bananas', name: 'Bananas' },
+    { id: 'yellow-onions', name: 'Yellow onions' },
+    { id: 'red-peppers', name: 'Red bell peppers' },
+  ];
+
+  it('agrees with planSession on the shop catalog for a fixed seed', () => {
+    const config = DEFAULT_TRAFFIC_CONFIG;
+    const fromMs = 0;
+    const toMs = 120_000;
+    const actual = chargeTimes(createRng(2026), config, fromMs, toMs);
+
+    const streams = splitBuyerStreams(createRng(2026), config.declineShare);
+    const intervalMs = buyerIntervalMs(config);
+    const starts = slotStarts(streams.jitter, intervalMs, fromMs, toMs);
+    const expected: number[] = [];
+    let declined = 0;
+    starts.forEach((start, i) => {
+      const steps = planSession(streams.plans, 'buyer', products, config);
+      const checkout = steps.length - 1;
+      expect(steps[checkout]?.request.kind).toBe('checkout');
+      const pauses = steps.reduce((sum, s) => sum + s.pauseMs, 0);
+      if (streams.isDeclined(i)) declined++;
+      else expected.push(start + pauses + REQUEST_ALLOWANCE_MS * steps.length);
+    });
+
+    expect(starts).toHaveLength(180);
+    expect(declined).toBeGreaterThan(0);
+    expect(actual).toEqual(expected);
+  });
+
+  it('is the same however the caller splits the slots', () => {
+    const config = { ...DEFAULT_TRAFFIC_CONFIG, checkoutsPerMinute: 60 };
+    const whole = chargeTimes(createRng(5), config, 0, 20_000);
+    const streams = splitBuyerStreams(createRng(5), config.declineShare);
+    const pieced: number[] = [];
+    for (let k = 0; k < 20; k++) {
+      const [start] = slotStarts(streams.jitter, 1000, k * 1000, (k + 1) * 1000);
+      const plan = planSession(streams.plans, 'buyer', products, config);
+      if (!streams.isDeclined(k)) pieced.push((start as number) + plannedChargeOffsetMs(plan));
+    }
+    expect(pieced).toEqual(whole);
+  });
+
+  it('puts each charge between 800 ms and 7250 ms plus jitter after its nominal slot', () => {
+    const config = DEFAULT_TRAFFIC_CONFIG;
+    const intervalMs = buyerIntervalMs(config);
+    const times = chargeTimes(createRng(11), config, 0, 600_000);
+    expect(times.length).toBeGreaterThan(800);
+    expect(Math.min(...times)).toBeGreaterThanOrEqual(800 - 0.3 * intervalMs);
+    expect(Math.max(...times)).toBeLessThanOrEqual(600_000 + 7250 + 0.3 * intervalMs);
+  });
+
+  it('rejects a plan without a checkout', () => {
+    const browse = planSession(createRng(1), 'browser', products, DEFAULT_TRAFFIC_CONFIG);
+    expect(() => plannedChargeOffsetMs(browse)).toThrow(RangeError);
   });
 });
