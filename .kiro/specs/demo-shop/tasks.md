@@ -223,7 +223,7 @@ The plan sets up `demo/shop` as an npm workspace first, then builds the catalog 
   - Run `npm test`; all tests pass
   - Commit: "Update steering for the demo shop"
 
-- [-] 12. Final checkpoint - Demo shop complete
+- [x] 12. Final checkpoint - Demo shop complete
   - Run `npm test`; all tests pass
   - Run `npm run test:e2e:demo`; it passes
   - Update the `## Snapshot` section of `docs/PROGRESS.md`
