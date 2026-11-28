@@ -42,4 +42,8 @@ Update this section as phases land.
 - **Landed: OTLP receiver, evaluator and store.** `npm run hunt` accepts OTLP/HTTP traces (JSON or protobuf,
   optionally gzipped), stores spans in SQLite, evaluates checks over rolling windows and records violations with
   their evidence traces. Specs are read from a local directory for now; the GitHub connection is not built yet.
-- **Not built yet:** the demo shop, the bugfix-spec writer, the MCP server and the dashboard.
+- **Landed: demo shop.** `demo/shop` is a small web shop instrumented with OpenTelemetry, selling 50 products priced
+  from Open Prices. It has three fault switches (`slow-db`, `payment-failure`, `skip-email`), one for each check
+  shape, and a traffic generator. `npm run demo` starts the hunt server, shop and traffic together. An end-to-end
+  test turns each fault on and off and checks that the matching violation opens and then closes.
+- **Not built yet:** the bugfix-spec writer, the MCP server, the GitHub connection and the dashboard.
