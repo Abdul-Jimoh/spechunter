@@ -5,7 +5,8 @@ import type { SpanView, TelemetryString, TelemetryValue } from '../api/types.js'
 /** The Value_Cap, in Unicode code points. */
 export const VALUE_CAP = 256;
 
-const ALWAYS_ALLOWED = ['http.route', 'http.response.status_code'] as const;
+/** Attribute keys allowed for every check. */
+export const ALWAYS_ALLOWED = ['http.route', 'http.response.status_code'] as const;
 
 /**
  * A Telemetry_Value cut to the Value_Cap. Lengths count code points, so a cut never splits a

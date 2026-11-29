@@ -70,9 +70,15 @@ export type SpanView = {
   attributes: { key: TelemetryString; value: TelemetryValue }[];
 };
 
+/** A check that is neither held nor readable from the `checks` table: only its id is known. */
+export type UnknownCheckDetail = {
+  checkId: string;
+  held: false;
+};
+
 export type ViolationDetail = {
   violation: ViolationItem;
-  check: CheckDetail;
+  check: CheckDetail | UnknownCheckDetail;
   evidenceTraceIds: TelemetryString[];
   /** The first 100 by endTime, traceId, spanId. */
   evidenceSpans: SpanView[];
