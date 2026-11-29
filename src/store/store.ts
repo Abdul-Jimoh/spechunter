@@ -4,6 +4,7 @@ import { serializeCheck } from '../checks/serializer.js';
 import type { CompiledCheck } from '../checks/types.js';
 import type { TraceSpan } from '../evaluator/types.js';
 import type { ViolationAction } from '../evaluator/violations.js';
+import { createHuntReader, rowToSpan, type HuntReader } from './reader.js';
 import { PRAGMAS, SCHEMA_DDL, SCHEMA_VERSION } from './schema.js';
 
 export interface EndTimeRange {
@@ -49,6 +50,8 @@ export interface HuntStore {
   history(checkId: string): CheckResultRecord[];
   violations(checkId: string): ViolationRecord[];
   prune(now: number, retentionMs: number): { spans: number; results: number };
+  /** Read-only queries for the Hunt API, on the same database handle. */
+  readonly reader: HuntReader;
   close(): void;
 }
 
@@ -71,20 +74,6 @@ function loadSqlite(): SqliteModule {
 }
 
 type Row = Record<string, unknown>;
-
-function rowToSpan(row: Row): TraceSpan {
-  const span: TraceSpan = {
-    spanId: row.span_id as string,
-    traceId: row.trace_id as string,
-    spanName: row.span_name as string,
-    startTime: row.start_time as number,
-    endTime: row.end_time as number,
-    attributes: JSON.parse(row.attributes as string) as TraceSpan['attributes'],
-  };
-  if (row.parent_span_id !== null) span.parentSpanId = row.parent_span_id as string;
-  if (row.status !== null) span.status = row.status as NonNullable<TraceSpan['status']>;
-  return span;
-}
 
 // Version 1 files predate closed_seq, which violation paging needs for its snapshot. Closed rows get
 // closed_seq = id: every value stays at or below the next MAX + 1, so old closes order before new ones.
@@ -216,7 +205,11 @@ export function openHuntStore(path: string): HuntStore {
     return record;
   }
 
+  const reader = createHuntReader(db);
+
   return {
+    reader,
+
     insertSpans(spans) {
       transaction(() => {
         for (const s of spans) {
