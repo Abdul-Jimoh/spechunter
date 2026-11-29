@@ -1,4 +1,5 @@
 import * as fc from 'fast-check';
+import type { CursorBody } from '../../src/api/cursor.js';
 import type { CompiledCheck, SpanBinding } from '../../src/checks/types.js';
 import type { TraceSpan } from '../../src/evaluator/types.js';
 import { nextViolationAction } from '../../src/evaluator/violations.js';
@@ -560,25 +561,7 @@ export const traceIdSegmentArb: fc.Arbitrary<SegmentCase> = fc.oneof(
 // Cursor bodies
 // ---------------------------------------------------------------------------
 
-/**
- * The decoded Cursor of design.md section 8. Defined here because `src/api/cursor.ts` does not
- * exist yet; task 3.2 should import its own type and this copy should then re-export it.
- */
-export type CursorBody =
-  | {
-      v: 1;
-      e: 'checks';
-      f: { spec?: string; criterion?: string };
-      k: { spec: string | null; crit: string | null; id: string };
-    }
-  | {
-      v: 1;
-      e: 'violations';
-      f: { status: 'open' | 'closed' | 'all'; since?: number; spec?: string; criterion?: string };
-      s: { maxId: number; closeSeq: number };
-      k: { openedAt: number; id: number };
-    }
-  | { v: 1; e: 'trace'; t: string; k: { startTime: number; spanId: string } };
+export type { CursorBody };
 
 const specFilterArb = validValueArb('checks', 'spec');
 const criterionFilterArb = validValueArb('checks', 'criterion');
