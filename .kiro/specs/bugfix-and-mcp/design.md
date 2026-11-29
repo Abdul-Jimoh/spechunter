@@ -1254,6 +1254,7 @@ Logging uses the existing two-method `Logger`. The Hunt_API and the MCP_Server n
 ### End-to-End
 
 - **Bugfix_E2E_Test** (`demo/shop/e2e/bugfix.e2e.test.ts`, section 20): hunt with an API token, shop and traffic as processes, `payment-failure` on, a real stdio MCP client calling `write_bugfix_spec`, and assertions that `bugfix.md` names criterion 6.2 and the demo-shop Spec_Path, holds criterion 6.2 verbatim, and names a trace the shop exported; temp Bugfix_Dir and databases deleted at the end (17.1–17.5). Its own command `npm run test:e2e:bugfix`, outside `npm test`.
+- **MCP stdio test** (`test/mcp/main.e2e.test.ts`): spawns the built `dist/mcp/main.js` (14.4, 14.5, 14.8). It runs under `npm run test:e2e:bugfix` with the root `vitest.e2e.config.ts`, not under `npm test`, whose `vitest.config.ts` excludes `**/*.e2e.test.ts`.
 - **Manual_Kiro_Check** (section 20): after the end-to-end test passes, with `npm run demo` running and `payment-failure` on, a Bugfix_Spec written by the Bugfix_CLI into `var/bugfix-specs` is opened in Kiro to check whether it is treated as a bugfix spec with the Extra_Sections and the derived Bugfix_Spec_Id. The date and result go in the MCP_Server's README section (17.7); a rejection is stated there with the part Kiro did not accept (17.8) and reported to the user, with the sibling `evidence.md` fallback offered, not applied.
 - The in-process MCP tool tests (17.6) run inside `npm test` as the `test/mcp/` property and unit tests above.
 
@@ -1268,7 +1269,8 @@ test/
   bugfix/     summary.property, writer.property, reason.property, clauses.property,
               evidence-block.property, terms.property, search.property, folder.property,
               writer.test, area-search.test, write-files.test
-  mcp/        tools.property (model, invalid inputs), tools.test, main.e2e.test
+  mcp/        tools.property (model, invalid inputs), tools.test,
+              main.e2e.test (run by npm run test:e2e:bugfix, not npm test)
   cli/        checks.test, bugfix.test
   kiro-config.test.ts
   store/      migration.test.ts
