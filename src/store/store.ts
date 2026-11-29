@@ -43,7 +43,7 @@ export interface HuntStore {
     evaluationTime: number,
     status: 'pass' | 'violation',
     action: ViolationAction,
-  ): void;
+  ): { openedViolationId?: number };
   openViolation(checkId: string): ViolationRecord | undefined;
   latestStatus(checkId: string): 'pass' | 'violation' | undefined;
   history(checkId: string): CheckResultRecord[];
@@ -86,6 +86,28 @@ function rowToSpan(row: Row): TraceSpan {
   return span;
 }
 
+// Version 1 files predate closed_seq, which violation paging needs for its snapshot. Closed rows get
+// closed_seq = id: every value stays at or below the next MAX + 1, so old closes order before new ones.
+function migrate(db: DatabaseSync): void {
+  const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+    | Row
+    | undefined;
+  if (row?.value !== '1') return;
+  db.exec('BEGIN');
+  try {
+    const columns = db.prepare('PRAGMA table_info(violations)').all() as Row[];
+    if (!columns.some((c) => c.name === 'closed_seq')) {
+      db.exec('ALTER TABLE violations ADD COLUMN closed_seq INTEGER');
+    }
+    db.exec('UPDATE violations SET closed_seq = id WHERE closed_at IS NOT NULL AND closed_seq IS NULL');
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(SCHEMA_VERSION));
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 export function openHuntStore(path: string): HuntStore {
   const { DatabaseSync: Database } = loadSqlite();
   const db: DatabaseSync = new Database(path);
@@ -95,6 +117,7 @@ export function openHuntStore(path: string): HuntStore {
     'schema_version',
     String(SCHEMA_VERSION),
   );
+  migrate(db);
 
   const insertSpan = db.prepare(
     `INSERT OR IGNORE INTO spans
@@ -131,7 +154,9 @@ export function openHuntStore(path: string): HuntStore {
     'INSERT OR IGNORE INTO violation_spans (violation_id, trace_id, span_id) VALUES (?, ?, ?)',
   );
   const closeViolation = db.prepare(
-    'UPDATE violations SET closed_at = ? WHERE id = ? AND closed_at IS NULL',
+    `UPDATE violations
+       SET closed_at = ?, closed_seq = (SELECT COALESCE(MAX(closed_seq), 0) + 1 FROM violations)
+     WHERE id = ? AND closed_at IS NULL`,
   );
   const selectOpenViolation = db.prepare(
     'SELECT * FROM violations WHERE check_id = ? AND closed_at IS NULL ORDER BY id DESC LIMIT 1',
@@ -223,6 +248,7 @@ export function openHuntStore(path: string): HuntStore {
     },
 
     applyEvaluation(checkId, evaluationTime, status, action) {
+      let openedViolationId: number | undefined;
       transaction(() => {
         insertResult.run(checkId, evaluationTime, status);
         switch (action.kind) {
@@ -230,7 +256,9 @@ export function openHuntStore(path: string): HuntStore {
             break;
           case 'open': {
             const { lastInsertRowid } = insertViolation.run(checkId, evaluationTime, action.reason);
-            addEvidence(Number(lastInsertRowid), action.traceIds, action.spanKeys);
+            const id = Number(lastInsertRowid);
+            addEvidence(id, action.traceIds, action.spanKeys);
+            openedViolationId = id;
             break;
           }
           case 'extend':
@@ -241,6 +269,7 @@ export function openHuntStore(path: string): HuntStore {
             break;
         }
       });
+      return openedViolationId === undefined ? {} : { openedViolationId };
     },
 
     openViolation(checkId) {

@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const PRAGMAS = ['PRAGMA journal_mode = WAL', 'PRAGMA busy_timeout = 2000'] as const;
 
@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS violations (
   check_id  TEXT NOT NULL,
   opened_at REAL NOT NULL,
   closed_at REAL,
-  reason    TEXT NOT NULL
+  reason    TEXT NOT NULL,
+  closed_seq INTEGER
 );
 CREATE INDEX IF NOT EXISTS violations_by_check ON violations (check_id, opened_at);
 

@@ -83,7 +83,7 @@ function spyStore(inner: HuntStore) {
     },
     applyEvaluation: (checkId, evaluationTime, status, action) => {
       applied.push({ checkId, evaluationTime, status });
-      inner.applyEvaluation(checkId, evaluationTime, status, action);
+      return inner.applyEvaluation(checkId, evaluationTime, status, action);
     },
     openViolation: (checkId) => {
       if (failOpenViolationFor.has(checkId)) throw new Error('disk on fire');
