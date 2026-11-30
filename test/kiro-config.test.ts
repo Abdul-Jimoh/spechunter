@@ -116,6 +116,71 @@ describe('Recompile_Hook command', () => {
   });
 });
 
+const docsRefreshFile = join(repoRoot, '.kiro', 'steering', 'docs-refresh.md');
+const docsRefresh = readFileSync(docsRefreshFile, 'utf8');
+
+// Every token that reads as a path: it holds a slash or ends in a file extension.
+function pathTokens(text: string): string[] {
+  const tokens = text
+    .split(/[\s`]+/)
+    .map((token) => token.replace(/^['"(]+|['"),.:;]+$/g, ''))
+    .filter((token) => token.includes('/') || /\.[a-z]+$/.test(token));
+  return [...new Set(tokens)];
+}
+
+// **Validates: Requirements 3.1, 3.2, 3.3, 3.4**
+describe('Docs_Refresh_Command', () => {
+  it('has manual inclusion front matter', () => {
+    expect(docsRefresh.startsWith('---\ninclusion: manual\n---\n')).toBe(true);
+  });
+
+  it('names the Public_Docs and the comparison topics', () => {
+    for (const name of [
+      '.kiro/steering/product.md',
+      '.kiro/steering/tech.md',
+      '.kiro/steering/structure.md',
+      'README.md',
+      'package.json',
+      'process.env.X',
+      'src/',
+      'demo/shop/src/',
+      'Status',
+      'Commands',
+      'Environment variable tables',
+      'Layout',
+      'Change only the files listed at the top',
+      'list of each change made',
+    ]) {
+      expect(docsRefresh, name).toContain(name);
+    }
+  });
+
+  it('names no git-ignored path and no private file', () => {
+    for (const name of ['CLAUDE.md', '.claude', 'docs/']) {
+      expect(docsRefresh.toLowerCase()).not.toContain(name.toLowerCase());
+    }
+    const tokens = pathTokens(docsRefresh);
+    expect(tokens).toContain('.kiro/steering/tech.md');
+    const result = spawnSync('git', ['check-ignore', '--no-index', '--stdin'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      input: tokens.join('\n') + '\n',
+    });
+    // git check-ignore exits 1 when no path is ignored.
+    expect(result.stdout).toBe('');
+    expect(result.status).toBe(1);
+  });
+
+  it('catches an ignored path when one is named', () => {
+    const result = spawnSync('git', ['check-ignore', '--no-index', '--stdin'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      input: pathTokens('see `notes.md` and demo/shop/var/hunt.db').join('\n') + '\n',
+    });
+    expect(result.stdout.trim().split('\n')).toEqual(['notes.md', 'demo/shop/var/hunt.db']);
+  });
+});
+
 // **Validates: Requirements 3.5**
 describe('Kiro hooks directory', () => {
   it('holds no hook with an agent action', () => {
