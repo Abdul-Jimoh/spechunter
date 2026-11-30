@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Recompile checks when a requirements file is saved",
+      "trigger": "PostFileSave",
+      "matcher": "^[^']*\\.kiro/specs/[^'/]+(/[^'/]+)*/requirements\\.md$",
+      "action": {
+        "type": "command",
+        "command": "npm run --silent checks -- '{{filePath}}' && npm run --silent test:spec"
+      },
+      "timeout": 120
+    }
+  ]
+}
