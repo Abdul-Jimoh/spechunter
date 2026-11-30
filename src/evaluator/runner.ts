@@ -21,6 +21,8 @@ export interface RunnerOptions {
   schedule?: (fn: () => void) => void;
   timers?: RunnerTimers;
   log?: Logger;
+  /** Called after the transaction that opened a Violation; a throw is logged and evaluation goes on. */
+  onViolationOpened?: (violationId: number) => void;
 }
 
 export interface HuntRunner {
@@ -71,6 +73,7 @@ export function createRunner(options: RunnerOptions): HuntRunner {
   let pruneTimer: ReturnType<typeof setInterval> | undefined;
 
   function evaluateCheck(check: CompiledCheck): void {
+    let openedViolationId: number | undefined;
     try {
       const t = now() - settleMs;
       const loaded = store.spansByEndTime(windowRange(check, t, lookbackMs));
@@ -78,9 +81,15 @@ export function createRunner(options: RunnerOptions): HuntRunner {
       const result = evaluate({ check, traces });
       const open = store.openViolation(check.id);
       const action = nextViolationAction(open === undefined ? undefined : openView(open), result);
-      store.applyEvaluation(check.id, t, result.status, action);
+      openedViolationId = store.applyEvaluation(check.id, t, result.status, action).openedViolationId;
     } catch (error) {
       log.error(`check ${check.id}: ${errorMessage(error)}`);
+    }
+    if (openedViolationId === undefined || options.onViolationOpened === undefined) return;
+    try {
+      options.onViolationOpened(openedViolationId);
+    } catch (error) {
+      log.error(`check ${check.id}: violation ${openedViolationId} opened callback: ${errorMessage(error)}`);
     }
   }
 

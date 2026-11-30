@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ApiDeps } from './api/handler.js';
 import { createApiListener, createHuntListener } from './api/http.js';
+import type { CheckItem } from './api/types.js';
+import { checkItem, checkOrderKey, compareChecks, heldIndex, violationDetail, type ViewContext } from './api/views.js';
+import { generateBugfixSpec, type ReportSource } from './bugfix/generate.js';
+import { findSpechunterRoot } from './bugfix/write-files.js';
 import { loadBindings } from './checks/bindings.js';
 import { compileRequirements } from './checks/compiler.js';
 import type { BindingError, CompileResult, CompiledCheck } from './checks/types.js';
@@ -26,6 +30,11 @@ export interface HuntServerConfig {
   apiToken?: string;
   lookbackMs: number;
   settleMs: number;
+  /** True only when `SPECHUNTER_BUGFIX_ON_OPEN` is exactly `1`. */
+  bugfixOnOpen: boolean;
+  bugfixDir: string;
+  /** Unset when `SPECHUNTER_REPO_DIR` is unset or empty. */
+  repoDir?: string;
 }
 
 export interface ConfigError {
@@ -36,6 +45,7 @@ export interface ConfigError {
 export const DEFAULT_SPECS_DIR = '.kiro/specs';
 export const DEFAULT_PORT = 4318;
 export const DEFAULT_HOST = '127.0.0.1';
+export const DEFAULT_BUGFIX_DIR = 'var/bugfix-specs';
 
 const DIGITS = /^\d+$/;
 
@@ -84,11 +94,112 @@ export function readConfig(env: NodeJS.ProcessEnv): HuntServerConfig | ConfigErr
     dbPath: defaultDbPath(env),
     lookbackMs,
     settleMs,
+    bugfixOnOpen: env.SPECHUNTER_BUGFIX_ON_OPEN === '1',
+    bugfixDir: env.SPECHUNTER_BUGFIX_DIR || DEFAULT_BUGFIX_DIR,
   };
   // An empty token would make "Bearer " the password, so treat it as unset.
   if (env.SPECHUNTER_INGEST_TOKEN) config.ingestToken = env.SPECHUNTER_INGEST_TOKEN;
   if (env.SPECHUNTER_API_TOKEN) config.apiToken = env.SPECHUNTER_API_TOKEN;
+  if (env.SPECHUNTER_REPO_DIR) config.repoDir = env.SPECHUNTER_REPO_DIR;
   return config;
+}
+
+/** A ReportSource over the API view functions in process, so Auto_Bugfix reads what the Hunt_API would serve. */
+export function viewReportSource(context: () => ViewContext & { checks: readonly CompiledCheck[] }): ReportSource {
+  return {
+    async violationDetail(id) {
+      const ctx = context();
+      const row = ctx.reader.violation(id);
+      if (row === undefined) throw new Error(`violation ${id} not found`);
+      return violationDetail(row, ctx);
+    },
+    async checksOfSpec(specName) {
+      const ctx = context();
+      return ctx.checks
+        .map((check) => ({ check, key: checkOrderKey(check) }))
+        .filter(({ key }) => key.specName === specName)
+        .sort((a, b) => compareChecks(a.key, b.key))
+        .map(({ check }): CheckItem => checkItem(check, ctx.reader, ctx.cwd));
+    },
+  };
+}
+
+export interface AutoBugfixOptions {
+  source: ReportSource;
+  bugfixDir: string;
+  repoDir?: string;
+  log: Logger;
+  /** Starts the next job; default `setImmediate`. */
+  schedule?: (fn: () => void) => void;
+  /** Default: SpecHunter's own root, found from this module. */
+  spechunterRoot?: () => string;
+}
+
+export interface AutoBugfix {
+  violationOpened(violationId: number): void;
+  /** Resolves once every queued job has finished. */
+  idle(): Promise<void>;
+}
+
+/** Writes the Bugfix_Spec of each opened Violation, one job at a time, logging every outcome and failure. */
+export function createAutoBugfix(options: AutoBugfixOptions): AutoBugfix {
+  const schedule = options.schedule ?? ((fn: () => void) => void setImmediate(fn));
+  const rootOf = options.spechunterRoot ?? (() => findSpechunterRoot());
+  const { log } = options;
+  const queue: number[] = [];
+  let running = false;
+  let waiters: (() => void)[] = [];
+
+  async function runJob(id: number): Promise<void> {
+    const prefix = `auto bugfix for violation ${id}`;
+    try {
+      const generateOptions: Parameters<typeof generateBugfixSpec>[2] = {
+        bugfixDir: options.bugfixDir,
+        overwrite: false,
+        spechunterRoot: rootOf(),
+      };
+      if (options.repoDir !== undefined) generateOptions.repoDir = options.repoDir;
+      const outcome = await generateBugfixSpec(id, options.source, generateOptions);
+      switch (outcome.status) {
+        case 'refused':
+          log.error(`${prefix}: ${outcome.message}`);
+          break;
+        case 'exists':
+          log.info(`${prefix}: ${outcome.folderPath} already exists, left unchanged`);
+          break;
+        default:
+          log.info(`${prefix}: wrote ${outcome.paths.join(', ')}`);
+      }
+    } catch (error) {
+      log.error(`${prefix}: ${messageOf(error)}`);
+    }
+  }
+
+  // Jobs run one after another so a burst of openings never starts parallel repository walks.
+  function next(): void {
+    const id = queue.shift();
+    if (id === undefined) {
+      running = false;
+      const done = waiters;
+      waiters = [];
+      for (const resolve of done) resolve();
+      return;
+    }
+    void runJob(id).then(() => schedule(next));
+  }
+
+  return {
+    violationOpened(violationId) {
+      queue.push(violationId);
+      if (running) return;
+      running = true;
+      schedule(next);
+    },
+    idle() {
+      if (!running) return Promise.resolve();
+      return new Promise((resolve) => waiters.push(resolve));
+    },
+  };
 }
 
 export interface LoadCounts {
@@ -174,6 +285,8 @@ export interface RunningHunt {
   /** The bound port, useful when the config asked for port 0. */
   port: number;
   checks: CompiledCheck[];
+  /** Resolves once queued Auto_Bugfix jobs have finished; at once when Auto_Bugfix is off. */
+  bugfixIdle(): Promise<void>;
   /** Stops listening, stops the runner and closes the store. */
   close(): Promise<void>;
 }
@@ -196,7 +309,8 @@ export async function startHuntServer(
     `hunt config: specs ${config.specsDir}, bindings ${config.bindingsFile ?? '(not set)'}, db ${config.dbPath}, ` +
       `listen ${config.host}:${config.port}, lookback ${config.lookbackMs} ms, settle ${config.settleMs} ms, ` +
       `ingest token: ${config.ingestToken === undefined ? 'not set' : 'set'}, ` +
-      `api token: ${config.apiToken === undefined ? 'not set' : 'set'}`,
+      `api token: ${config.apiToken === undefined ? 'not set' : 'set'}, ` +
+      `bugfix on open: ${config.bugfixOnOpen ? `on, dir ${config.bugfixDir}, repo ${config.repoDir ?? '(not set)'}` : 'off'}`,
   );
 
   const bindingsFile = config.bindingsFile;
@@ -227,9 +341,27 @@ export async function startHuntServer(
     log,
   };
   if (options.now !== undefined) runnerOptions.now = options.now;
-  const runner = createRunner(runnerOptions);
-
   let closing = false;
+  let autoBugfix: AutoBugfix | undefined;
+  if (config.bugfixOnOpen) {
+    const autoOptions: AutoBugfixOptions = {
+      source: viewReportSource(() => ({
+        reader: store.reader,
+        held: heldIndex(loaded.checks),
+        cwd: process.cwd(),
+        checks: loaded.checks,
+      })),
+      bugfixDir: config.bugfixDir,
+      log,
+    };
+    if (config.repoDir !== undefined) autoOptions.repoDir = config.repoDir;
+    const auto = createAutoBugfix(autoOptions);
+    autoBugfix = auto;
+    runnerOptions.onViolationOpened = (id) => {
+      if (!closing) auto.violationOpened(id);
+    };
+  }
+  const runner = createRunner(runnerOptions);
   const receiverOptions: Parameters<typeof createReceiver>[0] = {
     store,
     // A request finishing during shutdown must not queue work against a closed store.
@@ -276,15 +408,19 @@ export async function startHuntServer(
       // Waiting for in-flight requests keeps insertSpans from hitting a closed store.
       server.close(() => {
         runner.stop();
-        store.close();
-        resolve();
+        // Queued jobs read the store, so it stays open until they finish.
+        void (autoBugfix?.idle() ?? Promise.resolve()).then(() => {
+          store.close();
+          resolve();
+        });
       });
       server.closeIdleConnections();
     });
     return closed;
   };
 
-  return { server, runner, store, port, checks: loaded.checks, close };
+  const bugfixIdle = (): Promise<void> => autoBugfix?.idle() ?? Promise.resolve();
+  return { server, runner, store, port, checks: loaded.checks, bugfixIdle, close };
 }
 
 async function main(): Promise<void> {

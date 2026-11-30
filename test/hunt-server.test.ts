@@ -65,6 +65,8 @@ function config(overrides: Partial<HuntServerConfig>): HuntServerConfig {
     dbPath: ':memory:',
     lookbackMs: 300_000,
     settleMs: 10_000,
+    bugfixOnOpen: false,
+    bugfixDir: 'var/bugfix-specs',
     ...overrides,
   };
 }
@@ -91,6 +93,8 @@ describe('readConfig', () => {
       dbPath: 'spechunter.db',
       lookbackMs: 300_000,
       settleMs: 10_000,
+      bugfixOnOpen: false,
+      bugfixDir: 'var/bugfix-specs',
     });
     expect(DEFAULT_PORT).toBe(4318);
   });

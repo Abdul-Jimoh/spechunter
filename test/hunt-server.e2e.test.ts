@@ -60,6 +60,8 @@ describe('hunt server end to end', () => {
         dbPath: join(root, 'hunt.db'),
         lookbackMs: LOOKBACK_MS,
         settleMs: SETTLE_MS,
+        bugfixOnOpen: false,
+        bugfixDir: join(root, 'bugfix-specs'),
       },
       quietLogger,
       { now: () => clock },
