@@ -8,6 +8,8 @@ import { encodeSpans, hexToBytes } from '../../src/otlp/encoder.js';
 import { encodeJsonExport } from '../../src/otlp/json.js';
 import { decodeProtobufResponse, decodeProtobufStatus } from '../../src/otlp/protobuf.js';
 import { DEFAULT_MAX_BODY_SIZE, createReceiver, type ReceiverOptions } from '../../src/otlp/receiver.js';
+import { openHuntStore, type HuntStore } from '../../src/store/store.js';
+import { createApiListener, createHuntListener } from '../../src/api/http.js';
 
 const JSON_TYPE = 'application/json';
 const PROTOBUF_TYPE = 'application/x-protobuf';
@@ -70,6 +72,28 @@ async function start(options: Partial<ReceiverOptions> = {}): Promise<Harness> {
   await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
   return { url: `http://127.0.0.1:${port}`, stored, onStoredCalls, logs };
+}
+
+const API_TOKEN = 's3cret-api-token';
+let huntStore: HuntStore | undefined;
+
+afterEach(() => {
+  huntStore?.close();
+  huntStore = undefined;
+});
+
+/** The receiver behind the shared-port dispatcher, as startHuntServer mounts it. */
+async function startHunt(): Promise<string> {
+  const quiet = { info: () => {}, error: () => {} };
+  huntStore = openHuntStore(':memory:');
+  const listener = createHuntListener({
+    receiver: createReceiver({ store: huntStore, onStored: () => {}, log: quiet }),
+    api: createApiListener({ reader: huntStore.reader, heldChecks: () => [], apiToken: API_TOKEN, cwd: '/', log: quiet }),
+  });
+  server = createServer(listener);
+  await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  return `http://127.0.0.1:${port}`;
 }
 
 function post(h: Harness, body: string | Uint8Array, headers: Record<string, string>): Promise<Response> {
@@ -259,10 +283,17 @@ describe('OTLP_Receiver: rejected requests', () => {
     }
   });
 
-  it('answers 404 for another path', async () => {
-    const h = await start();
-    const res = await fetch(`${h.url}/v1/metrics`, { method: 'POST', body: '{}', headers: { 'content-type': JSON_TYPE } });
+  it('answers 404 for another path (2.6, as amended by bugfix-and-mcp 4.2)', async () => {
+    const url = await startHunt();
+    const res = await fetch(`${url}/v1/metrics`, { method: 'POST', body: '{}', headers: { 'content-type': JSON_TYPE } });
     expect(res.status).toBe(404);
+  });
+
+  it('does not answer 404 for GET /api/v1/checks (2.6, as amended by bugfix-and-mcp 4.2)', async () => {
+    const url = await startHunt();
+    const res = await fetch(`${url}/api/v1/checks`, { headers: { authorization: `Bearer ${API_TOKEN}` } });
+    expect(res.status).not.toBe(404);
+    expect(res.status).toBe(200);
   });
 
   it('answers 405 with Allow: POST for another method (2.5)', async () => {

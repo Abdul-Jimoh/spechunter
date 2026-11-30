@@ -3,6 +3,8 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { ApiDeps } from './api/handler.js';
+import { createApiListener, createHuntListener } from './api/http.js';
 import { loadBindings } from './checks/bindings.js';
 import { compileRequirements } from './checks/compiler.js';
 import type { BindingError, CompileResult, CompiledCheck } from './checks/types.js';
@@ -237,7 +239,16 @@ export async function startHuntServer(
     log,
   };
   if (config.ingestToken !== undefined) receiverOptions.ingestToken = config.ingestToken;
-  const server = createServer(createReceiver(receiverOptions));
+  const apiDeps: ApiDeps = {
+    reader: store.reader,
+    heldChecks: () => loaded.checks,
+    cwd: process.cwd(),
+    log,
+  };
+  if (config.apiToken !== undefined) apiDeps.apiToken = config.apiToken;
+  const server = createServer(
+    createHuntListener({ receiver: createReceiver(receiverOptions), api: createApiListener(apiDeps) }),
+  );
 
   try {
     runner.setChecks(loaded.checks);
