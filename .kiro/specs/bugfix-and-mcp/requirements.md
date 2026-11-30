@@ -278,6 +278,7 @@ Note on the fixture test: the comparison test of 10.5 is the last Bugfix_Writer 
 6. THE Area_Search SHALL list files in path order, so that the same Repo_Dir contents give the same list
 7. WHEN a span binding of the violated check has a Route_Binding, THE Bugfix_Writer SHALL list the Route_Binding and its Route_Segment, when the Route_Binding has one, in the Suspected Area section beside the bound span names
 8. WHEN the Area_Search searches a file, THE Area_Search SHALL match each Search_Term as a literal, case-sensitive string, so that the characters `:`, `{`, `*` and `/` in a Route_Binding match only themselves
+9. IF the `http.route` attribute filter of a span binding has the empty string as its value, THEN THE Bugfix_Writer SHALL treat the binding as having no route filter, so that its Route_Binding is the path of a `<HTTP method> <path>` bound span name when the span name has that form
 
 ### Requirement 13: Run the Bugfix Writer
 
