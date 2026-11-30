@@ -48,6 +48,24 @@ describe('evidenceJson', () => {
     expect(() => evidenceJson([Number.POSITIVE_INFINITY])).toThrow(RangeError);
   });
 
+  it('writes a cut-value marker in the fixed key order at any depth', () => {
+    const marker = { originalLength: 300, value: 'v', truncated: true };
+    expect(evidenceJson(marker)).toBe('{"truncated":true,"value":"v","originalLength":300}');
+    expect(evidenceJson({ list: [{ key: marker }] }, 2)).toBe(
+      JSON.stringify({ list: [{ key: { truncated: true, value: 'v', originalLength: 300 } }] }, null, 2),
+    );
+  });
+
+  it('keeps insertion order for objects that are not exactly a cut-value marker', () => {
+    expect(evidenceJson({ value: 'v', truncated: true })).toBe('{"value":"v","truncated":true}');
+    expect(evidenceJson({ originalLength: 1, value: 'v', truncated: false })).toBe(
+      '{"originalLength":1,"value":"v","truncated":false}',
+    );
+    expect(evidenceJson({ originalLength: 1, value: 'v', truncated: true, extra: 0 })).toBe(
+      '{"originalLength":1,"value":"v","truncated":true,"extra":0}',
+    );
+  });
+
   it('accepts the API response types directly', () => {
     const page: TracePage = {
       traceId: 'a'.repeat(32),
