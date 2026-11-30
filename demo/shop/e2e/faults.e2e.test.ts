@@ -1,13 +1,24 @@
-import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
-import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildChildSpecs, findPackageDirByName, HOST, type ChildName, type ChildSpec } from '../scripts/demo.js';
+import { buildChildSpecs, HOST, type ChildName, type ChildSpec } from '../scripts/demo.js';
+import {
+  assertChildrenRunning,
+  type Child,
+  HuntDb,
+  pollUntil,
+  repoDir,
+  report,
+  seconds,
+  shopDir,
+  sleep,
+  startChild,
+  stopChild,
+  type ViolationRow,
+  waitForLine,
+} from './harness.js';
 
 // Demo_Hunt_Config windows, as buildChildSpecs sets them.
 const SETTLE_MS = 10_000;
@@ -25,8 +36,6 @@ const CLEAR_LIMIT_MS = 60_000;
 /** Keep watching past the limit, so a slow clear is reported with its real time instead of only "timed out". */
 const CLEAR_WATCH_MS = 120_000;
 const RECOVER_TIMEOUT_MS = 3 * 60_000;
-const KILL_AFTER_MS = 5_000;
-const LOG_TAIL_LINES = 300;
 
 const FAULTS = [
   { fault: 'slow-db', criterion: '6.1', checkType: 'latency' },
@@ -37,182 +46,6 @@ type Criterion = (typeof FAULTS)[number]['criterion'];
 
 /** Spans the warm-up waits for, so the first verdicts are about real traffic rather than an empty window. */
 const WARMUP_SPANS = ['GET /products/:id', 'payment.charge', 'order.place', 'email.send'] as const;
-
-const here = dirname(fileURLToPath(import.meta.url));
-const shopDir = findPackageDirByName('spechunter-demo-shop', here);
-const repoDir = findPackageDirByName('spechunter', dirname(shopDir));
-
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-const seconds = (ms: number) => (ms / 1000).toFixed(1);
-
-function report(line: string): void {
-  process.stdout.write(`[e2e] ${line}\n`);
-}
-
-interface Child {
-  name: ChildName;
-  proc: ChildProcess;
-  lines: string[];
-  listeners: Set<(line: string) => void>;
-  exit: Promise<void>;
-  exitedWith?: string;
-}
-
-function startChild(spec: ChildSpec): Child {
-  const proc = spawn(process.execPath, [spec.script], {
-    cwd: repoDir,
-    env: spec.env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const child: Child = {
-    name: spec.name,
-    proc,
-    lines: [],
-    listeners: new Set(),
-    exit: new Promise<void>((resolve) => {
-      proc.once('exit', (code, signal) => {
-        child.exitedWith = signal === null ? `code ${code}` : `signal ${signal}`;
-        resolve();
-      });
-      proc.once('error', (err) => {
-        child.exitedWith ??= `spawn error: ${err.message}`;
-        resolve();
-      });
-    }),
-  };
-  for (const stream of [proc.stdout, proc.stderr]) {
-    if (stream === null) continue;
-    createInterface({ input: stream, crlfDelay: Infinity }).on('line', (line) => {
-      child.lines.push(line);
-      if (child.lines.length > LOG_TAIL_LINES) child.lines.shift();
-      for (const listener of child.listeners) listener(line);
-    });
-  }
-  return child;
-}
-
-function tail(child: Child, count = 40): string {
-  return child.lines.slice(-count).map((line) => `  [${child.name}] ${line}`).join('\n');
-}
-
-/** Resolves with the first match of `pattern` in the child's output; rejects if the child exits first. */
-function waitForLine(child: Child, pattern: RegExp, timeoutMs: number): Promise<RegExpMatchArray> {
-  for (const line of child.lines) {
-    const match = line.match(pattern);
-    if (match !== null) return Promise.resolve(match);
-  }
-  return new Promise((resolve, reject) => {
-    const done = (fn: () => void) => {
-      clearTimeout(timer);
-      child.listeners.delete(onLine);
-      fn();
-    };
-    const onLine = (line: string) => {
-      const match = line.match(pattern);
-      if (match !== null) done(() => resolve(match));
-    };
-    const timer = setTimeout(
-      () => done(() => reject(new Error(`${child.name} did not log ${pattern} within ${timeoutMs} ms\n${tail(child)}`))),
-      timeoutMs,
-    );
-    child.listeners.add(onLine);
-    void child.exit.then(() =>
-      done(() => reject(new Error(`${child.name} exited (${child.exitedWith}) before logging ${pattern}\n${tail(child)}`))),
-    );
-  });
-}
-
-async function stopChild(child: Child): Promise<void> {
-  if (child.exitedWith !== undefined) return;
-  child.proc.kill('SIGTERM');
-  let timer: NodeJS.Timeout | undefined;
-  const timedOut = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => resolve(true), KILL_AFTER_MS);
-  });
-  if (await Promise.race([child.exit.then(() => false), timedOut])) {
-    report(`${child.name} did not stop within ${KILL_AFTER_MS / 1000} s; killing it`);
-    child.proc.kill('SIGKILL');
-    await child.exit;
-  }
-  clearTimeout(timer);
-}
-
-interface ViolationRow {
-  id: number;
-  check_id: string;
-  opened_at: number;
-  closed_at: number | null;
-}
-
-/** Read-only view of the Hunt_Server's database; every query sees the latest committed WAL state. */
-class HuntDb {
-  private readonly db: DatabaseSync;
-
-  constructor(path: string) {
-    this.db = new DatabaseSync(path, { readOnly: true });
-  }
-
-  checks(): { id: string; type: string; criterion: string | undefined }[] {
-    const rows = this.db.prepare('SELECT id, serialized FROM checks').all() as { id: string; serialized: string }[];
-    return rows.map((row) => {
-      const { check } = JSON.parse(row.serialized) as {
-        check: { type: string; metadata: { criterionNumber?: string } };
-      };
-      return { id: row.id, type: check.type, criterion: check.metadata.criterionNumber };
-    });
-  }
-
-  latestStatus(checkId: string): string | undefined {
-    const row = this.db
-      .prepare('SELECT status FROM check_results WHERE check_id = ? ORDER BY evaluation_time DESC, id DESC LIMIT 1')
-      .get(checkId) as { status: string } | undefined;
-    return row?.status;
-  }
-
-  openViolationCount(checkId: string): number {
-    const row = this.db
-      .prepare('SELECT COUNT(*) AS n FROM violations WHERE check_id = ? AND closed_at IS NULL')
-      .get(checkId) as { n: number };
-    return row.n;
-  }
-
-  maxViolationId(): number {
-    const row = this.db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM violations').get() as { id: number };
-    return row.id;
-  }
-
-  violationsAfter(id: number): ViolationRow[] {
-    return this.db
-      .prepare('SELECT id, check_id, opened_at, closed_at FROM violations WHERE id > ? ORDER BY id')
-      .all(id) as unknown as ViolationRow[];
-  }
-
-  violation(id: number): ViolationRow | undefined {
-    return this.db.prepare('SELECT id, check_id, opened_at, closed_at FROM violations WHERE id = ?').get(id) as
-      | ViolationRow
-      | undefined;
-  }
-
-  /** Evidence trace ids of the violation that the hunt also holds spans for; only the shop sends it spans. */
-  evidenceTracesWithSpans(violationId: number): number {
-    const row = this.db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM violation_traces vt
-         WHERE vt.violation_id = ? AND EXISTS (SELECT 1 FROM spans s WHERE s.trace_id = vt.trace_id)`,
-      )
-      .get(violationId) as { n: number };
-    return row.n;
-  }
-
-  spanCount(name: string): number {
-    const row = this.db.prepare('SELECT COUNT(*) AS n FROM spans WHERE span_name = ?').get(name) as { n: number };
-    return row.n;
-  }
-
-  close(): void {
-    this.db.close();
-  }
-}
 
 describe('demo shop fault switches, end to end', () => {
   let tempDir: string | undefined;
@@ -227,26 +60,6 @@ describe('demo shop fault switches, end to end', () => {
     for (const child of children) if (child.exitedWith === undefined) child.proc.kill('SIGKILL');
   };
   process.once('exit', killAll);
-
-  function assertChildrenRunning(): void {
-    for (const child of children) {
-      if (child.exitedWith !== undefined) {
-        throw new Error(`${child.name} exited unexpectedly (${child.exitedWith})\n${tail(child)}`);
-      }
-    }
-  }
-
-  async function pollUntil(what: string, timeoutMs: number, done: () => boolean): Promise<void> {
-    const start = Date.now();
-    for (;;) {
-      assertChildrenRunning();
-      if (done()) return;
-      if (Date.now() - start > timeoutMs) {
-        throw new Error(`timed out after ${seconds(timeoutMs)} s waiting for ${what}\n${children.map((c) => tail(c, 15)).join('\n')}`);
-      }
-      await sleep(POLL_MS);
-    }
-  }
 
   function allPassing(): boolean {
     const db = hunt!;
@@ -302,7 +115,7 @@ describe('demo shop fault switches, end to end', () => {
     for (const check of checks) checkIds.set(check.criterion as Criterion, check.id);
 
     const db = hunt;
-    await pollUntil('all three checks to pass on real traffic', WARMUP_TIMEOUT_MS, () =>
+    await pollUntil(children, 'all three checks to pass on real traffic', WARMUP_TIMEOUT_MS, () =>
       Date.now() - trafficStart >= WARMUP_MIN_MS && WARMUP_SPANS.every((name) => db.spanCount(name) > 0) && allPassing(),
     );
     report(`warm-up done after ${seconds(Date.now() - trafficStart)} s`);
@@ -322,7 +135,7 @@ describe('demo shop fault switches, end to end', () => {
   for (const { fault, criterion } of FAULTS) {
     it(`${fault} opens one violation on criterion ${criterion} and clears within 60 s`, async () => {
       const db = hunt!;
-      await pollUntil('all three checks to pass before the fault', RECOVER_TIMEOUT_MS, allPassing);
+      await pollUntil(children, 'all three checks to pass before the fault', RECOVER_TIMEOUT_MS, allPassing);
 
       const expectedId = checkIds.get(criterion)!;
       const otherIds = [...checkIds.entries()].filter(([c]) => c !== criterion).map(([, id]) => id);
@@ -342,7 +155,7 @@ describe('demo shop fault switches, end to end', () => {
       let faultOn = true;
       try {
         let violation: ViolationRow | undefined;
-        await pollUntil(`a violation on criterion ${criterion}`, OPEN_TIMEOUT_MS, () => {
+        await pollUntil(children, `a violation on criterion ${criterion}`, OPEN_TIMEOUT_MS, () => {
           violation = assertOnlyExpected();
           return violation !== undefined && violation.closed_at === null;
         });
@@ -353,7 +166,7 @@ describe('demo shop fault switches, end to end', () => {
 
         const holdUntil = Date.now() + HOLD_MS;
         while (Date.now() < holdUntil) {
-          assertChildrenRunning();
+          assertChildrenRunning(children);
           expect(assertOnlyExpected()?.id).toBe(violationId);
           expect(db.violation(violationId)?.closed_at, 'violation closed while the fault is on').toBeNull();
           await sleep(POLL_MS);
@@ -361,7 +174,7 @@ describe('demo shop fault switches, end to end', () => {
 
         const offAt = await setFault(fault, false);
         faultOn = false;
-        await pollUntil(`violation ${violationId} to close`, CLEAR_WATCH_MS, () => {
+        await pollUntil(children, `violation ${violationId} to close`, CLEAR_WATCH_MS, () => {
           expect(assertOnlyExpected()?.id).toBe(violationId);
           return db.violation(violationId)?.closed_at !== null;
         });
@@ -369,7 +182,7 @@ describe('demo shop fault switches, end to end', () => {
         report(`${fault}: time to open ${seconds(openMs)} s, Clear_Time ${seconds(clearMs)} s (limit ${CLEAR_LIMIT_MS / 1000} s)`);
         expect(clearMs, `Clear_Time of ${fault}`).toBeLessThanOrEqual(CLEAR_LIMIT_MS);
 
-        await pollUntil('all three checks to pass again', RECOVER_TIMEOUT_MS, allPassing);
+        await pollUntil(children, 'all three checks to pass again', RECOVER_TIMEOUT_MS, allPassing);
       } finally {
         if (faultOn) await setFault(fault, false).catch(() => undefined);
       }
