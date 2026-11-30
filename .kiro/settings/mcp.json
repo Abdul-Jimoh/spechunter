@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "spechunter": {
+      "command": "node",
+      "args": ["dist/mcp/main.js"],
+      "env": {
+        "SPECHUNTER_URL": "${SPECHUNTER_URL}",
+        "SPECHUNTER_API_TOKEN": "${SPECHUNTER_API_TOKEN}"
+      },
+      "autoApprove": ["list_checks", "list_violations", "get_violation", "get_trace"]
+    }
+  }
+}

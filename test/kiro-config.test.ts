@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TOOL_SCHEMAS } from '../src/mcp/tools.js';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const hooksDir = join(repoRoot, '.kiro', 'hooks');
@@ -191,5 +192,99 @@ describe('Kiro hooks directory', () => {
         expect(entry.action.type, `${name}: ${entry.name}`).not.toBe('agent');
       }
     }
+  });
+});
+
+const mcpConfigText = readFileSync(join(repoRoot, '.kiro', 'settings', 'mcp.json'), 'utf8');
+
+interface McpConfig {
+  mcpServers: Record<
+    string,
+    { command: string; args: string[]; env: Record<string, string>; autoApprove: string[]; disabledTools?: string[] }
+  >;
+}
+
+const mcpConfig = JSON.parse(mcpConfigText) as McpConfig;
+const READ_TOOLS = ['list_checks', 'list_violations', 'get_violation', 'get_trace'];
+
+// **Validates: Requirements 16.1, 16.2, 16.3**
+describe('MCP_Config', () => {
+  it('defines one spechunter server started with node on the built MCP_Server', () => {
+    expect(Object.keys(mcpConfig.mcpServers)).toEqual(['spechunter']);
+    const server = mcpConfig.mcpServers['spechunter']!;
+    expect(server.command).toBe('node');
+    expect(server.args).toEqual(['dist/mcp/main.js']);
+  });
+
+  it('passes the two variables as ${...} references and holds no token value', () => {
+    expect(mcpConfig.mcpServers['spechunter']!.env).toEqual({
+      SPECHUNTER_URL: '${SPECHUNTER_URL}',
+      SPECHUNTER_API_TOKEN: '${SPECHUNTER_API_TOKEN}',
+    });
+    // Every string in the file is a key, a fixed value or a ${...} reference; nothing else could be a secret.
+    const strings = [...mcpConfigText.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((match) => match[1]);
+    const allowed = new Set([
+      'mcpServers',
+      'spechunter',
+      'command',
+      'node',
+      'args',
+      'dist/mcp/main.js',
+      'env',
+      'SPECHUNTER_URL',
+      'SPECHUNTER_API_TOKEN',
+      '${SPECHUNTER_URL}',
+      '${SPECHUNTER_API_TOKEN}',
+      'autoApprove',
+      ...READ_TOOLS,
+    ]);
+    for (const value of strings) expect(allowed, value).toContain(value);
+  });
+
+  it('auto-approves only the read tools, leaving write_bugfix_spec to ask', () => {
+    const { autoApprove } = mcpConfig.mcpServers['spechunter']!;
+    expect(autoApprove).toEqual(READ_TOOLS);
+    expect(autoApprove).not.toContain('write_bugfix_spec');
+    expect(autoApprove).not.toContain('*');
+  });
+
+  it('names only tools the MCP_Server registers, and every registered tool but the writer', () => {
+    const registered = Object.keys(TOOL_SCHEMAS);
+    expect(registered.filter((name) => name !== 'write_bugfix_spec').sort()).toEqual([...READ_TOOLS].sort());
+    expect(registered).toContain('write_bugfix_spec');
+  });
+
+  it('is not git-ignored', () => {
+    const result = spawnSync('git', ['check-ignore', '--no-index', '-q', '.kiro/settings/mcp.json'], {
+      cwd: repoRoot,
+    });
+    expect(result.status).toBe(1);
+  });
+});
+
+// **Validates: Requirements 1.10**
+describe('Bindings_Map', () => {
+  it('maps demo-shop to demo/shop/bindings.json', () => {
+    const map = JSON.parse(readFileSync(join(repoRoot, 'spec-bindings.json'), 'utf8')) as Record<string, string>;
+    expect(map['demo-shop']).toBe('demo/shop/bindings.json');
+  });
+});
+
+// **Validates: Requirements 13.10**
+describe('.gitignore', () => {
+  const lines = readFileSync(join(repoRoot, '.gitignore'), 'utf8').split('\n');
+
+  it('ignores var/ and keeps the Kiro_Bugfix_Sample markdown', () => {
+    expect(lines).toContain('var/');
+    expect(lines).toContain('!test/fixtures/kiro-bugfix-sample/*.md');
+  });
+
+  it('ignores the default Bugfix_Dir and not the sample', () => {
+    const result = spawnSync('git', ['check-ignore', '--no-index', '--stdin'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      input: 'var/bugfix-specs/x/bugfix.md\ntest/fixtures/kiro-bugfix-sample/bugfix.md\n',
+    });
+    expect(result.stdout).toBe('var/bugfix-specs/x/bugfix.md\n');
   });
 });
