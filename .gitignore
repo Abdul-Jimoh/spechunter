@@ -13,6 +13,7 @@ dist/
 !.kiro/**
 !test/fixtures/*.md
 !test/fixtures/kiro-bugfix-sample/*.md
+!test/fixtures/bugfix-golden/*/*.md
 !proto/README.md
 !demo/shop/README.md
 demo/shop/var/

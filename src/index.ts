@@ -42,6 +42,9 @@ export { mapExport } from './otlp/mapper.js';
 export { toDecodedExport, encodeSpans } from './otlp/encoder.js';
 export { selectWindowSpans } from './evaluator/window.js';
 export { nextViolationAction } from './evaluator/violations.js';
+export { renderBugfixSpec } from './bugfix/writer.js';
+export { buildViolationReport, UnknownCheckError } from './bugfix/report.js';
+export { evidenceJson } from './evidence/literal.js';
 
 export type {
   EARSPattern,
@@ -91,3 +94,20 @@ export type {
 } from './otlp/decoded.js';
 export type { ViolationAction, OpenViolationView } from './evaluator/violations.js';
 export type { EndTimeRange, SpanKey } from './store/store.js';
+export type { RenderedBugfixSpec } from './bugfix/writer.js';
+export type { ViolationReport, AreaResult, AreaFile, OtherCheck } from './bugfix/report.js';
+export type { EvidenceValue } from './evidence/literal.js';
+export type {
+  TelemetryString,
+  TelemetryValue,
+  CheckShape,
+  CheckStatus,
+  CheckItem,
+  ViolationItem,
+  BindingView,
+  ThresholdView,
+  CheckDetail,
+  SpanView,
+  UnknownCheckDetail,
+  ViolationDetail,
+} from './api/types.js';
