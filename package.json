@@ -52,12 +52,14 @@
   },
   "homepage": "https://github.com/Abdul-Jimoh/spechunter#readme",
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "^22.10.2",
     "fast-check": "^3.23.1",
     "typescript": "^5.7.2",
     "vitest": "^5.1.1"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
     "protobufjs": "^8.8.1",
     "zod": "^4.2.0"
   }
