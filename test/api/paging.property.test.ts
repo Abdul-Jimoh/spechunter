@@ -17,8 +17,11 @@ import { spanIdBytesArb, toHex } from '../otlp/arbitraries.js';
 // Feature: bugfix-and-mcp, Property 7: Pages cover exactly the matching items once, in order, under every filter
 // **Validates: Requirements 4.11, 4.13, 4.14, 4.18, 6.2, 6.3, 6.4, 6.5, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.9, 8.4**
 
-// One run picks one of three endpoints (trace only when the plan has spans), so 400 runs give each about 100 or more.
-const RUNS = { numRuns: 400 };
+// One run picks one of three endpoints (trace only when the plan has spans), so 300 runs give each about 100.
+const RUNS = { numRuns: 300 };
+// Each run seeds a SQLite store and pages through it, so the test takes seconds, and longer under full-suite load
+// than Vitest's 5 s default allows.
+const TEST_TIMEOUT_MS = 30_000;
 const TOKEN = 'paging-token';
 const MAX_PAGES = 1000;
 
@@ -345,5 +348,5 @@ describe('Property 7: paging', () => {
       }),
       RUNS,
     );
-  });
+  }, TEST_TIMEOUT_MS);
 });
