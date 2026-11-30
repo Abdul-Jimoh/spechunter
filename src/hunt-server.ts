@@ -20,6 +20,8 @@ export interface HuntServerConfig {
   host: string;
   dbPath: string;
   ingestToken?: string;
+  /** Unset when `SPECHUNTER_API_TOKEN` is unset or empty. */
+  apiToken?: string;
   lookbackMs: number;
   settleMs: number;
 }
@@ -83,6 +85,7 @@ export function readConfig(env: NodeJS.ProcessEnv): HuntServerConfig | ConfigErr
   };
   // An empty token would make "Bearer " the password, so treat it as unset.
   if (env.SPECHUNTER_INGEST_TOKEN) config.ingestToken = env.SPECHUNTER_INGEST_TOKEN;
+  if (env.SPECHUNTER_API_TOKEN) config.apiToken = env.SPECHUNTER_API_TOKEN;
   return config;
 }
 
@@ -190,7 +193,8 @@ export async function startHuntServer(
   log.info(
     `hunt config: specs ${config.specsDir}, bindings ${config.bindingsFile ?? '(not set)'}, db ${config.dbPath}, ` +
       `listen ${config.host}:${config.port}, lookback ${config.lookbackMs} ms, settle ${config.settleMs} ms, ` +
-      `ingest token: ${config.ingestToken === undefined ? 'not set' : 'set'}`,
+      `ingest token: ${config.ingestToken === undefined ? 'not set' : 'set'}, ` +
+      `api token: ${config.apiToken === undefined ? 'not set' : 'set'}`,
   );
 
   const bindingsFile = config.bindingsFile;

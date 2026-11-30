@@ -20,6 +20,7 @@ import { encodeSpans } from '../src/otlp/encoder.js';
 const FIXTURE_REQUIREMENTS = new URL('./fixtures/requirements.md', import.meta.url);
 const FIXTURE_BINDINGS = new URL('./fixtures/bindings.json', import.meta.url);
 const TOKEN = 'hunt-test-ingest-token-7f3a';
+const API_TOKEN = 'hunt-test-api-token-c41e';
 
 const tempDirs: string[] = [];
 const running: RunningHunt[] = [];
@@ -116,6 +117,12 @@ describe('readConfig', () => {
 
   it('treats an empty ingest token as unset', () => {
     expect(expectConfig(readConfig({ ...BASE_ENV, SPECHUNTER_INGEST_TOKEN: '' }))).not.toHaveProperty('ingestToken');
+  });
+
+  it('reads the API token, and treats an unset or empty one as unset (5.3)', () => {
+    expect(expectConfig(readConfig({ ...BASE_ENV, SPECHUNTER_API_TOKEN: API_TOKEN })).apiToken).toBe(API_TOKEN);
+    expect(expectConfig(readConfig(BASE_ENV))).not.toHaveProperty('apiToken');
+    expect(expectConfig(readConfig({ ...BASE_ENV, SPECHUNTER_API_TOKEN: '' }))).not.toHaveProperty('apiToken');
   });
 
   it.each(['0', '4318', '65535'])('accepts port %j', (port) => {
@@ -260,5 +267,20 @@ describe('startHuntServer', () => {
     expect(log.lines.some((line) => line.includes('ingest token: set'))).toBe(true);
     expect(log.lines.some((line) => line.includes('401'))).toBe(true);
     expect(log.lines.filter((line) => line.includes(TOKEN))).toEqual([]);
+  });
+
+  it('logs whether the API token is set, never its value (5.6)', async () => {
+    const { specsDir, bindingsFile, dbPath } = fixtureWorkspace();
+
+    const withToken = capturingLogger();
+    const first = await startHuntServer(config({ specsDir, bindingsFile, dbPath, apiToken: API_TOKEN }), withToken);
+    await first.close();
+    expect(withToken.lines.some((line) => line.includes('api token: set'))).toBe(true);
+    expect(withToken.lines.filter((line) => line.includes(API_TOKEN))).toEqual([]);
+
+    const withoutToken = capturingLogger();
+    const second = await startHuntServer(config({ specsDir, bindingsFile, dbPath }), withoutToken);
+    await second.close();
+    expect(withoutToken.lines.some((line) => line.includes('api token: not set'))).toBe(true);
   });
 });
