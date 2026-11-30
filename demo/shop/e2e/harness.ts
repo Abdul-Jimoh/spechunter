@@ -201,6 +201,17 @@ export class HuntDb {
     return row.n;
   }
 
+  evidenceTraceIdsWithSpans(violationId: number): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT vt.trace_id AS traceId FROM violation_traces vt
+         WHERE vt.violation_id = ? AND EXISTS (SELECT 1 FROM spans s WHERE s.trace_id = vt.trace_id)
+         ORDER BY vt.trace_id`,
+      )
+      .all(violationId) as { traceId: string }[];
+    return rows.map((row) => row.traceId);
+  }
+
   spanCount(name: string): number {
     const row = this.db.prepare('SELECT COUNT(*) AS n FROM spans WHERE span_name = ?').get(name) as { n: number };
     return row.n;
