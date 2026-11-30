@@ -57,6 +57,7 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
-    "protobufjs": "^8.8.1"
+    "protobufjs": "^8.8.1",
+    "zod": "^4.2.0"
   }
 }
