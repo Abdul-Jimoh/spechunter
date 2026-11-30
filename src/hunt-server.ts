@@ -8,7 +8,7 @@ import { createApiListener, createHuntListener } from './api/http.js';
 import type { CheckItem } from './api/types.js';
 import { checkItem, checkOrderKey, compareChecks, heldIndex, violationDetail, type ViewContext } from './api/views.js';
 import { generateBugfixSpec, type ReportSource } from './bugfix/generate.js';
-import { findSpechunterRoot } from './bugfix/write-files.js';
+import { DEFAULT_BUGFIX_DIR, findSpechunterRoot } from './bugfix/write-files.js';
 import { loadBindings } from './checks/bindings.js';
 import { compileRequirements } from './checks/compiler.js';
 import type { BindingError, CompileResult, CompiledCheck } from './checks/types.js';
@@ -45,7 +45,8 @@ export interface ConfigError {
 export const DEFAULT_SPECS_DIR = '.kiro/specs';
 export const DEFAULT_PORT = 4318;
 export const DEFAULT_HOST = '127.0.0.1';
-export const DEFAULT_BUGFIX_DIR = 'var/bugfix-specs';
+// Defined beside the writer so the Bugfix_CLI and the MCP_Server can use it without loading the store.
+export { DEFAULT_BUGFIX_DIR };
 
 const DIGITS = /^\d+$/;
 

@@ -5,8 +5,7 @@ import { createHuntApiClient, HuntApiError, huntApiReportSource } from '../api/c
 import { ParamError, parseViolationId } from '../api/query.js';
 import { generateBugfixSpec } from '../bugfix/generate.js';
 import { UnknownCheckError } from '../bugfix/report.js';
-import { findSpechunterRoot } from '../bugfix/write-files.js';
-import { DEFAULT_BUGFIX_DIR } from '../hunt-server.js';
+import { DEFAULT_BUGFIX_DIR, findSpechunterRoot } from '../bugfix/write-files.js';
 
 export interface BugfixIo {
   /** Where a relative Bugfix_Dir or repository directory is resolved, as the hunt server resolves them. */

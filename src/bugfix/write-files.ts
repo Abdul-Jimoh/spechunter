@@ -8,6 +8,8 @@ export type WriteOutcome =
   | { status: 'written' | 'overwritten' | 'exists'; folderPath: string; paths: string[] }
   | { status: 'refused'; message: string };
 
+/** Bugfix_Dir when `SPECHUNTER_BUGFIX_DIR` is unset or empty, relative to the working directory. */
+export const DEFAULT_BUGFIX_DIR = 'var/bugfix-specs';
 export const OWN_ROOT_REFUSAL = "bugfix specs cannot be written into SpecHunter's own .kiro/specs";
 
 const SAFE_FOLDER = /^[a-z0-9][a-z0-9-]*$/;
