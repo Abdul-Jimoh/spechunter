@@ -4,7 +4,14 @@ import { buildChildSpecs, prefixLine, startupMessages, type ChildSpec } from '..
 
 const paths = { repoDir: '/repo', shopDir: '/repo/demo/shop' };
 const TOKEN = 'admin-secret-7f3a';
-const parent = { PATH: '/usr/bin', HOME: '/home/me', SHOP_ADMIN_TOKEN: TOKEN, UNRELATED_SECRET: 'x' };
+const API_TOKEN = 'api-secret-91c2';
+const parent = {
+  PATH: '/usr/bin',
+  HOME: '/home/me',
+  SHOP_ADMIN_TOKEN: TOKEN,
+  SPECHUNTER_API_TOKEN: API_TOKEN,
+  UNRELATED_SECRET: 'x',
+};
 
 function byName(specs: ChildSpec[], name: string): ChildSpec {
   const spec = specs.find((s) => s.name === name);
@@ -41,6 +48,20 @@ describe('buildChildSpecs', () => {
     }
   });
 
+  it('passes the API token to the hunt server only', () => {
+    const specs = buildChildSpecs(parent, paths);
+    expect(byName(specs, 'hunt').env.SPECHUNTER_API_TOKEN).toBe(API_TOKEN);
+    for (const name of ['shop', 'traffic']) {
+      expect(Object.values(byName(specs, name).env)).not.toContain(API_TOKEN);
+    }
+  });
+
+  it('gives the hunt server no API token when it is unset or empty', () => {
+    for (const env of [{ PATH: '/usr/bin' }, { PATH: '/usr/bin', SPECHUNTER_API_TOKEN: '' }]) {
+      expect(byName(buildChildSpecs(env, paths), 'hunt').env).not.toHaveProperty('SPECHUNTER_API_TOKEN');
+    }
+  });
+
   it('passes PATH through and leaves other parent variables out', () => {
     for (const spec of buildChildSpecs(parent, paths)) {
       expect(spec.env.PATH).toBe('/usr/bin');
@@ -56,10 +77,22 @@ describe('buildChildSpecs', () => {
 });
 
 describe('startupMessages', () => {
-  it('never contains the token', () => {
+  it('never contains either token', () => {
     const lines = startupMessages(parent);
     expect(lines.some((l) => l.includes('SHOP_ADMIN_TOKEN is set'))).toBe(true);
-    for (const line of lines) expect(line).not.toContain(TOKEN);
+    expect(lines.some((l) => l.includes('Hunt API is enabled'))).toBe(true);
+    for (const line of lines) {
+      expect(line).not.toContain(TOKEN);
+      expect(line).not.toContain(API_TOKEN);
+    }
+  });
+
+  it('says the Hunt API is disabled and how to enable it when no API token is set', () => {
+    for (const env of [{ PATH: '/usr/bin' }, { PATH: '/usr/bin', SPECHUNTER_API_TOKEN: '' }]) {
+      const text = startupMessages(env).join('\n');
+      expect(text).toContain('Hunt API is disabled');
+      expect(text).toContain('SPECHUNTER_API_TOKEN=<your secret> npm run demo');
+    }
   });
 
   it('says the fault switches are disabled and how to enable them when no token is set', () => {

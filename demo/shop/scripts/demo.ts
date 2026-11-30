@@ -29,8 +29,8 @@ const STOP_GRACE_MS = 6000;
 const STOP_ORDER: readonly ChildName[] = ['traffic', 'shop', 'hunt'];
 
 /**
- * Parent variables every child gets, so Node.js and the OS behave normally. Everything else, SHOP_ADMIN_TOKEN in
- * particular, is left out unless a child is given it explicitly.
+ * Parent variables every child gets, so Node.js and the OS behave normally. Everything else, SHOP_ADMIN_TOKEN and
+ * SPECHUNTER_API_TOKEN in particular, is left out unless a child is given it explicitly.
  */
 export const PASSED_THROUGH = [
   'PATH',
@@ -63,10 +63,17 @@ function adminToken(parent: Env): string | undefined {
   return token === undefined || token === '' ? undefined : token;
 }
 
+/** The Hunt_API token as the hunt server reads it: unset and empty both mean "no token". */
+function apiToken(parent: Env): string | undefined {
+  const token = parent.SPECHUNTER_API_TOKEN;
+  return token === undefined || token === '' ? undefined : token;
+}
+
 /** The three children with the Demo_Hunt_Config. Absolute paths, so nothing depends on the working directory. */
 export function buildChildSpecs(parent: Env, paths: DemoPaths): ChildSpec[] {
   const base = baseEnv(parent);
   const token = adminToken(parent);
+  const huntToken = apiToken(parent);
   const shopUrl = `http://${HOST}:${SHOP_PORT}`;
   return [
     {
@@ -81,6 +88,7 @@ export function buildChildSpecs(parent: Env, paths: DemoPaths): ChildSpec[] {
         SPECHUNTER_DB_PATH: join(paths.shopDir, 'var', 'hunt.db'),
         SPECHUNTER_HOST: HOST,
         SPECHUNTER_PORT: String(HUNT_PORT),
+        ...(huntToken === undefined ? {} : { SPECHUNTER_API_TOKEN: huntToken }),
       },
     },
     {
@@ -102,7 +110,7 @@ export function buildChildSpecs(parent: Env, paths: DemoPaths): ChildSpec[] {
   ];
 }
 
-/** What the launcher says before starting the children. Names the token, never its value. */
+/** What the launcher says before starting the children. Names the tokens, never their values. */
 export function startupMessages(parent: Env): string[] {
   const lines = [
     `hunt server: http://${HOST}:${HUNT_PORT} (specs .kiro/specs/demo-shop, database demo/shop/var/hunt.db)`,
@@ -116,6 +124,14 @@ export function startupMessages(parent: Env): string[] {
     );
   } else {
     lines.push(`SHOP_ADMIN_TOKEN is set; the fault switches are at http://${HOST}:${SHOP_PORT}/admin/faults`);
+  }
+  if (apiToken(parent) === undefined) {
+    lines.push(
+      'SPECHUNTER_API_TOKEN is not set, so the Hunt API is disabled and the MCP server and bugfix CLI cannot read it.',
+      'To enable it, choose a secret and start the demo with SPECHUNTER_API_TOKEN=<your secret> npm run demo',
+    );
+  } else {
+    lines.push(`SPECHUNTER_API_TOKEN is set; the Hunt API is enabled at http://${HOST}:${HUNT_PORT}/api/v1/`);
   }
   lines.push('Press Ctrl-C to stop all three.');
   return lines;
