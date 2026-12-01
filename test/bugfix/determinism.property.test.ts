@@ -30,7 +30,8 @@ const telemetryStringArb: fc.Arbitrary<TelemetryString> = fc.oneof(
 const telemetryValueArb: fc.Arbitrary<TelemetryValue> = fc.oneof(
   telemetryStringArb,
   fc.integer(),
-  fc.double({ noNaN: true }),
+  // The span mapper turns NaN and ±Infinity into strings (src/otlp/mapper.ts), so a stored span never holds them.
+  fc.double({ noNaN: true, noDefaultInfinity: true }),
   fc.boolean(),
 );
 
@@ -283,6 +284,50 @@ describe('Property 15: Rendering is deterministic', () => {
         `Property 15 failed: seed ${details.seed}, path ${JSON.stringify(details.counterexamplePath)}, ` +
           `counterexample written to ${file}\n${fc.defaultReportMessage(details) ?? ''}`,
       );
+    }
+  });
+
+  // Regression: the shrunk counterexample of seed 626679149 had a span attribute holding the number Infinity, which
+  // the generator made but the span mapper never stores. Rendered with the values a stored span can hold instead.
+  it('renders the recorded counterexample deterministically with the values the span mapper stores', () => {
+    for (const value of ['Infinity', '-Infinity', 'NaN', Number.MAX_VALUE, -Number.MAX_VALUE, -0]) {
+      const detail: ViolationDetail = {
+        violation: {
+          violationId: 1,
+          checkId: 'req-0',
+          openedAt: 0,
+          reason: ' '.repeat(1000),
+          evidenceTraceCount: 0,
+          evidenceSpanCount: 1,
+        },
+        check: {
+          checkId: 'req-0',
+          shape: 'latency',
+          requirementText: 'WHEN a shopper opens the product page, THE system SHALL respond within 2 seconds',
+          held: false,
+          threshold: { shape: 'latency', maxMs: 1, text: '' },
+          bindings: [{ role: 'span', spanName: '', attributes: [], errorCondition: { attribute: 'status_code', gte: 0 } }],
+        },
+        evidenceTraceIds: [],
+        evidenceSpans: [
+          {
+            traceId: '',
+            spanId: { truncated: true, value: '', originalLength: 0 },
+            spanName: '',
+            startTime: 0,
+            endTime: 0,
+            durationMs: 0,
+            status: 'OK',
+            attributes: [{ key: 'status_code', value }],
+          },
+        ],
+        evidenceSpanTotal: 1,
+        missingSpanKeys: [],
+      };
+      const area: AreaResult = { kind: 'no-repo-dir', terms: [] };
+      const first = renderBugfixSpec(buildViolationReport(detail, [], area));
+      const again = renderBugfixSpec(buildViolationReport(reordered(detail), [], reordered(area)));
+      expect(again).toEqual(first);
     }
   });
 });
