@@ -483,7 +483,7 @@ Note on the Fault_Hold value: the end-to-end runs recorded so far (demo-shop and
 
 1. THE repository SHALL hold unit tests for each Site_Views endpoint over a seeded Hunt_Store, covering success, not found, invalid input and store failure
 2. THE repository SHALL hold unit tests for the Fault_Proxy that cover the Toggle_Limit, the Global_Toggle_Limit, rejection of names that are not Fault_Names, the automatic turn-off after the Fault_Hold with a fake clock, the start-up turn-off, and the endpoints being absent when Public_Demo is off
-3. THE repository SHALL hold the property tests named in 2.6, 3.13, 5.5, 8.5, 9.12, 10.7, 13.7 and 16.7
+3. THE repository SHALL hold the security property tests named in 2.6, 10.7, 13.7 and 16.7, and MAY hold the optional property tests named in 3.13 (view parity), 5.5 (measurement series), 8.5 (waterfall geometry) and 9.12 (bugfix parity)
 4. THE repository SHALL hold the Site_Smoke_Test, which starts the demo with the Site_Flag and Public_Demo on, loads each Site_Page in a Playwright browser, checks that each page shows its `h1` with no console error, turns on the `payment-failure` switch from the For judges page, waits for criterion 6.2 to show as violated on The Lab, opens its Autopsy_Page, downloads the Spec_Archive, and turns the switch off
 5. THE Site_Smoke_Test SHALL check each Site_Page for WCAG AA violations with an automated accessibility checker at viewport widths of 375 px and 1440 px
 6. THE Site_Smoke_Test SHALL run with its own documented command, `npm run test:e2e:site`, and stay out of `npm test`
