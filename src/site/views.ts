@@ -19,6 +19,7 @@ import { displaySpecPath, specNameOf } from '../spec-name.js';
 import { measurementHeadline, type LabDeps, type LabSnapshot } from './lab.js';
 import { SITE_API_PREFIX } from './listener.js';
 import { zipArchive } from './archive.js';
+import { faultRequestFromHttp, isFaultsPath, type FaultProxy } from './faults.js';
 import { clientAddress, createRateLimiter, RENDER_LIMIT, type RateLimiter } from './ratelimit.js';
 
 export const SITE_PAGE_LIMIT = 20;
@@ -58,6 +59,8 @@ export interface SiteViewsDeps extends LabDeps {
   repoDir?: string;
   /** True when `SPECHUNTER_TRUST_PROXY` is `1`: the Client_Address is the last `X-Forwarded-For` entry. */
   trustProxy?: boolean;
+  /** The Fault_Proxy; served only when `publicDemo` is also on, else its paths are 404 (interface 11.1). */
+  faults?: FaultProxy;
   log: Logger;
 }
 
@@ -410,13 +413,19 @@ export async function answerSiteRequest(req: SiteRequest, deps: SiteViewsDeps): 
 
 /** The Site_Views as the `views` part of `createSiteListener`. */
 export function createSiteViewsListener(deps: SiteViewsDeps): RequestListener {
+  const faults = deps.publicDemo ? deps.faults : undefined;
   return (req, res) => {
     const request = {
       method: req.method ?? '',
       url: req.url ?? '',
       clientAddress: clientAddress(req, deps.trustProxy ?? false),
     };
-    answerSiteRequest(request, deps).then(
+    // Without the proxy the fault paths fall through to the views, which answer 404 for them.
+    const answer: Promise<SiteAnswer> =
+      faults !== undefined && isFaultsPath(splitUrl(request.url).path)
+        ? faults.answer(faultRequestFromHttp(req, deps.trustProxy ?? false))
+        : answerSiteRequest(request, deps);
+    answer.then(
       (response) => {
         res.statusCode = response.status;
         for (const [name, value] of Object.entries(response.headers)) res.setHeader(name, value);

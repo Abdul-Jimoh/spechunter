@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { parseRequirements } from '../src/ears/parser.js';
 import { loadBindings } from '../src/checks/bindings.js';
 import { compileRequirements } from '../src/checks/compiler.js';
+import { FAULT_MAP_FILE, FAULT_NAMES, loadFaultMap } from '../src/site/faults.js';
+import { specNameOf } from '../src/spec-name.js';
+import { FAULT_NAMES as SHOP_FAULT_NAMES } from '../demo/shop/src/faults.js';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const specFile = join(repoRoot, '.kiro', 'specs', 'demo-shop', 'requirements.md');
@@ -31,6 +34,21 @@ describe('The demo shop hunts its own spec', () => {
       ['6.2', 'error-rate'],
       ['6.3', 'sequence'],
     ]);
+  });
+
+  // **Validates: Requirements 11.14** (interface spec)
+  it('maps each fault switch in the Fault_Map to a Held_Check of the matching shape', () => {
+    const faultMap = loadFaultMap(join(repoRoot, FAULT_MAP_FILE));
+    const expectedShape = { 'slow-db': 'latency', 'payment-failure': 'error-rate', 'skip-email': 'sequence' } as const;
+    expect(Object.keys(faultMap).sort()).toEqual([...SHOP_FAULT_NAMES].sort());
+    expect([...FAULT_NAMES].sort()).toEqual([...SHOP_FAULT_NAMES].sort());
+    for (const name of SHOP_FAULT_NAMES) {
+      const { spec, criterion } = faultMap[name]!;
+      const held = compiled.checks.filter(
+        check => specNameOf(check.metadata.filePath ?? '') === spec && check.metadata.criterionNumber === criterion,
+      );
+      expect(held.map(check => check.type), name).toEqual([expectedShape[name]]);
+    }
   });
 
   it('reports every other criterion as unobservable, with none unbound and no compile errors', () => {

@@ -1,0 +1,5 @@
+{
+  "slow-db": { "spec": "demo-shop", "criterion": "6.1" },
+  "payment-failure": { "spec": "demo-shop", "criterion": "6.2" },
+  "skip-email": { "spec": "demo-shop", "criterion": "6.3" }
+}
