@@ -61,8 +61,9 @@ Keep this section accurate as scripts change.
   server over stdio) with `vitest.e2e.config.ts`, then the demo shop's bugfix end-to-end test
   (`demo/shop/e2e/bugfix.e2e.test.ts`), which writes the bugfix spec of a `payment-failure` violation through
   `write_bugfix_spec`. It is not part of `npm test`.
-- The hunt server's own end-to-end test, `test/hunt-server.e2e.test.ts`, is not run by `npm test` or any other
-  script. Run it with `npx vitest run --config vitest.e2e.config.ts test/hunt-server.e2e.test.ts`.
+- `npm run test:e2e:hunt`: run the hunt server's own end-to-end test, `test/hunt-server.e2e.test.ts`, with
+  `vitest.e2e.config.ts`. It starts the hunt server in-process from `src/`, so it needs no build. It is not part of
+  `npm test`.
 
 The Recompile hook (`.kiro/hooks/recompile-on-save.json`) runs `npm run checks` and then `npm run test:spec` when a
 `requirements.md` file is saved by the Kiro agent; a save made by hand in the editor does not fire it.

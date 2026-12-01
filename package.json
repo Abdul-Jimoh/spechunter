@@ -30,6 +30,7 @@
     "demo": "npm run build && npm run build -w demo/shop && node demo/shop/dist/scripts/demo.js",
     "test:e2e:demo": "npm run build && npm run build -w demo/shop && vitest --run --config demo/shop/e2e/vitest.e2e.config.ts faults",
     "test:e2e:bugfix": "npm run build && npm run build -w demo/shop && vitest --run --config vitest.e2e.config.ts test/mcp/main.e2e.test.ts && vitest --run --config demo/shop/e2e/vitest.e2e.config.ts bugfix",
+    "test:e2e:hunt": "vitest --run --config vitest.e2e.config.ts test/hunt-server.e2e.test.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:test": "tsc -p tsconfig.test.json",
     "typecheck:shop": "tsc -p demo/shop/tsconfig.json --noEmit && tsc -p demo/shop/tsconfig.test.json"

@@ -53,7 +53,7 @@ test/           property-based and unit tests, mirroring src/; fixtures/ holds s
   fixtures/kiro-bugfix-sample/  a bugfix spec made with Kiro's own Bug Fix workflow; pins the format the writer copies
   fixtures/bugfix-golden/       expected bugfix.md and .config.kiro for a latency, an error-rate and a sequence violation
   demo-shop-spec.test.ts  compiles the demo-shop requirements with demo/shop/bindings.json and pins the three checks
-  hunt-server.e2e.test.ts  hunt server end to end; excluded from `npm test`, run by no script
+  hunt-server.e2e.test.ts  hunt server end to end; excluded from `npm test`; run by `npm run test:e2e:hunt`
   mcp/main.e2e.test.ts     the built MCP server over stdio; run by `npm run test:e2e:bugfix`
 vitest.config.ts      `npm test` config; excludes every *.e2e.test.ts file and demo/shop/e2e/
 vitest.e2e.config.ts  config for the end-to-end tests under test/
