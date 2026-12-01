@@ -31,9 +31,19 @@ export function shellHtml(current: PageId): string {
     '<header class="site-header">',
     '<div class="site-header__inner">',
     `<a class="brand" href="/"${current === 'home' ? ' aria-current="page"' : ''}>${MARK}<span class="brand__name">spechunter</span></a>`,
+    ...(current === 'docs' ? ['<span class="docs-tag">docs</span>'] : []),
     '<nav class="site-nav" aria-label="Main">',
     `<ul class="site-nav__list" data-site-links>${links}</ul>`,
     '</nav>',
+    ...(current === 'docs'
+      ? [
+          '<div class="docs-search" role="search">',
+          '<label class="visually-hidden" for="docs-search">Search the docs</label>',
+          '<input class="docs-search__input" id="docs-search" type="search" placeholder="Search the docs" autocomplete="off" data-docs-search>',
+          '<div class="docs-search__results" data-docs-results hidden></div>',
+          '</div>',
+        ]
+      : []),
     '<p class="span-indicator" data-span-indicator hidden></p>',
     // The Lab shows this link to the fault switches when its snapshot says Public_Demo is on.
     ...(current === 'lab' ? ['<a class="btn btn--ink" href="/judges" data-fault-link hidden>Fault switches</a>'] : []),

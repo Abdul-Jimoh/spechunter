@@ -6,6 +6,7 @@ import { JSDOM } from 'jsdom';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pageEntry } from '../../../src/site/static.js';
+import { writeDocs } from '../build/docs.js';
 import { siteViteConfig } from '../build/vite.js';
 
 let outDir: string;
@@ -29,6 +30,7 @@ function assertLocal(ref: string, from: string): void {
 beforeAll(async () => {
   outDir = mkdtempSync(join(tmpdir(), 'site-build-'));
   await build({ ...siteViteConfig(outDir), logLevel: 'silent' });
+  writeDocs(outDir);
 }, 60000);
 
 afterAll(() => {
@@ -37,7 +39,8 @@ afterAll(() => {
 
 describe('built Site_Assets', () => {
   it('holds the HTML entry of every Site_Page path that src/site/static.ts serves', () => {
-    for (const path of ['/', '/lab', '/autopsy', '/autopsy/12', '/judges', '/docs']) {
+    const docs = (JSON.parse(readFileSync('docs/guide/manifest.json', 'utf8')) as { pages: { slug: string }[] }).pages;
+    for (const path of ['/', '/lab', '/autopsy', '/autopsy/12', '/judges', '/docs', ...docs.map((p) => `/docs/${p.slug}`)]) {
       const entry = pageEntry(path);
       expect(entry, path).toBeDefined();
       expect(existsSync(join(outDir, entry!)), `${path} -> ${entry}`).toBe(true);
@@ -88,7 +91,8 @@ describe('built Site_Assets', () => {
       expect(doc.querySelector('a.skip-link')?.getAttribute('href'), from).toBe('#main');
       expect(doc.querySelector('main#main'), from).not.toBeNull();
       expect(doc.querySelectorAll('header'), from).toHaveLength(1);
-      expect(doc.querySelectorAll('nav'), from).toHaveLength(1);
+      // The Docs pages add their own labelled sidebar navigation beside the main one.
+      expect(doc.querySelectorAll('nav[aria-label="Main"]'), from).toHaveLength(1);
       expect(doc.querySelectorAll('[aria-live]'), from).toHaveLength(1);
     }
     expect(titles.size).toBe(htmlFiles().length);
