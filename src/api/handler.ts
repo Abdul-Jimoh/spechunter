@@ -100,7 +100,7 @@ function paramErrorResponse(error: ParamError): ApiResponse {
   return json(400, { error: { parameter: error.parameter, message: error.message } });
 }
 
-function splitUrl(url: string): { path: string; search: URLSearchParams } {
+export function splitUrl(url: string): { path: string; search: URLSearchParams } {
   const q = url.indexOf('?');
   return q === -1
     ? { path: url, search: new URLSearchParams() }
@@ -125,7 +125,7 @@ function heldState(checks: readonly CompiledCheck[]): HeldState {
 }
 
 /** A well-formed cursor for this endpoint and filters, undefined when unset, or a 400 naming `cursor`. */
-function readCursor<E extends CursorEndpoint>(
+export function readCursor<E extends CursorEndpoint>(
   raw: string | undefined,
   endpoint: E,
   filters: object,
@@ -140,7 +140,7 @@ function readCursor<E extends CursorEndpoint>(
   return body as Extract<CursorBody, { e: E }>;
 }
 
-function pageEnvelope(prefix = ''): (items: string, nextCursor: string | undefined) => string {
+export function pageEnvelope(prefix = ''): (items: string, nextCursor: string | undefined) => string {
   return (items, nextCursor) =>
     `{${prefix}"items":[${items}]` + (nextCursor === undefined ? '' : `,"nextCursor":${evidenceString(nextCursor)}`) + '}';
 }

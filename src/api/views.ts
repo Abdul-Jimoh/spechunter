@@ -111,7 +111,7 @@ export function checkItem(check: CompiledCheck, reader: HuntReader, cwd: string)
   };
 }
 
-function thresholdView(check: CompiledCheck): ThresholdView {
+export function thresholdView(check: CompiledCheck): ThresholdView {
   switch (check.type) {
     case 'latency':
       return { shape: 'latency', maxMs: toMilliseconds(check.threshold), text: check.threshold.rawText };
