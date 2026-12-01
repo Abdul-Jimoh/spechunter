@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import type {
@@ -217,9 +219,40 @@ function reordered<T>(value: T): T {
   return value;
 }
 
+// This property failed twice in full runs without a recorded counterexample, so a failure is written to the
+// git-ignored var/pbt-failures/ for replay with `{ seed, path }`.
+const FAILURE_DIR = fileURLToPath(new URL('../../var/pbt-failures/', import.meta.url));
+
+/** Keeps values JSON cannot hold (undefined, -0, NaN, infinities, bigint, functions, symbols) visible. */
+function safeReplacer(this: unknown, _key: string, value: unknown): unknown {
+  if (value === undefined) return { $undefined: true };
+  if (typeof value === 'number' && (!Number.isFinite(value) || Object.is(value, -0))) {
+    return { $number: Object.is(value, -0) ? '-0' : String(value) };
+  }
+  if (typeof value === 'bigint') return { $bigint: value.toString() };
+  if (typeof value === 'function' || typeof value === 'symbol') return { $type: typeof value, text: String(value) };
+  return value;
+}
+
+function recordFailure<Ts>(name: string, details: fc.RunDetails<Ts>): string {
+  mkdirSync(FAILURE_DIR, { recursive: true });
+  const file = `${FAILURE_DIR}determinism-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  const error = details.errorInstance;
+  const record = {
+    test: name,
+    seed: details.seed,
+    path: details.counterexamplePath,
+    numRuns: details.numRuns,
+    error: error instanceof Error ? { message: error.message, stack: error.stack } : String(error),
+    counterexample: details.counterexample,
+  };
+  writeFileSync(file, `${JSON.stringify(record, safeReplacer, 2)}\n`);
+  return file;
+}
+
 describe('Property 15: Rendering is deterministic', () => {
   it('renders byte-identical files and folder twice, and from a key-reordered deep copy', () => {
-    fc.assert(
+    const details = fc.check(
       fc.property(scenarioArb, ({ detail, specChecks, area }) => {
         const report = buildViolationReport(detail, specChecks, area);
         const first = renderBugfixSpec(report);
@@ -244,5 +277,12 @@ describe('Property 15: Rendering is deterministic', () => {
       }),
       { numRuns: 200 },
     );
+    if (details.failed) {
+      const file = recordFailure('Property 15: Rendering is deterministic', details);
+      expect.fail(
+        `Property 15 failed: seed ${details.seed}, path ${JSON.stringify(details.counterexamplePath)}, ` +
+          `counterexample written to ${file}\n${fc.defaultReportMessage(details) ?? ''}`,
+      );
+    }
   });
 });
