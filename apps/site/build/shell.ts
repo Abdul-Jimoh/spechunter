@@ -35,6 +35,8 @@ export function shellHtml(current: PageId): string {
     `<ul class="site-nav__list" data-site-links>${links}</ul>`,
     '</nav>',
     '<p class="span-indicator" data-span-indicator hidden></p>',
+    // The Lab shows this link to the fault switches when its snapshot says Public_Demo is on.
+    ...(current === 'lab' ? ['<a class="btn btn--ink" href="/judges" data-fault-link hidden>Fault switches</a>'] : []),
     '</div>',
     '</header>',
     '<div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-live-region></div>',
