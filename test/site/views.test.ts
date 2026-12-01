@@ -431,6 +431,7 @@ describe('GET /site-api/v1/violations/<id>/traces/<traceId>', () => {
     const page = body(r);
     expect(page.violationId).toBe(2);
     expect(page.traceId).toBe(T1);
+    expect(page.total).toBe(2);
     expect(page.items.map((s: any) => s.spanName)).toEqual(['payment.charge', '<script>alert(1)</script>']);
     for (const item of page.items) {
       for (const a of item.attributes) expect(['http.route', 'payment.outcome', 'http.response.status_code']).toContain(a.key);
@@ -440,6 +441,8 @@ describe('GET /site-api/v1/violations/<id>/traces/<traceId>', () => {
 
     const one = body(get(`/site-api/v1/violations/2/traces/${T1}?limit=1`));
     expect(one.items).toHaveLength(1);
+    // The total counts every stored span of the trace, not only the page.
+    expect(one.total).toBe(2);
     const rest = body(get(`/site-api/v1/violations/2/traces/${T1}?limit=1&cursor=${one.nextCursor}`));
     expect(rest.items.map((s: any) => s.spanId)).toEqual(['0000000000000002']);
   });

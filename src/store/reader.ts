@@ -81,6 +81,8 @@ export interface HuntReader {
   evidenceTraceIds(id: number): string[];
   evidenceSpans(id: number, limit: number): { spans: TraceSpan[]; total: number; missing: SpanKey[] };
   traceExists(traceId: string): boolean;
+  /** The number of stored spans of one trace. */
+  traceSpanCount(traceId: string): number;
   traceSpansPage(
     traceId: string,
     after: { startTime: number; spanId: string } | undefined,
@@ -194,6 +196,7 @@ export function createHuntReader(db: DatabaseSync): HuntReader {
      LIMIT ?`,
   );
   const selectTraceExists = db.prepare('SELECT 1 AS found FROM spans WHERE trace_id = ? LIMIT 1');
+  const selectTraceSpanCount = db.prepare('SELECT COUNT(*) AS n FROM spans WHERE trace_id = ?');
   const selectTraceFirst = db.prepare(
     'SELECT * FROM spans WHERE trace_id = ? ORDER BY start_time, span_id LIMIT ?',
   );
@@ -329,6 +332,10 @@ export function createHuntReader(db: DatabaseSync): HuntReader {
 
     traceExists(traceId) {
       return selectTraceExists.get(traceId) !== undefined;
+    },
+
+    traceSpanCount(traceId) {
+      return Number((selectTraceSpanCount.get(traceId) as Row).n);
     },
 
     traceSpansPage(traceId, after, limit) {

@@ -240,11 +240,12 @@ function traceEndpoint(
     const allowed: ReadonlySet<string> =
       described === undefined ? new Set(ALWAYS_ALLOWED) : allowedAttributesOf(described.check);
     const spans = deps.reader.traceSpansPage(traceId, cursor?.k, limit + 1);
+    const total = deps.reader.traceSpanCount(traceId);
     const candidates = spans.map((span) => ({ span, view: spanView(span, allowed) }));
     return fitPage<{ span: TraceSpan; view: SpanView }>({
       candidates,
       limit,
-      envelope: pageEnvelope(`"violationId":${id},"traceId":${evidenceString(traceId)},`),
+      envelope: pageEnvelope(`"violationId":${id},"traceId":${evidenceString(traceId)},"total":${total},`),
       serialise: (c) => evidenceJson(c.view),
       cursorFor: (c) =>
         encodeCursor({ v: 1, e: 'trace', t: traceId, k: { startTime: c.span.startTime, spanId: c.span.spanId } }),
