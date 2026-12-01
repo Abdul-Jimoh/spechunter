@@ -60,6 +60,7 @@ function snapshot(over: Partial<LabSnapshot> = {}): LabSnapshot {
     checks,
     events: [{ kind: 'violation-opened', at: NOW - 1000, violationId: 42, criterion: '6.2' }],
     spanIndicator: { receiving: true, lastSpanAt: NOW - 500 },
+    timeToOpen: [],
     publicDemo: false,
     ...over,
   };

@@ -1,0 +1,320 @@
+/**
+ * The fault switches (interface 11.11 to 11.13, 13.6, 23.4), used by For judges and Home. Each switch is a
+ * `button` with `role="switch"` whose state comes from `GET /site-api/v1/faults`; a press sends
+ * `POST /site-api/v1/faults/<Fault_Name>`. Nothing here is telemetry: the names are the fixed Fault_Names, and every
+ * message is composed by the Site.
+ */
+import { announce } from '../shell/live.js';
+
+export const FAULTS_PATH = '/site-api/v1/faults';
+export const FAULT_NAMES = ['slow-db', 'payment-failure', 'skip-email'] as const;
+export type FaultName = (typeof FAULT_NAMES)[number];
+export type FaultShape = 'latency' | 'error-rate' | 'sequence';
+
+export const FAULT_POLL_MS = 2000;
+export const FAULT_REQUEST_TIMEOUT_MS = 8000;
+
+/** One fault as the Fault_Proxy reports it. */
+export interface FaultView {
+  name: FaultName;
+  enabled: boolean;
+  autoOffInMs?: number;
+  spec?: string;
+  criterion?: string;
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+export function isFaultName(v: unknown): v is FaultName {
+  return typeof v === 'string' && (FAULT_NAMES as readonly string[]).includes(v);
+}
+
+/** The `faults` of a Fault_Proxy answer, keeping only Fault_Names; undefined when the body has another shape. */
+export function parseFaults(body: unknown): FaultView[] | undefined {
+  if (!isObj(body) || !Array.isArray(body.faults)) return undefined;
+  const out: FaultView[] = [];
+  for (const f of body.faults) {
+    if (!isObj(f) || !isFaultName(f.name) || typeof f.enabled !== 'boolean') return undefined;
+    const view: FaultView = { name: f.name, enabled: f.enabled };
+    if (typeof f.autoOffInMs === 'number' && Number.isFinite(f.autoOffInMs) && f.autoOffInMs >= 0) {
+      view.autoOffInMs = f.autoOffInMs;
+    }
+    if (typeof f.spec === 'string') view.spec = f.spec;
+    if (typeof f.criterion === 'string') view.criterion = f.criterion;
+    out.push(view);
+  }
+  return out;
+}
+
+/** Whole seconds from a `Retry-After` header given in seconds, or undefined. */
+export function retryAfterSeconds(header: string | null): number | undefined {
+  if (header === null || !/^\d+$/.test(header.trim())) return undefined;
+  return Number(header.trim());
+}
+
+const SHAPE_TEXT: Record<FaultShape, string> = { latency: 'latency', 'error-rate': 'error rate', sequence: 'sequence' };
+
+export function shapeText(shape: FaultShape): string {
+  return SHAPE_TEXT[shape];
+}
+
+export function formatTimeLeft(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return m > 0 ? `${m} min ${String(s).padStart(2, '0')} s` : `${s} s`;
+}
+
+export interface FaultSwitchOptions {
+  fetchFn?: typeof fetch;
+  /** Called when the Fault_Proxy confirms a change the visitor asked for. */
+  onSwitched?: (name: FaultName, enabled: boolean) => void;
+  /** Called with every state the Fault_Proxy reports. */
+  onState?: (faults: readonly FaultView[]) => void;
+  /** Default `Date.now`. */
+  now?: () => number;
+}
+
+export interface FaultSwitches {
+  /** Shapes keyed by `<spec> <criterion>`, from the Lab_Snapshot's Held_Checks. */
+  setShapes(shapes: ReadonlyMap<string, FaultShape>): void;
+  /** Resolves when every request in flight has been handled. */
+  settled(): Promise<void>;
+  stop(): void;
+}
+
+export const shapeKey = (spec: string, criterion: string): string => `${spec} ${criterion}`;
+
+interface SwitchParts {
+  row: HTMLElement;
+  button: HTMLButtonElement;
+  meta: HTMLElement;
+  state: HTMLElement;
+  error: HTMLElement;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className: string): HTMLElementTagNameMap[K] {
+  const e = doc.createElement(tag);
+  e.className = className;
+  return e;
+}
+
+function buildSwitch(doc: Document, name: FaultName): SwitchParts {
+  const row = el(doc, 'div', 'fault-switch');
+  row.dataset.fault = name;
+  const button = el(doc, 'button', 'fault-switch__button');
+  button.type = 'button';
+  button.setAttribute('role', 'switch');
+  button.setAttribute('aria-checked', 'false');
+  const label = el(doc, 'span', 'fault-switch__name');
+  label.textContent = name;
+  const track = el(doc, 'span', 'fault-switch__track');
+  track.setAttribute('aria-hidden', 'true');
+  track.append(el(doc, 'span', 'fault-switch__knob'));
+  button.append(label, track);
+  const meta = el(doc, 'p', 'fault-switch__meta');
+  const state = el(doc, 'p', 'fault-switch__state');
+  const error = el(doc, 'p', 'fault-switch__error');
+  error.hidden = true;
+  const ids = ['meta', 'state', 'error'].map((part) => `fault-${name}-${part}`);
+  [meta.id, state.id, error.id] = ids as [string, string, string];
+  button.setAttribute('aria-describedby', ids.join(' '));
+  row.append(button, meta, state, error);
+  return { row, button, meta, state, error };
+}
+
+function failureMessage(status: number | undefined, retry: number | undefined): string {
+  if (status === 429) {
+    return retry === undefined
+      ? 'Too many switch requests. Try again shortly.'
+      : `Too many switch requests. Try again in ${retry} s.`;
+  }
+  if (status === 502) return 'The shop could not be reached. The switch is unchanged.';
+  if (status === undefined) return 'The hunt server did not answer. The switch is unchanged.';
+  return `The switch request failed with status ${status}. The switch is unchanged.`;
+}
+
+/**
+ * Mounts the three switches in `container` and keeps them in step with the Fault_Proxy, polling every
+ * FAULT_POLL_MS. A switch with a request in flight is busy: it shows the requested state, ignores presses and is
+ * skipped by the poll; on failure it returns to the last reported state with the error beside it.
+ */
+export function startFaultSwitches(doc: Document, container: HTMLElement, options: FaultSwitchOptions = {}): FaultSwitches {
+  const fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
+  const now = options.now ?? Date.now;
+  const parts = new Map<FaultName, SwitchParts>();
+  const reported = new Map<FaultName, { view: FaultView; at: number }>();
+  const busy = new Set<FaultName>();
+  const inFlight = new Set<Promise<void>>();
+  let shapes: ReadonlyMap<string, FaultShape> = new Map();
+  let polling: Promise<void> | undefined;
+  let loadFailed = false;
+
+  const status = el(doc, 'p', 'fault-switches__status');
+  status.textContent = 'Reading the fault switches…';
+  const list = el(doc, 'div', 'fault-switches__list');
+  for (const name of FAULT_NAMES) {
+    const p = buildSwitch(doc, name);
+    parts.set(name, p);
+    p.button.addEventListener('click', () => press(name));
+    list.append(p.row);
+  }
+  list.hidden = true;
+  container.replaceChildren(status, list);
+
+  function showChecked(name: FaultName, enabled: boolean): void {
+    const p = parts.get(name)!;
+    p.button.setAttribute('aria-checked', String(enabled));
+    p.row.classList.toggle('fault-switch--on', enabled);
+  }
+
+  function render(name: FaultName): void {
+    const p = parts.get(name)!;
+    const last = reported.get(name);
+    p.button.setAttribute('aria-busy', String(busy.has(name)));
+    p.row.classList.toggle('fault-switch--busy', busy.has(name));
+    if (last === undefined) return;
+    const { view, at } = last;
+    if (!busy.has(name)) showChecked(name, view.enabled);
+    const shape = view.spec !== undefined && view.criterion !== undefined ? shapes.get(shapeKey(view.spec, view.criterion)) : undefined;
+    const breaks = [
+      view.criterion === undefined ? undefined : `Breaks ${view.spec === undefined ? '' : `${view.spec} `}${view.criterion}`,
+      shape === undefined ? undefined : shapeText(shape),
+    ].filter((s): s is string => s !== undefined);
+    p.meta.textContent = breaks.join(' · ');
+    p.meta.hidden = breaks.length === 0;
+    if (busy.has(name)) {
+      p.state.textContent = p.button.getAttribute('aria-checked') === 'true' ? 'Turning on…' : 'Turning off…';
+    } else if (view.enabled) {
+      p.state.textContent =
+        view.autoOffInMs === undefined
+          ? 'On'
+          : `On · turns off on its own in ${formatTimeLeft(view.autoOffInMs - (now() - at))}`;
+    } else p.state.textContent = 'Off';
+  }
+
+  function renderAll(): void {
+    for (const name of FAULT_NAMES) render(name);
+  }
+
+  function accept(faults: readonly FaultView[]): void {
+    const at = now();
+    for (const view of faults) if (!busy.has(view.name)) reported.set(view.name, { view, at });
+    announceIf(loadFailed, 'The fault switches are reachable again.');
+    loadFailed = false;
+    list.hidden = false;
+    status.hidden = true;
+    status.textContent = '';
+    renderAll();
+    options.onState?.(faults);
+  }
+
+  function announceIf(when: boolean, message: string): void {
+    if (when) announce(doc, message);
+  }
+
+  async function request(path: string, init: RequestInit = {}): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FAULT_REQUEST_TIMEOUT_MS);
+    try {
+      return await fetchFn(path, { ...init, headers: { Accept: 'application/json', ...init.headers }, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function poll(): Promise<void> {
+    try {
+      const response = await request(FAULTS_PATH);
+      const faults = response.ok ? parseFaults(await response.json()) : undefined;
+      if (faults === undefined) throw new Error('bad answer');
+      accept(faults);
+    } catch {
+      if (reported.size === 0) {
+        status.hidden = false;
+        status.textContent = 'The fault switches could not be read. Retrying every 2 s.';
+      }
+      announceIf(!loadFailed, 'The fault switches could not be read; retrying.');
+      loadFailed = true;
+    }
+  }
+
+  function tick(): void {
+    // Between polls only the time left moves.
+    renderAll();
+    if (polling !== undefined) return;
+    polling = poll().finally(() => {
+      polling = undefined;
+    });
+  }
+
+  function press(name: FaultName): void {
+    const last = reported.get(name);
+    if (busy.has(name) || last === undefined) return;
+    const enabled = !last.view.enabled;
+    const p = parts.get(name)!;
+    busy.add(name);
+    p.error.hidden = true;
+    p.error.textContent = '';
+    showChecked(name, enabled);
+    render(name);
+    const done = send(name, enabled).finally(() => {
+      inFlight.delete(done);
+    });
+    inFlight.add(done);
+  }
+
+  async function send(name: FaultName, enabled: boolean): Promise<void> {
+    let statusCode: number | undefined;
+    let retry: number | undefined;
+    let faults: FaultView[] | undefined;
+    try {
+      const response = await request(`${FAULTS_PATH}/${name}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      });
+      statusCode = response.status;
+      if (response.status === 429) retry = retryAfterSeconds(response.headers.get('Retry-After'));
+      if (response.ok) faults = parseFaults(await response.json());
+    } catch {
+      faults = undefined;
+    }
+    busy.delete(name);
+    const p = parts.get(name)!;
+    const confirmed = faults?.find((f) => f.name === name);
+    if (faults !== undefined && confirmed !== undefined) {
+      accept(faults);
+      const time = confirmed.autoOffInMs === undefined ? '' : `; it turns off on its own in ${formatTimeLeft(confirmed.autoOffInMs)}`;
+      announce(doc, confirmed.enabled ? `${name} is on${time}.` : `${name} is off.`);
+      if (confirmed.enabled === enabled) options.onSwitched?.(name, enabled);
+      return;
+    }
+    const message = failureMessage(statusCode === undefined || (statusCode >= 200 && statusCode < 300) ? undefined : statusCode, retry);
+    p.error.textContent = message;
+    p.error.hidden = false;
+    render(name);
+    announce(doc, `${name} could not be switched ${enabled ? 'on' : 'off'}. ${message}`);
+  }
+
+  tick();
+  const interval = setInterval(tick, FAULT_POLL_MS);
+  const countdown = setInterval(renderAll, 1000);
+
+  return {
+    setShapes(next) {
+      shapes = next;
+      renderAll();
+    },
+    async settled() {
+      while (polling !== undefined || inFlight.size > 0) {
+        await Promise.allSettled([polling, ...inFlight]);
+      }
+    },
+    stop() {
+      clearInterval(interval);
+      clearInterval(countdown);
+    },
+  };
+}

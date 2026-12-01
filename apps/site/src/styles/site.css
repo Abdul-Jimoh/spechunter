@@ -208,8 +208,108 @@ a:hover {
   background: var(--accent);
   color: var(--ink);
 }
+.btn--line,
+.btn--line:hover {
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+}
 .btn[hidden] {
   display: none;
+}
+/* Fault switches (render/fault-switch.ts), shared by For judges and Home. */
+.fault-switches__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.fault-switches__list[hidden],
+.fault-switches__status[hidden] {
+  display: none;
+}
+.fault-switches__status {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+.fault-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fault-switch__button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--muted-2);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.fault-switch--on .fault-switch__button {
+  border-color: var(--accent);
+}
+.fault-switch--busy .fault-switch__button {
+  cursor: progress;
+}
+.fault-switch__track {
+  flex: none;
+  position: relative;
+  width: 56px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--muted-2);
+}
+.fault-switch__knob {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--white);
+  transition: left 0.15s ease;
+}
+.fault-switch--on .fault-switch__track {
+  background: var(--accent);
+}
+.fault-switch--on .fault-switch__knob {
+  left: 28px;
+}
+.fault-switch--busy .fault-switch__track {
+  opacity: 0.6;
+}
+.fault-switch__meta,
+.fault-switch__state,
+.fault-switch__error {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.fault-switch__meta {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.fault-switch__error {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+.fault-switch__meta[hidden],
+.fault-switch__error[hidden] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fault-switch__knob {
+    transition: none;
+  }
 }
 .tab {
   min-height: 40px;

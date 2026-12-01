@@ -56,6 +56,17 @@ export interface SiteEventView {
   specNames?: string[];
 }
 
+/** Time_To_Open figures of one Fault_Name (`timeToOpen` in `src/site/lab.ts`); a median is absent without samples. */
+export interface TimeToOpenView {
+  faultName: string;
+  spec: string;
+  criterion: string;
+  sampleCount: number;
+  medianMs?: number;
+  newestSampleCount: number;
+  newestMedianMs?: number;
+}
+
 export interface LabSnapshot {
   takenAt: number;
   specs: string[];
@@ -63,6 +74,7 @@ export interface LabSnapshot {
   checks: LabCheck[];
   events: SiteEventView[];
   spanIndicator: { receiving: boolean; lastSpanAt?: number };
+  timeToOpen: TimeToOpenView[];
   publicDemo: boolean;
 }
 
@@ -139,6 +151,21 @@ function isEvent(v: unknown): v is SiteEventView {
   return isObj(v) && isStr(v.kind) && isNum(v.at);
 }
 
+const optNum = (v: unknown): boolean => v === undefined || isNum(v);
+
+function isTimeToOpen(v: unknown): v is TimeToOpenView {
+  return (
+    isObj(v) &&
+    isStr(v.faultName) &&
+    isStr(v.spec) &&
+    isStr(v.criterion) &&
+    isNum(v.sampleCount) &&
+    optNum(v.medianMs) &&
+    isNum(v.newestSampleCount) &&
+    optNum(v.newestMedianMs)
+  );
+}
+
 export function parseLabSnapshot(body: unknown): LabSnapshot | undefined {
   if (!isObj(body)) return undefined;
   const { counts, checks, events, spanIndicator, specs } = body;
@@ -154,6 +181,7 @@ export function parseLabSnapshot(body: unknown): LabSnapshot | undefined {
     checks,
     events: Array.isArray(events) ? events.filter(isEvent) : [],
     spanIndicator: spanIndicator as LabSnapshot['spanIndicator'],
+    timeToOpen: Array.isArray(body.timeToOpen) ? body.timeToOpen.filter(isTimeToOpen) : [],
     publicDemo: body.publicDemo === true,
   };
 }
