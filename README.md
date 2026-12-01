@@ -66,4 +66,14 @@ code. To change either variable, add it to the server's `env` block in `.kiro/se
 From the command line, `npm run bugfix -- <violation id> [--overwrite]` writes the same spec with the same
 variables.
 
-Kiro check of a written bugfix spec: not run yet.
+Kiro check of a written bugfix spec, done by hand on 2026-12-01 with Kiro 1.5.49: with `npm run demo` running and the
+`payment-failure` fault on, violation 2 opened (criterion 6.2, 20 of 20 payment calls failed in 30 s), and
+`npm run bugfix -- 2` wrote `fix-demo-shop-6-2-violation-2`. With `var/bugfix-specs` opened as its own workspace,
+Kiro accepted the spec, including the added Evidence and Suspected Area sections and the generated `specId`:
+
+- the spec was listed under Specs as a bugfix spec;
+- `bugfix.md` opened with its Evidence and Suspected Area sections;
+- `.config.kiro` was unchanged byte for byte after opening (checked by checksum), with no warnings;
+- the spec header showed the bugfix workflow steps: Bugfix, Design, Task list.
+
+Kiro showed no messages.
