@@ -4,8 +4,14 @@ import { serializeCheck } from '../checks/serializer.js';
 import type { CompiledCheck } from '../checks/types.js';
 import type { TraceSpan } from '../evaluator/types.js';
 import type { ViolationAction } from '../evaluator/violations.js';
-import { createHuntReader, rowToSpan, type HuntReader } from './reader.js';
-import { PRAGMAS, SCHEMA_DDL, SCHEMA_VERSION } from './schema.js';
+import {
+  createHuntReader,
+  rowToSpan,
+  type HuntReader,
+  type SiteEventDataOf,
+  type SiteEventKind,
+} from './reader.js';
+import { PRAGMAS, SCHEMA_DDL, SCHEMA_VERSION, SITE_EVENTS_DDL } from './schema.js';
 
 export interface EndTimeRange {
   from: number;
@@ -50,6 +56,11 @@ export interface HuntStore {
   history(checkId: string): CheckResultRecord[];
   violations(checkId: string): ViolationRecord[];
   prune(now: number, retentionMs: number): { spans: number; results: number };
+  /**
+   * Records one Site_Event at `at` (Unix ms) and deletes the oldest ones past SITE_EVENT_LIMIT, in one
+   * transaction. Returns the new event's id.
+   */
+  recordSiteEvent<K extends SiteEventKind>(kind: K, at: number, data: SiteEventDataOf<K>): number;
   /** Read-only queries for the Hunt API, on the same database handle. */
   readonly reader: HuntReader;
   close(): void;
@@ -75,38 +86,48 @@ function loadSqlite(): SqliteModule {
 
 type Row = Record<string, unknown>;
 
+/** The Hunt_Store keeps at most this many Site_Events (interface 6.7). */
+export const SITE_EVENT_LIMIT = 1000;
+
+// Runs inside the opening transaction, so a file is either fully migrated or left as it was.
 // Version 1 files predate closed_seq, which violation paging needs for its snapshot. Closed rows get
 // closed_seq = id: every value stays at or below the next MAX + 1, so old closes order before new ones.
+// Version 2 files predate site_events.
 function migrate(db: DatabaseSync): void {
   const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
     | Row
     | undefined;
-  if (row?.value !== '1') return;
-  db.exec('BEGIN');
-  try {
+  const version = row?.value;
+  if (version !== '1' && version !== '2') return;
+  if (version === '1') {
     const columns = db.prepare('PRAGMA table_info(violations)').all() as Row[];
     if (!columns.some((c) => c.name === 'closed_seq')) {
       db.exec('ALTER TABLE violations ADD COLUMN closed_seq INTEGER');
     }
     db.exec('UPDATE violations SET closed_seq = id WHERE closed_at IS NOT NULL AND closed_seq IS NULL');
-    db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(SCHEMA_VERSION));
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
   }
+  db.exec(SITE_EVENTS_DDL);
+  db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(SCHEMA_VERSION));
 }
 
 export function openHuntStore(path: string): HuntStore {
   const { DatabaseSync: Database } = loadSqlite();
   const db: DatabaseSync = new Database(path);
   for (const pragma of PRAGMAS) db.exec(pragma);
-  db.exec(SCHEMA_DDL);
-  db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)').run(
-    'schema_version',
-    String(SCHEMA_VERSION),
-  );
-  migrate(db);
+  db.exec('BEGIN');
+  try {
+    db.exec(SCHEMA_DDL);
+    db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)').run(
+      'schema_version',
+      String(SCHEMA_VERSION),
+    );
+    migrate(db);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    db.close();
+    throw err;
+  }
 
   const insertSpan = db.prepare(
     `INSERT OR IGNORE INTO spans
@@ -171,6 +192,12 @@ export function openHuntStore(path: string): HuntStore {
        AND trace_id NOT IN (SELECT trace_id FROM violation_traces)`,
   );
   const pruneResults = db.prepare('DELETE FROM check_results WHERE evaluation_time < ?');
+  const insertSiteEvent = db.prepare('INSERT INTO site_events (kind, at, data) VALUES (?, ?, ?)');
+  // Ids only grow because only the oldest rows are deleted, so id order is recording order.
+  const trimSiteEvents = db.prepare(
+    `DELETE FROM site_events
+     WHERE id <= (SELECT id FROM site_events ORDER BY id DESC LIMIT 1 OFFSET ${SITE_EVENT_LIMIT})`,
+  );
 
   function transaction(fn: () => void): void {
     db.exec('BEGIN');
@@ -296,6 +323,15 @@ export function openHuntStore(path: string): HuntStore {
         results = Number(pruneResults.run(cutoff).changes);
       });
       return { spans, results };
+    },
+
+    recordSiteEvent(kind, at, data) {
+      let id = 0;
+      transaction(() => {
+        id = Number(insertSiteEvent.run(kind, at, JSON.stringify(data)).lastInsertRowid);
+        trimSiteEvents.run();
+      });
+      return id;
     },
 
     close() {

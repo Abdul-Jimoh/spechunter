@@ -187,7 +187,122 @@ describe('HuntReader', () => {
     r.violationsPage({ snapshot: r.violationSnapshot(), status: 'all', limit: 10 });
     r.evidenceSpans(v, 10);
     r.traceSpansPage(T1, undefined, 10);
+    store.recordSiteEvent('fault-on', 500, { faultName: 'slow-db' });
+    const events = JSON.stringify(r.recentSiteEvents(10));
+    r.recentEvents(10);
+    r.lastSpanTime();
+    r.timeToOpenSamples('slow-db', 'req-1', 10);
+    expect(JSON.stringify(r.recentSiteEvents(10))).toBe(events);
     expect(JSON.stringify(store.violations('req-1')) + JSON.stringify(store.history('req-1'))).toBe(before);
+  });
+});
+
+describe('site events', () => {
+  let store: HuntStore;
+  beforeEach(() => {
+    store = openHuntStore(':memory:');
+    store.saveChecks([latencyCheck, sequenceCheck]);
+  });
+  afterEach(() => store.close());
+
+  const fault = (kind: 'fault-on' | 'fault-off' | 'fault-auto-off', at: number, faultName = 'slow-db') =>
+    store.recordSiteEvent(kind, at, { faultName });
+
+  it('records events with their data and reads them newest first', () => {
+    const started = store.recordSiteEvent('hunt-started', 100, { checkCount: 3, specNames: ['demo-shop'] });
+    const on = fault('fault-on', 200);
+    const off = fault('fault-auto-off', 300);
+    expect(store.reader.recentSiteEvents(10)).toEqual([
+      { id: off, kind: 'fault-auto-off', at: 300, data: { faultName: 'slow-db' } },
+      { id: on, kind: 'fault-on', at: 200, data: { faultName: 'slow-db' } },
+      { id: started, kind: 'hunt-started', at: 100, data: { checkCount: 3, specNames: ['demo-shop'] } },
+    ]);
+    expect(store.reader.recentSiteEvents(1).map((e) => e.id)).toEqual([off]);
+  });
+
+  it('keeps the 1000 newest events: the 1001st deletes the oldest (interface 6.7)', () => {
+    for (let i = 0; i < 1000; i++) fault('fault-on', i);
+    expect(store.reader.recentSiteEvents(2000)).toHaveLength(1000);
+    const last = fault('fault-off', 1000);
+    const kept = store.reader.recentSiteEvents(2000);
+    expect(kept).toHaveLength(1000);
+    expect(kept[0]).toMatchObject({ id: last, at: 1000 });
+    expect(kept.at(-1)).toMatchObject({ at: 1 });
+    expect(kept.some((e) => e.at === 0)).toBe(false);
+  });
+
+  it('reads Violation opens and closes newest first (interface 6.5)', () => {
+    const a = open(store, 'req-1', 1000);
+    close(store, 'req-1', 3000, a);
+    const b = open(store, 'req-2', 2000);
+    expect(store.reader.recentViolationEvents(10)).toEqual([
+      { kind: 'violation-closed', at: 3000, violationId: a, checkId: 'req-1' },
+      { kind: 'violation-opened', at: 2000, violationId: b, checkId: 'req-2' },
+      { kind: 'violation-opened', at: 1000, violationId: a, checkId: 'req-1' },
+    ]);
+    expect(store.reader.recentViolationEvents(1)).toHaveLength(1);
+  });
+
+  it('merges every kind newest first and keeps the newest (interface 6.1)', () => {
+    store.recordSiteEvent('hunt-started', 500, { checkCount: 2, specNames: ['demo-shop'] });
+    fault('fault-on', 900, 'payment-failure');
+    const v = open(store, 'req-1', 1000);
+    fault('fault-off', 2000, 'payment-failure');
+    close(store, 'req-1', 2500, v);
+    const kinds = (limit: number) => store.reader.recentEvents(limit).map((e) => `${e.kind}@${e.at}`);
+    expect(kinds(20)).toEqual([
+      'violation-closed@2500',
+      'fault-off@2000',
+      'violation-opened@1000',
+      'fault-on@900',
+      'hunt-started@500',
+    ]);
+    expect(kinds(2)).toEqual(['violation-closed@2500', 'fault-off@2000']);
+  });
+
+  it('reads the latest stored span end time', () => {
+    expect(store.reader.lastSpanTime()).toBeUndefined();
+    store.insertSpans([span(T1, S1, 0, 250), span(T1, S2, 0, 120)]);
+    expect(store.reader.lastSpanTime()).toBe(250);
+  });
+
+  describe('timeToOpenSamples (interface 14.5, 15.3)', () => {
+    it('pairs each fault-on with the first Violation of the check opened before the fault went off', () => {
+      const on1 = fault('fault-on', 1000, 'payment-failure');
+      const first = open(store, 'req-1', 13000);
+      close(store, 'req-1', 20000, first);
+      open(store, 'req-1', 21000); // a second open in the same fault period does not count
+      fault('fault-auto-off', 121000, 'payment-failure');
+      const on2 = fault('fault-on', 200000, 'payment-failure');
+      open(store, 'req-2', 205000); // another check
+      const second = open(store, 'req-1', 215000);
+      fault('fault-off', 230000, 'payment-failure');
+      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 20)).toEqual([
+        { eventId: on2, faultAt: 200000, violationId: second, openedAt: 215000, ms: 15000 },
+        { eventId: on1, faultAt: 1000, violationId: first, openedAt: 13000, ms: 12000 },
+      ]);
+      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 1).map((s) => s.ms)).toEqual([15000]);
+      expect(store.reader.timeToOpenSamples('payment-failure', 'req-2', 20).map((s) => s.ms)).toEqual([5000]);
+      expect(store.reader.timeToOpenSamples('slow-db', 'req-1', 20)).toEqual([]);
+    });
+
+    it('gives no sample for a fault turned off before any Violation opened', () => {
+      fault('fault-on', 1000, 'payment-failure');
+      fault('fault-off', 5000, 'payment-failure');
+      open(store, 'req-1', 8000);
+      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 20)).toEqual([]);
+    });
+
+    it('ignores another fault turning off, and a Violation already open before the fault-on', () => {
+      const early = open(store, 'req-1', 500);
+      const on = fault('fault-on', 1000, 'payment-failure');
+      fault('fault-off', 2000, 'slow-db');
+      close(store, 'req-1', 2500, early);
+      const v = open(store, 'req-1', 9000);
+      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 20)).toEqual([
+        { eventId: on, faultAt: 1000, violationId: v, openedAt: 9000, ms: 8000 },
+      ]);
+    });
   });
 });
 

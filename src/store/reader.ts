@@ -33,6 +33,43 @@ export interface ViolationsPageQuery {
   limit: number;
 }
 
+export type FaultEventKind = 'fault-on' | 'fault-off' | 'fault-auto-off';
+/** The Event_Kinds kept in `site_events`; Violation events come from the `violations` table. */
+export type SiteEventKind = FaultEventKind | 'hunt-started';
+
+export interface FaultEventData {
+  faultName: string;
+}
+
+export interface HuntStartedData {
+  checkCount: number;
+  specNames: string[];
+}
+
+export type SiteEventDataOf<K extends SiteEventKind> = K extends 'hunt-started' ? HuntStartedData : FaultEventData;
+
+export type SiteEventRow =
+  | { id: number; kind: 'hunt-started'; at: number; data: HuntStartedData }
+  | { id: number; kind: FaultEventKind; at: number; data: FaultEventData };
+
+export interface ViolationEventRow {
+  kind: 'violation-opened' | 'violation-closed';
+  at: number;
+  violationId: number;
+  checkId: string;
+}
+
+export type EventRow = SiteEventRow | ViolationEventRow;
+
+/** One Time_To_Open: a `fault-on` Site_Event paired with the first Violation of the check opened after it. */
+export interface TimeToOpenSample {
+  eventId: number;
+  faultAt: number;
+  violationId: number;
+  openedAt: number;
+  ms: number;
+}
+
 export interface HuntReader {
   storedCheck(id: string): CompiledCheck | undefined;
   storedChecks(): CompiledCheck[];
@@ -49,6 +86,22 @@ export interface HuntReader {
     after: { startTime: number; spanId: string } | undefined,
     limit: number,
   ): TraceSpan[];
+  /** The `limit` newest Site_Events, newest first (by time, then by id). */
+  recentSiteEvents(limit: number): SiteEventRow[];
+  /** The `limit` newest `violation-opened` and `violation-closed` events, newest first. */
+  recentViolationEvents(limit: number): ViolationEventRow[];
+  /**
+   * The `limit` newest events of every Event_Kind, newest first. At equal times Violation events come before
+   * Site_Events.
+   */
+  recentEvents(limit: number): EventRow[];
+  /** The latest end time of a stored span, or undefined when none is stored. */
+  lastSpanTime(): number | undefined;
+  /**
+   * Time_To_Open samples of one fault for one check, newest `fault-on` first, at most `limit`. A `fault-on`
+   * whose fault went off (`fault-off` or `fault-auto-off`) before any Violation of the check opened gives none.
+   */
+  timeToOpenSamples(faultName: string, checkId: string, limit: number): TimeToOpenSample[];
 }
 
 type Row = Record<string, unknown>;
@@ -148,6 +201,68 @@ export function createHuntReader(db: DatabaseSync): HuntReader {
     `SELECT * FROM spans WHERE trace_id = ? AND (start_time, span_id) > (?, ?)
      ORDER BY start_time, span_id LIMIT ?`,
   );
+  const selectSiteEvents = db.prepare(
+    'SELECT id, kind, at, data FROM site_events ORDER BY at DESC, id DESC LIMIT ?',
+  );
+  // At one time a close sorts before an open of the same id, since it happened later.
+  const selectViolationEvents = db.prepare(
+    `SELECT id, check_id, kind, at FROM (
+       SELECT id, check_id, 'violation-opened' AS kind, opened_at AS at, 0 AS step FROM violations
+       UNION ALL
+       SELECT id, check_id, 'violation-closed', closed_at, 1 FROM violations WHERE closed_at IS NOT NULL
+     )
+     ORDER BY at DESC, id DESC, step DESC
+     LIMIT ?`,
+  );
+  const selectLastSpanTime = db.prepare('SELECT MAX(end_time) AS t FROM spans');
+  // For each fault-on of the fault, the next fault-off or fault-auto-off of the same fault in recording
+  // order bounds the search for the first Violation of the check opened after the fault-on.
+  const selectTimeToOpen = db.prepare(
+    `WITH ons AS (
+       SELECT e.id, e.at,
+         (SELECT o.at FROM site_events o
+          WHERE o.id > e.id
+            AND o.kind IN ('fault-off', 'fault-auto-off')
+            AND json_extract(o.data, '$.faultName') = :faultName
+          ORDER BY o.id LIMIT 1) AS off_at
+       FROM site_events e
+       WHERE e.kind = 'fault-on' AND json_extract(e.data, '$.faultName') = :faultName
+     ),
+     pairs AS (
+       SELECT ons.id AS event_id, ons.at AS fault_at,
+         (SELECT v.id FROM violations v
+          WHERE v.check_id = :checkId
+            AND v.opened_at > ons.at
+            AND (ons.off_at IS NULL OR v.opened_at < ons.off_at)
+          ORDER BY v.opened_at, v.id LIMIT 1) AS violation_id
+       FROM ons
+     )
+     SELECT p.event_id, p.fault_at, v.id AS violation_id, v.opened_at
+     FROM pairs p JOIN violations v ON v.id = p.violation_id
+     ORDER BY p.event_id DESC
+     LIMIT :limit`,
+  );
+
+  function siteEvents(limit: number): SiteEventRow[] {
+    return (selectSiteEvents.all(limit) as Row[]).map(
+      (r) =>
+        ({
+          id: Number(r.id),
+          kind: r.kind,
+          at: r.at as number,
+          data: JSON.parse(r.data as string) as unknown,
+        }) as SiteEventRow,
+    );
+  }
+
+  function violationEvents(limit: number): ViolationEventRow[] {
+    return (selectViolationEvents.all(limit) as Row[]).map((r) => ({
+      kind: r.kind as ViolationEventRow['kind'],
+      at: r.at as number,
+      violationId: Number(r.id),
+      checkId: r.check_id as string,
+    }));
+  }
 
   return {
     storedCheck(id) {
@@ -222,6 +337,36 @@ export function createHuntReader(db: DatabaseSync): HuntReader {
           ? selectTraceFirst.all(traceId, limit)
           : selectTraceAfter.all(traceId, after.startTime, after.spanId, limit);
       return (rows as Row[]).map(rowToSpan);
+    },
+
+    recentSiteEvents: siteEvents,
+
+    recentViolationEvents: violationEvents,
+
+    recentEvents(limit) {
+      const merged: EventRow[] = [...violationEvents(limit), ...siteEvents(limit)];
+      // Array sort is stable, so equal times keep Violation events first, each list in its own order.
+      merged.sort((a, b) => b.at - a.at);
+      return merged.slice(0, limit);
+    },
+
+    lastSpanTime() {
+      const t = (selectLastSpanTime.get() as Row).t;
+      return t === null ? undefined : (t as number);
+    },
+
+    timeToOpenSamples(faultName, checkId, limit) {
+      return (selectTimeToOpen.all({ faultName, checkId, limit }) as Row[]).map((r) => {
+        const faultAt = r.fault_at as number;
+        const openedAt = r.opened_at as number;
+        return {
+          eventId: Number(r.event_id),
+          faultAt,
+          violationId: Number(r.violation_id),
+          openedAt,
+          ms: openedAt - faultAt,
+        };
+      });
     },
   };
 }

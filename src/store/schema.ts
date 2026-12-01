@@ -1,6 +1,17 @@
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const PRAGMAS = ['PRAGMA journal_mode = WAL', 'PRAGMA busy_timeout = 2000'] as const;
+
+/** Added in version 3. `data` is JSON: `{ faultName }` for fault events, `{ checkCount, specNames }` for hunt-started. */
+export const SITE_EVENTS_DDL = `
+CREATE TABLE IF NOT EXISTS site_events (
+  id   INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,
+  at   REAL NOT NULL,
+  data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS site_events_by_id ON site_events (id);
+`;
 
 export const SCHEMA_DDL = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -55,4 +66,4 @@ CREATE TABLE IF NOT EXISTS violation_spans (
   span_id      TEXT NOT NULL,
   PRIMARY KEY (violation_id, trace_id, span_id)
 ) WITHOUT ROWID;
-`;
+${SITE_EVENTS_DDL}`;

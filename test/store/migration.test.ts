@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SCHEMA_DDL, SCHEMA_VERSION } from '../../src/store/schema.js';
+import { SCHEMA_DDL, SCHEMA_VERSION, SITE_EVENTS_DDL } from '../../src/store/schema.js';
 import { openHuntStore } from '../../src/store/store.js';
 
 type Row = Record<string, unknown>;
@@ -11,18 +11,23 @@ type Row = Record<string, unknown>;
 const T1 = 'a'.repeat(32);
 const S1 = '1'.repeat(16);
 
-// The version-1 DDL is the current DDL without the closed_seq column.
-const V1_DDL = SCHEMA_DDL.replace(',\n  closed_seq INTEGER', '');
+// The version-2 DDL is the current DDL without site_events; version 1 also lacks the closed_seq column.
+const V2_DDL = SCHEMA_DDL.replace(SITE_EVENTS_DDL, '');
+const V1_DDL = V2_DDL.replace(',\n  closed_seq INTEGER', '');
 
 function readSchemaVersion(db: DatabaseSync): string {
   return (db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as Row).value as string;
+}
+
+function hasSiteEvents(db: DatabaseSync): boolean {
+  return db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'site_events'").get() !== undefined;
 }
 
 function hasClosedSeq(db: DatabaseSync): boolean {
   return (db.prepare('PRAGMA table_info(violations)').all() as Row[]).some((c) => c.name === 'closed_seq');
 }
 
-describe('store schema version 2', () => {
+describe('store schema version 3', () => {
   let dir: string;
 
   beforeEach(() => {
@@ -33,8 +38,9 @@ describe('store schema version 2', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('migrates a version-1 file: backfills closed_seq, sets version 2 and keeps every row (4.18)', () => {
-    expect(V1_DDL).not.toBe(SCHEMA_DDL);
+  it('migrates a version-1 file: backfills closed_seq, adds site_events, sets version 3 and keeps every row (4.18)', () => {
+    expect(V1_DDL).not.toBe(V2_DDL);
+    expect(V2_DDL).not.toBe(SCHEMA_DDL);
     const path = join(dir, 'v1.db');
     const v1 = new DatabaseSync(path);
     v1.exec(V1_DDL);
@@ -53,8 +59,9 @@ describe('store schema version 2', () => {
 
     const db = new DatabaseSync(path);
     try {
-      expect(readSchemaVersion(db)).toBe('2');
+      expect(readSchemaVersion(db)).toBe('3');
       expect(hasClosedSeq(db)).toBe(true);
+      expect(hasSiteEvents(db)).toBe(true);
       expect(db.prepare('SELECT id, check_id, opened_at, closed_at, reason, closed_seq FROM violations ORDER BY id').all()).toEqual([
         { id: 1, check_id: 'c1', opened_at: 1000, closed_at: 2000, reason: 'first', closed_seq: 1 },
         { id: 2, check_id: 'c1', opened_at: 3000, closed_at: null, reason: 'still open', closed_seq: null },
@@ -88,14 +95,63 @@ describe('store schema version 2', () => {
     }
   });
 
-  it('creates a fresh database at version 2 with the closed_seq column', () => {
+  it('migrates a version-2 file: adds site_events, sets version 3 and keeps every row (interface 6.8)', () => {
+    const path = join(dir, 'v2.db');
+    const v2 = new DatabaseSync(path);
+    v2.exec(V2_DDL);
+    v2.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', '2')").run();
+    v2.prepare(
+      `INSERT INTO spans (trace_id, span_id, span_name, start_time, end_time, parent_span_id, status, attributes)
+       VALUES (?, ?, 'GET /', 10, 20, NULL, NULL, '{}')`,
+    ).run(T1, S1);
+    v2.prepare("INSERT INTO checks (id, serialized) VALUES ('c1', '{}')").run();
+    const insert = v2.prepare(
+      'INSERT INTO violations (id, check_id, opened_at, closed_at, reason, closed_seq) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    insert.run(1, 'c1', 1000, 2000, 'closed', 1);
+    insert.run(2, 'c1', 3000, null, 'open', null);
+    v2.prepare('INSERT INTO violation_traces (violation_id, trace_id) VALUES (?, ?)').run(2, T1);
+    v2.prepare('INSERT INTO violation_spans (violation_id, trace_id, span_id) VALUES (?, ?, ?)').run(2, T1, S1);
+    v2.prepare('INSERT INTO check_results (check_id, evaluation_time, status) VALUES (?, ?, ?)').run('c1', 3000, 'violation');
+    expect(hasSiteEvents(v2)).toBe(false);
+    const tables = ['spans', 'checks', 'check_results', 'violations', 'violation_traces', 'violation_spans'];
+    const dump = (db: DatabaseSync) =>
+      tables.map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all());
+    const before = dump(v2);
+    v2.close();
+
+    openHuntStore(path).close();
+
+    const db = new DatabaseSync(path);
+    try {
+      expect(readSchemaVersion(db)).toBe('3');
+      expect(hasSiteEvents(db)).toBe(true);
+      expect(dump(db)).toEqual(before);
+      expect(db.prepare('SELECT COUNT(*) AS n FROM site_events').get()).toEqual({ n: 0 });
+    } finally {
+      db.close();
+    }
+
+    const reopened = openHuntStore(path);
+    try {
+      reopened.recordSiteEvent('fault-on', 5000, { faultName: 'payment-failure' });
+      expect(reopened.reader.recentSiteEvents(10)).toEqual([
+        { id: 1, kind: 'fault-on', at: 5000, data: { faultName: 'payment-failure' } },
+      ]);
+    } finally {
+      reopened.close();
+    }
+  });
+
+  it('creates a fresh database at version 3 with the closed_seq column and site_events', () => {
     const path = join(dir, 'fresh.db');
     openHuntStore(path).close();
     const db = new DatabaseSync(path);
     try {
-      expect(SCHEMA_VERSION).toBe(2);
-      expect(readSchemaVersion(db)).toBe('2');
+      expect(SCHEMA_VERSION).toBe(3);
+      expect(readSchemaVersion(db)).toBe('3');
       expect(hasClosedSeq(db)).toBe(true);
+      expect(hasSiteEvents(db)).toBe(true);
     } finally {
       db.close();
     }
