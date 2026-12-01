@@ -213,6 +213,32 @@ a:hover {
   border: 1.5px solid var(--ink);
   color: var(--ink);
 }
+.btn--panel,
+.btn--panel:hover {
+  background: var(--panel);
+  color: var(--ink);
+}
+/* For the dark sections. */
+.btn--light,
+.btn--light:hover {
+  background: var(--bg);
+  color: var(--ink);
+}
+.btn--lg {
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 17px;
+}
+.live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.pill--light {
+  border-color: var(--bg);
+  color: var(--bg);
+}
 .btn[hidden] {
   display: none;
 }

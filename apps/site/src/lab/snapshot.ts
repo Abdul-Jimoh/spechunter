@@ -32,7 +32,11 @@ export interface LabCheck {
   checkId: string;
   shape: CheckShape;
   specName?: string;
+  /** The requirements file relative to the hunt server's working directory. */
+  specPath?: string;
   criterion?: string;
+  /** 1-based line of the requirement in `specPath`. */
+  lineNumber?: number;
   requirementText: string;
   spanName: string;
   responseSpanName?: string;
@@ -132,7 +136,9 @@ function isCheck(v: unknown): v is LabCheck {
     isStr(v.checkId) &&
     (v.shape === 'latency' || v.shape === 'error-rate' || v.shape === 'sequence') &&
     optStr(v.specName) &&
+    optStr(v.specPath) &&
     optStr(v.criterion) &&
+    (v.lineNumber === undefined || (Number.isSafeInteger(v.lineNumber) && (v.lineNumber as number) > 0)) &&
     isStr(v.requirementText) &&
     isStr(v.spanName) &&
     optStr(v.responseSpanName) &&
