@@ -1,0 +1,41 @@
+/* The Colour_Tokens and the three font families (interface 21.2, 21.3). Every colour in the Site's CSS is one of
+   these. Small text on the panel uses --muted, not --muted-2 (23.12); labels on --accent use --ink (23.11). */
+:root {
+  --bg: #F4F2EC;
+  --card: #FBFAF7;
+  --panel: #E9E6DE;
+  --line: #E2DED5;
+  --ink: #121212;
+  --muted: #4A4944;
+  --accent: #E0512B;
+  --accent-text: #9E3416;
+  --accent-text-2: #B83E1C;
+  --alive: #17784A;
+  --dark: #121411;
+
+  /* Further shades of the Design_Reference. */
+  --ink-2: #3A3935;
+  --muted-2: #6B6A65;
+  --muted-3: #8E8B82;
+  --line-2: #DAD6CC;
+  --line-3: #D6D1C5;
+  --line-4: #C9C4B8;
+  --line-5: #CFCCC3;
+  --line-6: #BFB9AC;
+  --line-7: #BDBAB1;
+  --panel-2: #EDEBE4;
+  --panel-3: #ECE8DF;
+  --white: #FFFFFF;
+  --accent-tint: #FBE3DA;
+  --accent-tint-2: #FDF1EC;
+  --accent-soft: #F2B7A3;
+  --accent-soft-2: #E5A894;
+  --alive-tint: #DDEFE4;
+  --alive-dark: #135E3A;
+  --dark-2: #2C2F2A;
+  --dark-3: #3A3D37;
+
+  --font-display: 'Inter Tight', sans-serif;
+  --font-body: 'Inter', sans-serif;
+  --font-mono: 'Geist Mono', monospace;
+}

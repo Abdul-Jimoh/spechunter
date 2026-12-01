@@ -19,9 +19,10 @@
     "test": "test"
   },
   "scripts": {
-    "test": "npm run typecheck && npm run typecheck:test && npm run typecheck:shop && vitest --run",
+    "test": "npm run typecheck && npm run typecheck:test && npm run typecheck:shop && npm run typecheck:site && vitest --run",
     "test:watch": "vitest",
     "build": "tsc",
+    "build:site": "npm run build && vite build --config apps/site/vite.config.ts",
     "hunt": "npm run build && node dist/hunt-server.js",
     "checks": "tsc && node dist/cli/checks.js",
     "bugfix": "tsc && node dist/cli/bugfix.js",
@@ -33,7 +34,8 @@
     "test:e2e:hunt": "vitest --run --config vitest.e2e.config.ts test/hunt-server.e2e.test.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:test": "tsc -p tsconfig.test.json",
-    "typecheck:shop": "tsc -p demo/shop/tsconfig.json --noEmit && tsc -p demo/shop/tsconfig.test.json"
+    "typecheck:shop": "tsc -p demo/shop/tsconfig.json --noEmit && tsc -p demo/shop/tsconfig.test.json",
+    "typecheck:site": "tsc -p apps/site/tsconfig.json && tsc -p apps/site/tsconfig.test.json"
   },
   "workspaces": [
     "demo/shop"
@@ -56,9 +58,12 @@
   "homepage": "https://github.com/Abdul-Jimoh/spechunter#readme",
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^22.10.2",
     "fast-check": "^3.23.1",
+    "jsdom": "^31.0.1",
     "typescript": "^5.7.2",
+    "vite": "^8.3.8",
     "vitest": "^5.1.1"
   },
   "dependencies": {
