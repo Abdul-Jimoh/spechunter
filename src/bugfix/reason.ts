@@ -87,7 +87,8 @@ function sequenceWindow(reason: string): number | undefined {
   return windows.size === 1 ? [...windows][0] : undefined;
 }
 
-function toMs(value: string, unit: string): number {
+// The groups are always set when their regex matched; the Site's stricter tsconfig types them as possibly undefined.
+function toMs(value: string | undefined, unit: string | undefined): number {
   const n = Number(value);
   // formatDuration prints seconds to at most three decimals, so the product is a whole number of
   // milliseconds; rounding removes the float noise of e.g. 1.005 * 1000.
