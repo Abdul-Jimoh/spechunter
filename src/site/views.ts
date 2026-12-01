@@ -1,5 +1,9 @@
 import type { RequestListener } from 'node:http';
 import { pageEnvelope, readCursor, RESPONSE_CAP, splitUrl } from '../api/handler.js';
+import { viewReportSource } from '../api/report-source.js';
+import { renderBugfixFor } from '../bugfix/generate.js';
+import { UnknownCheckError } from '../bugfix/report.js';
+import type { RenderedBugfixSpec } from '../bugfix/writer.js';
 import { encodeCursor } from '../api/cursor.js';
 import { fitPage, utf8Length } from '../api/paging.js';
 import { ParamError, parseLimit, parseQuery, parseStatus, parseTraceId, parseViolationId } from '../api/query.js';
@@ -14,6 +18,8 @@ import type { Logger } from '../logger.js';
 import { displaySpecPath, specNameOf } from '../spec-name.js';
 import { measurementHeadline, type LabDeps, type LabSnapshot } from './lab.js';
 import { SITE_API_PREFIX } from './listener.js';
+import { zipArchive } from './archive.js';
+import { clientAddress, createRateLimiter, RENDER_LIMIT, type RateLimiter } from './ratelimit.js';
 
 export const SITE_PAGE_LIMIT = 20;
 export const SITE_MAX_PAGE_LIMIT = 50;
@@ -27,6 +33,8 @@ export interface SiteRequest {
   method: string;
   /** Path and query string, as received. */
   url: string;
+  /** The Client_Address the Render_Limit counts against; default `unknown`. */
+  clientAddress?: string;
 }
 
 export interface SiteResponse {
@@ -35,13 +43,27 @@ export interface SiteResponse {
   body: string;
 }
 
+/** A Site_Views answer that may be a binary download (the Spec_Archive). */
+export type SiteAnswer = Omit<SiteResponse, 'body'> & { body: string | Buffer };
+
 export interface SiteViewsDeps extends LabDeps {
   /** The shared Lab_Snapshot, normally `cachedLabSnapshot(deps)`. */
   lab: () => LabSnapshot;
   links: { githubUrl?: string; videoUrl?: string };
   /** Largest body in bytes; default 1048576. */
   responseCap?: number;
+  /** Guards the Rendered_Spec downloads, normally `createRenderLimiter()`, one per process. */
+  renderLimiter: RateLimiter;
+  /** Searched for the Suspected_Area, as `generateBugfixSpec` does; unset skips the search. */
+  repoDir?: string;
+  /** True when `SPECHUNTER_TRUST_PROXY` is `1`: the Client_Address is the last `X-Forwarded-For` entry. */
+  trustProxy?: boolean;
   log: Logger;
+}
+
+/** The Render_Limit: 20 Rendered_Spec downloads per Client_Address in any 60000 ms (interface 9.11). */
+export function createRenderLimiter(now?: () => number): RateLimiter {
+  return createRateLimiter({ perAddress: RENDER_LIMIT, ...(now !== undefined && { now }) });
 }
 
 class NotFound {
@@ -246,7 +268,8 @@ function logFailure(deps: SiteViewsDeps, status: number, method: string, path: s
 /**
  * Answers one Site_Views request, with no token. The first failing step answers, in this order: route (404),
  * method (405), parameters (400 naming the parameter), missing Violation or trace (404), store failure or a
- * body over the cap (503). Every JSON body is Site_JSON with `Cache-Control: no-store`.
+ * body over the cap (503). Every JSON body is Site_JSON with `Cache-Control: no-store`. The Rendered_Spec
+ * downloads are asynchronous and answered by `answerSiteRequest`, which sends every other path here.
  */
 export function handleSiteRequest(req: SiteRequest, deps: SiteViewsDeps): SiteResponse {
   const { path, search } = splitUrl(req.url);
@@ -299,13 +322,113 @@ export function handleSiteRequest(req: SiteRequest, deps: SiteViewsDeps): SiteRe
   return { status: 200, headers: { ...JSON_HEADERS }, body };
 }
 
+type BugfixFormat = 'md' | 'zip';
+
+function matchBugfixRoute(path: string): { id: string; format: BugfixFormat } | undefined {
+  if (!path.startsWith(`${SITE_API_PREFIX}/`)) return undefined;
+  const match = /^violations\/([^/]*)\/bugfix\.(md|zip)$/.exec(path.slice(SITE_API_PREFIX.length + 1));
+  return match ? { id: match[1]!, format: match[2] as BugfixFormat } : undefined;
+}
+
+// The same check as the Bugfix_Writer's, so a Content-Disposition file name is always one plain token.
+const SAFE_FOLDER = /^[a-z0-9][a-z0-9-]*$/;
+
+function download(rendered: RenderedBugfixSpec, format: BugfixFormat): SiteAnswer {
+  if (!SAFE_FOLDER.test(rendered.folder)) throw new Error('unsafe bugfix folder name');
+  const headers = { 'Cache-Control': 'no-store' };
+  if (format === 'md') {
+    const md = rendered.files.find((file) => file.name === 'bugfix.md')!;
+    return {
+      status: 200,
+      headers: {
+        ...headers,
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${rendered.folder}-bugfix.md"`,
+      },
+      body: md.content,
+    };
+  }
+  const entries = rendered.files.map((file) => ({
+    name: `.kiro/specs/${rendered.folder}/${file.name}`,
+    data: Buffer.from(file.content, 'utf8'),
+  }));
+  return {
+    status: 200,
+    headers: {
+      ...headers,
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="${rendered.folder}.zip"`,
+    },
+    body: zipArchive(entries),
+  };
+}
+
+/**
+ * Answers a Rendered_Spec request: `bugfix.md` alone or the Spec_Archive, rendered from the Violation_Report
+ * `generateBugfixSpec` builds, with no file written. The Render_Limit is counted before the parameters are read.
+ */
+async function bugfixAnswer(
+  req: SiteRequest,
+  route: { id: string; format: BugfixFormat },
+  search: URLSearchParams,
+  deps: SiteViewsDeps,
+): Promise<SiteAnswer> {
+  if (req.method !== 'GET') return json(405, errorBody('only GET is allowed'), { Allow: 'GET' });
+  const decision = deps.renderLimiter.take(req.clientAddress ?? 'unknown');
+  if (!decision.allowed) {
+    return json(429, errorBody('too many bugfix spec downloads; try again later'), {
+      'Retry-After': String(decision.retryAfterSeconds),
+    });
+  }
+  const id = parseViolationId(route.id);
+  if (id instanceof ParamError) return json(400, { error: { parameter: id.parameter, message: id.message } });
+  const q = parseQuery(search, [] as const);
+  if (q instanceof ParamError) return json(400, { error: { parameter: q.parameter, message: q.message } });
+
+  try {
+    if (deps.reader.violation(id) === undefined) return json(404, errorBody(`violation ${id} not found`));
+    const source = viewReportSource(() => ({ ...viewContext(deps), checks: deps.heldChecks() }));
+    const { rendered } = await renderBugfixFor(id, source, deps.repoDir);
+    return download(rendered, route.format);
+  } catch (error) {
+    if (error instanceof UnknownCheckError) return json(409, errorBody(error.message));
+    const answer = json(503, errorBody(UNAVAILABLE_MESSAGE));
+    logFailure(deps, 503, req.method, splitUrl(req.url).path, error instanceof Error ? error.message : String(error));
+    return answer;
+  }
+}
+
+/** Answers any Site_Views request: the Rendered_Spec downloads here, every JSON view through `handleSiteRequest`. */
+export async function answerSiteRequest(req: SiteRequest, deps: SiteViewsDeps): Promise<SiteAnswer> {
+  const { path, search } = splitUrl(req.url);
+  const bugfix = matchBugfixRoute(path);
+  if (bugfix === undefined) return handleSiteRequest(req, deps);
+  const answer = await bugfixAnswer(req, bugfix, search, deps);
+  if (answer.status >= 400 && answer.status < 500) logFailure(deps, answer.status, req.method, path);
+  return answer;
+}
+
 /** The Site_Views as the `views` part of `createSiteListener`. */
 export function createSiteViewsListener(deps: SiteViewsDeps): RequestListener {
   return (req, res) => {
-    const response = handleSiteRequest({ method: req.method ?? '', url: req.url ?? '' }, deps);
-    res.statusCode = response.status;
-    for (const [name, value] of Object.entries(response.headers)) res.setHeader(name, value);
-    res.setHeader('Content-Length', Buffer.byteLength(response.body));
-    res.end(response.body);
+    const request = {
+      method: req.method ?? '',
+      url: req.url ?? '',
+      clientAddress: clientAddress(req, deps.trustProxy ?? false),
+    };
+    answerSiteRequest(request, deps).then(
+      (response) => {
+        res.statusCode = response.status;
+        for (const [name, value] of Object.entries(response.headers)) res.setHeader(name, value);
+        res.setHeader('Content-Length', Buffer.byteLength(response.body));
+        res.end(response.body);
+      },
+      (error: unknown) => {
+        logFailure(deps, 500, request.method, splitUrl(request.url).path, error instanceof Error ? error.message : String(error));
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end('{"error":{"message":"internal error"}}');
+      },
+    );
   };
 }

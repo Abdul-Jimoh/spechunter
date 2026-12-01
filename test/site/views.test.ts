@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { handleApiRequest } from '../../src/api/handler.js';
@@ -12,9 +12,22 @@ import type { TraceSpan } from '../../src/evaluator/types.js';
 import { VALUE_CAP } from '../../src/evidence/guard.js';
 import { buildLabSnapshot, cachedLabSnapshot, type LabDeps, type SiteLoad } from '../../src/site/lab.js';
 import { createSiteListener } from '../../src/site/listener.js';
-import { createSiteViewsListener, handleSiteRequest, type SiteResponse, type SiteViewsDeps } from '../../src/site/views.js';
+import {
+  answerSiteRequest,
+  createRenderLimiter,
+  createSiteViewsListener,
+  handleSiteRequest,
+  type SiteAnswer,
+  type SiteResponse,
+  type SiteViewsDeps,
+} from '../../src/site/views.js';
 import type { HuntReader } from '../../src/store/reader.js';
+import { viewReportSource } from '../../src/api/report-source.js';
+import { heldIndex } from '../../src/api/views.js';
+import { generateBugfixSpec } from '../../src/bugfix/generate.js';
+import { DEFAULT_BUGFIX_DIR, findSpechunterRoot } from '../../src/bugfix/write-files.js';
 import { seedStore, type SeedPlan, type SeededStore } from '../api/arbitraries.js';
+import { readZip } from './zip-reader.js';
 
 const BASE = 1_700_000_000_000;
 const NOW = BASE + 10_000;
@@ -146,6 +159,7 @@ function deps(over: Partial<SiteViewsDeps> = {}): SiteViewsDeps {
     ...base,
     lab: () => buildLabSnapshot(base, NOW),
     links: {},
+    renderLimiter: createRenderLimiter(),
     log: { info: (m) => logs.push(m), error: (m) => logs.push(m) },
     ...over,
   };
@@ -446,6 +460,104 @@ describe('GET /site-api/v1/config', () => {
   });
 });
 
+describe('GET /site-api/v1/violations/<id>/bugfix.md and bugfix.zip', () => {
+  const FOLDER = 'fix-demo-shop-6-2-violation-2';
+  let repoDir: string;
+
+  beforeEach(() => {
+    repoDir = join(dir, 'repo');
+    mkdirSync(join(repoDir, 'src'), { recursive: true });
+    writeFileSync(join(repoDir, 'src', 'checkout.ts'), "tracer.startSpan('payment.charge');\n");
+  });
+
+  const fetchSpec = (url: string, over: Partial<SiteViewsDeps> = {}, clientAddress = '10.0.0.1'): Promise<SiteAnswer> =>
+    answerSiteRequest({ method: 'GET', url, clientAddress }, deps({ repoDir, ...over }));
+
+  /** The files `generateBugfixSpec` writes for the same Violation and Repo_Dir. */
+  async function writtenFiles(id: number): Promise<Record<string, string>> {
+    const bugfixDir = join(dir, 'written');
+    const source = viewReportSource(() => ({ reader: seeded.store.reader, held: heldIndex(seeded.heldChecks), cwd: '/repo', checks: seeded.heldChecks }));
+    await generateBugfixSpec(id, source, { bugfixDir, repoDir, overwrite: true, spechunterRoot: findSpechunterRoot() });
+    const folder = join(bugfixDir, '.kiro', 'specs', FOLDER);
+    return Object.fromEntries(readdirSync(folder).map((name) => [name, readFileSync(join(folder, name), 'utf8')]));
+  }
+
+  it('serves bugfix.md as a markdown attachment named from the Bugfix_Folder (9.7, 9.9)', async () => {
+    const r = await fetchSpec('/site-api/v1/violations/2/bugfix.md');
+    expect(r.status).toBe(200);
+    expect(r.headers['Content-Type']).toBe('text/markdown; charset=utf-8');
+    expect(r.headers['Content-Disposition']).toBe(`attachment; filename="${FOLDER}-bugfix.md"`);
+    expect(r.headers['Cache-Control']).toBe('no-store');
+    expect(r.body).toBe((await writtenFiles(2))['bugfix.md']);
+    expect(r.body).toContain('src/checkout.ts');
+  });
+
+  it('serves the Spec_Archive holding exactly the two paths with the written bytes (9.8, 9.9)', async () => {
+    const r = await fetchSpec('/site-api/v1/violations/2/bugfix.zip');
+    expect(r.status).toBe(200);
+    expect(r.headers['Content-Type']).toBe('application/zip');
+    expect(r.headers['Content-Disposition']).toBe(`attachment; filename="${FOLDER}.zip"`);
+    const files = readZip(r.body as Buffer);
+    expect(files.map((f) => f.name)).toEqual([`.kiro/specs/${FOLDER}/bugfix.md`, `.kiro/specs/${FOLDER}/.config.kiro`]);
+    const written = await writtenFiles(2);
+    expect(files[0]!.data.toString('utf8')).toBe(written['bugfix.md']);
+    expect(files[1]!.data.toString('utf8')).toBe(written['.config.kiro']);
+  });
+
+  it('writes no file under the Bugfix_Dir or anywhere in the test folders (9.7)', async () => {
+    const defaultFolder = resolve(DEFAULT_BUGFIX_DIR, '.kiro', 'specs', FOLDER);
+    const existedBefore = existsSync(defaultFolder);
+    const listing = () => readdirSync(dir, { recursive: true }).map(String).filter((p) => !p.startsWith('hunt.db')).sort();
+    const before = listing();
+    await fetchSpec('/site-api/v1/violations/2/bugfix.md');
+    await fetchSpec('/site-api/v1/violations/2/bugfix.zip');
+    expect(listing()).toEqual(before);
+    expect(existsSync(defaultFolder)).toBe(existedBefore);
+  });
+
+  it('answers 409 when the check has no stored definition (9.10)', async () => {
+    const db = new DatabaseSync(dbPath);
+    db.prepare("DELETE FROM checks WHERE id = 'err'").run();
+    db.close();
+    const heldChecks = () => seeded.heldChecks.filter((c) => c.id !== 'err');
+    for (const format of ['md', 'zip']) {
+      const r = await fetchSpec(`/site-api/v1/violations/2/bugfix.${format}`, { heldChecks });
+      expect(r.status).toBe(409);
+      expect(JSON.parse(r.body as string)).toEqual({ error: { message: 'check err has no stored definition' } });
+    }
+  });
+
+  it('answers 404, 400 and 405 like the other views', async () => {
+    expect((await fetchSpec('/site-api/v1/violations/999/bugfix.md')).status).toBe(404);
+    const bad = await fetchSpec('/site-api/v1/violations/abc/bugfix.zip');
+    expect(bad.status).toBe(400);
+    expect(JSON.parse(bad.body as string).error.parameter).toBe('id');
+    expect(JSON.parse((await fetchSpec('/site-api/v1/violations/2/bugfix.md?x=1')).body as string).error.parameter).toBe('x');
+    expect((await fetchSpec('/site-api/v1/violations/2/bugfix.pdf')).status).toBe(404);
+    const post = await answerSiteRequest({ method: 'POST', url: '/site-api/v1/violations/2/bugfix.md' }, deps());
+    expect(post.status).toBe(405);
+  });
+
+  it('answers 429 with Retry-After on the 21st download in a minute from one address (9.11)', async () => {
+    let clock = NOW;
+    const renderLimiter = createRenderLimiter(() => clock);
+    for (let i = 0; i < 20; i += 1) {
+      clock += 1000;
+      const format = i % 2 === 0 ? 'md' : 'zip';
+      expect((await fetchSpec(`/site-api/v1/violations/2/bugfix.${format}`, { renderLimiter })).status, `download ${i + 1}`).toBe(200);
+    }
+    const refused = await fetchSpec('/site-api/v1/violations/2/bugfix.zip', { renderLimiter });
+    expect(refused.status).toBe(429);
+    // The first download was at NOW + 1 s and it is now NOW + 20 s, so it leaves the window in 41 s.
+    expect(refused.headers['Retry-After']).toBe('41');
+    // Malformed requests count too, and another address has its own allowance.
+    expect((await fetchSpec('/site-api/v1/violations/abc/bugfix.md', { renderLimiter })).status).toBe(429);
+    expect((await fetchSpec('/site-api/v1/violations/2/bugfix.md', { renderLimiter }, '10.0.0.2')).status).toBe(200);
+    clock = NOW + 61_000;
+    expect((await fetchSpec('/site-api/v1/violations/2/bugfix.md', { renderLimiter })).status).toBe(200);
+  });
+});
+
 describe('createSiteViewsListener', () => {
   let server: Server;
   afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -462,5 +574,25 @@ describe('createSiteViewsListener', () => {
     expect(plain.headers.get('cache-control')).toBe('no-store');
     expect(plain.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(await withAuth.text()).toBe(await plain.text());
+  });
+
+  it('sends the Spec_Archive bytes and counts X-Forwarded-For only behind a trusted proxy', async () => {
+    const renderLimiter = createRenderLimiter(() => NOW);
+    const start = async (trustProxy: boolean) => {
+      server = createServer(createSiteViewsListener(deps({ renderLimiter, trustProxy })));
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}/site-api/v1/violations/2/bugfix.zip`;
+    };
+    const url = await start(false);
+    const zip = await fetch(url);
+    expect(zip.headers.get('content-disposition')).toBe('attachment; filename="fix-demo-shop-6-2-violation-2.zip"');
+    expect(readZip(Buffer.from(await zip.arrayBuffer()))).toHaveLength(2);
+    // Untrusted: every forwarded address is the same socket address, so the 21st is refused.
+    for (let i = 1; i < 20; i += 1) await fetch(url, { headers: { 'X-Forwarded-For': `192.0.2.${i}` } });
+    expect((await fetch(url, { headers: { 'X-Forwarded-For': '192.0.2.99' } })).status).toBe(429);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+
+    const trusted = await start(true);
+    expect((await fetch(trusted, { headers: { 'X-Forwarded-For': '198.51.100.7, 192.0.2.99' } })).status).toBe(200);
   });
 });

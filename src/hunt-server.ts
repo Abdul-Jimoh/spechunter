@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ApiDeps } from './api/handler.js';
 import { createApiListener, createHuntListener } from './api/http.js';
-import type { CheckItem } from './api/types.js';
-import { checkItem, checkOrderKey, compareChecks, heldIndex, violationDetail, type ViewContext } from './api/views.js';
+import { viewReportSource } from './api/report-source.js';
+import { heldIndex } from './api/views.js';
 import { generateBugfixSpec, type ReportSource } from './bugfix/generate.js';
 import { DEFAULT_BUGFIX_DIR, findSpechunterRoot } from './bugfix/write-files.js';
 import { loadBindings } from './checks/bindings.js';
@@ -105,25 +105,7 @@ export function readConfig(env: NodeJS.ProcessEnv): HuntServerConfig | ConfigErr
   return config;
 }
 
-/** A ReportSource over the API view functions in process, so Auto_Bugfix reads what the Hunt_API would serve. */
-export function viewReportSource(context: () => ViewContext & { checks: readonly CompiledCheck[] }): ReportSource {
-  return {
-    async violationDetail(id) {
-      const ctx = context();
-      const row = ctx.reader.violation(id);
-      if (row === undefined) throw new Error(`violation ${id} not found`);
-      return violationDetail(row, ctx);
-    },
-    async checksOfSpec(specName) {
-      const ctx = context();
-      return ctx.checks
-        .map((check) => ({ check, key: checkOrderKey(check) }))
-        .filter(({ key }) => key.specName === specName)
-        .sort((a, b) => compareChecks(a.key, b.key))
-        .map(({ check }): CheckItem => checkItem(check, ctx.reader, ctx.cwd));
-    },
-  };
-}
+export { viewReportSource };
 
 export interface AutoBugfixOptions {
   source: ReportSource;
