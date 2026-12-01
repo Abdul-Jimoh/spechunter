@@ -69,12 +69,27 @@ function apiToken(parent: Env): string | undefined {
   return token === undefined || token === '' ? undefined : token;
 }
 
-/** The three children with the Demo_Hunt_Config. Absolute paths, so nothing depends on the working directory. */
+/** Public_Demo is the launcher's own `SPECHUNTER_PUBLIC_DEMO` set to exactly `1`. */
+export function publicDemoOn(parent: Env): boolean {
+  return parent.SPECHUNTER_PUBLIC_DEMO === '1';
+}
+
+/**
+ * The three children with the Demo_Hunt_Config. Absolute paths, so nothing depends on the working directory. The
+ * hunt server serves the Site; only under Public_Demo does it get the shop's admin token, for the Fault_Proxy.
+ */
 export function buildChildSpecs(parent: Env, paths: DemoPaths): ChildSpec[] {
   const base = baseEnv(parent);
   const token = adminToken(parent);
   const huntToken = apiToken(parent);
   const shopUrl = `http://${HOST}:${SHOP_PORT}`;
+  const publicDemo: Record<string, string> = publicDemoOn(parent)
+    ? {
+        SPECHUNTER_PUBLIC_DEMO: '1',
+        SPECHUNTER_SHOP_URL: shopUrl,
+        ...(token === undefined ? {} : { SPECHUNTER_SHOP_ADMIN_TOKEN: token }),
+      }
+    : {};
   return [
     {
       name: 'hunt',
@@ -88,7 +103,9 @@ export function buildChildSpecs(parent: Env, paths: DemoPaths): ChildSpec[] {
         SPECHUNTER_DB_PATH: join(paths.shopDir, 'var', 'hunt.db'),
         SPECHUNTER_HOST: HOST,
         SPECHUNTER_PORT: String(HUNT_PORT),
+        SPECHUNTER_SITE: '1',
         ...(huntToken === undefined ? {} : { SPECHUNTER_API_TOKEN: huntToken }),
+        ...publicDemo,
       },
     },
     {
@@ -114,9 +131,20 @@ export function buildChildSpecs(parent: Env, paths: DemoPaths): ChildSpec[] {
 export function startupMessages(parent: Env): string[] {
   const lines = [
     `hunt server: http://${HOST}:${HUNT_PORT} (specs .kiro/specs/demo-shop, database demo/shop/var/hunt.db)`,
+    `site: http://${HOST}:${HUNT_PORT}/ (run npm run build:site first if it answers 503)`,
     `shop: http://${HOST}:${SHOP_PORT}`,
     'traffic generator: sending shopper sessions to the shop',
   ];
+  if (!publicDemoOn(parent)) {
+    lines.push('Public demo is off: the Site has no fault switches. Start with SPECHUNTER_PUBLIC_DEMO=1 to add them.');
+  } else if (adminToken(parent) === undefined) {
+    lines.push(
+      'Public demo is on, but SHOP_ADMIN_TOKEN is not set, so the hunt server will refuse to start.',
+      'Start the demo with SPECHUNTER_PUBLIC_DEMO=1 SHOP_ADMIN_TOKEN=<your secret> npm run demo',
+    );
+  } else {
+    lines.push('Public demo is on: the Site serves the fault switches, which turn themselves off after 2 minutes.');
+  }
   if (adminToken(parent) === undefined) {
     lines.push(
       'SHOP_ADMIN_TOKEN is not set, so the fault switches are disabled.',

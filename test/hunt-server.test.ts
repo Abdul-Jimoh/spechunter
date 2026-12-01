@@ -1,4 +1,6 @@
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -16,6 +18,7 @@ import {
 } from '../src/hunt-server.js';
 import type { Logger } from '../src/logger.js';
 import { encodeSpans } from '../src/otlp/encoder.js';
+import type { SiteConfig } from '../src/site/config.js';
 
 const FIXTURE_REQUIREMENTS = new URL('./fixtures/requirements.md', import.meta.url);
 const FIXTURE_BINDINGS = new URL('./fixtures/bindings.json', import.meta.url);
@@ -286,5 +289,175 @@ describe('startHuntServer', () => {
     const second = await startHuntServer(config({ specsDir, bindingsFile, dbPath }), withoutToken);
     await second.close();
     expect(withoutToken.lines.some((line) => line.includes('api token: not set'))).toBe(true);
+  });
+});
+
+const SHOP_TOKEN = 'hunt-test-shop-admin-token-5b9d';
+const SPAN: TraceSpan = {
+  traceId: '0af7651916cd43dd8448eb211c80319c',
+  spanId: 'b7ad6b7169203331',
+  spanName: 'GET /products/:id',
+  startTime: 1_700_000_000_000,
+  endTime: 1_700_000_000_120,
+  status: 'OK',
+  attributes: {},
+};
+
+function siteConfig(overrides: Partial<SiteConfig> = {}): SiteConfig {
+  return { site: true, publicDemo: false, shopUrl: 'http://127.0.0.1:3000/', trustProxy: false, ...overrides };
+}
+
+type ShopRequest = { method: string; url: string; authorization?: string; body: string };
+
+/** A stand-in for the shop's admin endpoint, keeping the fault state and every request it got. */
+async function fakeShop(): Promise<{ url: string; requests: ShopRequest[]; server: Server }> {
+  const state: Record<string, boolean> = { 'slow-db': false, 'payment-failure': false, 'skip-email': false };
+  const requests: ShopRequest[] = [];
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')));
+    req.on('end', () => {
+      requests.push({
+        method: req.method ?? '',
+        url: req.url ?? '',
+        ...(req.headers.authorization !== undefined && { authorization: req.headers.authorization }),
+        body,
+      });
+      const name = /^\/admin\/faults\/([^/]+)$/.exec(req.url ?? '')?.[1];
+      if (req.method === 'PUT' && name !== undefined) state[name] = (JSON.parse(body) as { enabled: boolean }).enabled;
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ faults: state }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  servers.push(server);
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, requests, server };
+}
+
+const servers: Server[] = [];
+afterEach(async () => {
+  for (const server of servers.splice(0)) await new Promise((resolve) => server.close(resolve));
+});
+
+describe('startHuntServer with the Site', () => {
+  it('records a hunt-started Site_Event with the Held_Check count and the Spec_Names (6.2)', async () => {
+    const { specsDir, bindingsFile, dbPath } = fixtureWorkspace();
+    const hunt = await startHuntServer(config({ specsDir, bindingsFile, dbPath }), capturingLogger(), {
+      now: () => 1_700_000_500_000,
+    });
+    running.push(hunt);
+
+    const started = hunt.store.reader.recentEvents(20).filter((e) => e.kind === 'hunt-started');
+    expect(started).toEqual([
+      expect.objectContaining({
+        kind: 'hunt-started',
+        at: 1_700_000_500_000,
+        data: { checkCount: 5, specNames: ['demo-shop'] },
+      }),
+    ]);
+  });
+
+  it('answers Site paths with 404 when the Site is off', async () => {
+    const { specsDir, bindingsFile, dbPath } = fixtureWorkspace();
+    const hunt = await startHuntServer(config({ specsDir, bindingsFile, dbPath }), capturingLogger());
+    running.push(hunt);
+    const response = await fetch(`http://127.0.0.1:${hunt.port}/site-api/v1/lab`);
+    expect(response.status).toBe(404);
+    await response.text();
+  });
+
+  it('serves the Lab from the shared reader, with the Span_Indicator set once a span is stored (1.1, 4.9)', async () => {
+    const { specsDir, bindingsFile, dbPath } = fixtureWorkspace();
+    const log = capturingLogger();
+    const hunt = await startHuntServer(config({ specsDir, bindingsFile, dbPath, site: siteConfig() }), log, {
+      assetsDir: join(tempDir(), 'no-assets'),
+    });
+    running.push(hunt);
+    const base = `http://127.0.0.1:${hunt.port}`;
+
+    const before = (await (await fetch(`${base}/site-api/v1/lab`)).json()) as {
+      counts: { checks: number };
+      spanIndicator: { receiving: boolean };
+      events: { kind: string }[];
+      publicDemo: boolean;
+    };
+    expect(before.counts.checks).toBe(5);
+    expect(before.spanIndicator.receiving).toBe(false);
+    expect(before.events.map((e) => e.kind)).toContain('hunt-started');
+    expect(before.publicDemo).toBe(false);
+
+    const stored = await fetch(`${base}/v1/traces`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: encodeSpans([SPAN], 'json') as string,
+    });
+    expect(stored.status).toBe(200);
+    await stored.text();
+    // The memo is set when the receiver reports the stored spans, then the 500 ms snapshot cache expires.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const after = (await (await fetch(`${base}/site-api/v1/lab`)).json()) as { spanIndicator: { receiving: boolean } };
+    expect(after.spanIndicator.receiving).toBe(true);
+
+    const faults = await fetch(`${base}/site-api/v1/faults`);
+    expect(faults.status).toBe(404);
+    await faults.text();
+    const api = await fetch(`${base}/api/v1/checks`);
+    expect(api.status).toBe(503);
+    await api.text();
+    expect(log.lines.some((l) => l.includes('site config: site on, public demo off'))).toBe(true);
+  });
+
+  it('under Public_Demo turns every fault off at start-up and what it turned on at close, never logging the token (12.4, 12.6, 2.5)', async () => {
+    const shop = await fakeShop();
+    const { specsDir, bindingsFile, dbPath } = fixtureWorkspace();
+    const log = capturingLogger();
+    const site = siteConfig({ publicDemo: true, shopUrl: shop.url, shopAdminToken: SHOP_TOKEN });
+    const hunt = await startHuntServer(config({ specsDir, bindingsFile, dbPath, site }), log, {
+      assetsDir: join(tempDir(), 'no-assets'),
+    });
+    const base = `http://127.0.0.1:${hunt.port}`;
+
+    expect(shop.requests.map((r) => `${r.method} ${r.url} ${r.body}`).sort()).toEqual([
+      'PUT /admin/faults/payment-failure {"enabled":false}',
+      'PUT /admin/faults/skip-email {"enabled":false}',
+      'PUT /admin/faults/slow-db {"enabled":false}',
+    ]);
+    expect(shop.requests.every((r) => r.authorization === `Bearer ${SHOP_TOKEN}`)).toBe(true);
+
+    const on = await fetch(`${base}/site-api/v1/faults/slow-db`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"enabled": true}',
+    });
+    expect(on.status).toBe(200);
+    const onBody = await on.text();
+    expect(onBody).not.toContain(SHOP_TOKEN);
+    const lab = await (await fetch(`${base}/site-api/v1/lab`)).text();
+    expect(lab).not.toContain(SHOP_TOKEN);
+    expect(JSON.parse(lab)).toMatchObject({ publicDemo: true });
+
+    shop.requests.length = 0;
+    await hunt.close();
+    expect(shop.requests.map((r) => `${r.method} ${r.url} ${r.body}`)).toEqual([
+      'PUT /admin/faults/slow-db {"enabled":false}',
+    ]);
+    expect(log.lines.some((l) => l.includes('shop admin token: set'))).toBe(true);
+    expect(log.lines.filter((l) => l.includes(SHOP_TOKEN))).toEqual([]);
+  });
+
+  it('logs the start-up turn-off failures and still starts when the shop is unreachable', async () => {
+    const shop = await fakeShop();
+    await new Promise((resolve) => shop.server.close(resolve));
+    servers.splice(servers.indexOf(shop.server), 1);
+    const { specsDir, bindingsFile, dbPath } = fixtureWorkspace();
+    const log = capturingLogger();
+    const site = siteConfig({ publicDemo: true, shopUrl: shop.url, shopAdminToken: SHOP_TOKEN });
+    const hunt = await startHuntServer(config({ specsDir, bindingsFile, dbPath, site }), log, {
+      assetsDir: join(tempDir(), 'no-assets'),
+    });
+    running.push(hunt);
+    expect(hunt.server.listening).toBe(true);
+    expect(log.lines.filter((l) => l.includes('start-up turn-off of')).length).toBe(3);
+    expect(log.lines.filter((l) => l.includes(SHOP_TOKEN))).toEqual([]);
   });
 });

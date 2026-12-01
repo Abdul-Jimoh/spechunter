@@ -17,6 +17,13 @@ import type { Requirement } from './ears/types.js';
 import { createRunner, DEFAULT_LOOKBACK_MS, DEFAULT_SETTLE_MS, type HuntRunner } from './evaluator/runner.js';
 import type { Logger } from './logger.js';
 import { createReceiver } from './otlp/receiver.js';
+import { readSiteConfig, siteConfigLine, type SiteConfig } from './site/config.js';
+import { createFaultProxy, FAULT_MAP_FILE, loadFaultMap, type FaultProxy } from './site/faults.js';
+import { cachedLabSnapshot, type FaultMap } from './site/lab.js';
+import { createSiteListener } from './site/listener.js';
+import { defaultAssetsDir } from './site/static.js';
+import { createRenderLimiter, createSiteViewsListener, type SiteViewsDeps } from './site/views.js';
+import { specNameOf } from './spec-name.js';
 import { defaultDbPath, openHuntStore, type HuntStore } from './store/store.js';
 
 export interface HuntServerConfig {
@@ -35,6 +42,8 @@ export interface HuntServerConfig {
   bugfixDir: string;
   /** Unset when `SPECHUNTER_REPO_DIR` is unset or empty. */
   repoDir?: string;
+  /** From `readSiteConfig`; unset means the Site and Public_Demo are both off. */
+  site?: SiteConfig;
 }
 
 export interface ConfigError {
@@ -257,8 +266,12 @@ export function loadChecks(
 }
 
 export interface StartOptions {
-  /** Clock for the runner; tests fix it. */
+  /** Clock for the runner, the Site_Events and the Site; tests fix it. */
   now?: () => number;
+  /** Default `dist/site-assets/`. */
+  assetsDir?: string;
+  /** Default `demo/shop/fault-map.json` under SpecHunter's root. */
+  faultMapFile?: string;
 }
 
 export interface RunningHunt {
@@ -280,6 +293,21 @@ function messageOf(error: unknown): string {
 
 function listRecursive(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' });
+}
+
+function huntedSpecNames(files: readonly string[]): string[] {
+  return [...new Set(files.map(specNameOf).filter((n): n is string => n !== undefined))].sort();
+}
+
+/** The Fault_Map is required under Public_Demo; otherwise a missing one only leaves out the Time_To_Open figures. */
+function readFaultMap(file: string, required: boolean, log: Logger): FaultMap | undefined {
+  try {
+    return loadFaultMap(file);
+  } catch (error) {
+    if (required) throw new Error(`cannot load fault map ${file}: ${messageOf(error)}`);
+    log.error(`cannot load fault map ${file}: ${messageOf(error)}; the Lab shows no time-to-open figures`);
+    return undefined;
+  }
 }
 
 /** Rejects with a readable message on start-up errors; never exits the process. */
@@ -316,7 +344,29 @@ export async function startHuntServer(
   log.info(loaded.summary);
   for (const line of loaded.errorLines) log.error(line);
 
+  const site = config.site;
+  if (site !== undefined) log.info(siteConfigLine(site));
+  const siteOn = site?.site === true;
+  const publicDemo = site?.publicDemo === true;
+  if (publicDemo && site?.shopAdminToken === undefined) {
+    throw new Error('SPECHUNTER_PUBLIC_DEMO is 1 but SPECHUNTER_SHOP_ADMIN_TOKEN is not set');
+  }
+  const faultMap =
+    siteOn || publicDemo
+      ? readFaultMap(options.faultMapFile ?? join(findSpechunterRoot(), FAULT_MAP_FILE), publicDemo, log)
+      : undefined;
+
+  const now = options.now ?? Date.now;
   const store = openHuntStore(config.dbPath);
+  try {
+    store.recordSiteEvent('hunt-started', now(), {
+      checkCount: loaded.checks.length,
+      specNames: huntedSpecNames(loaded.files),
+    });
+  } catch (error) {
+    store.close();
+    throw new Error(`cannot record the hunt-started event in ${config.dbPath}: ${messageOf(error)}`);
+  }
   const runnerOptions: Parameters<typeof createRunner>[0] = {
     store,
     settleMs: config.settleMs,
@@ -325,14 +375,16 @@ export async function startHuntServer(
   };
   if (options.now !== undefined) runnerOptions.now = options.now;
   let closing = false;
+  // The Hunt_API, the Site_Views and Auto_Bugfix all read through these.
+  const shared = { reader: store.reader, heldChecks: () => loaded.checks, cwd: process.cwd() };
   let autoBugfix: AutoBugfix | undefined;
   if (config.bugfixOnOpen) {
     const autoOptions: AutoBugfixOptions = {
       source: viewReportSource(() => ({
-        reader: store.reader,
-        held: heldIndex(loaded.checks),
-        cwd: process.cwd(),
-        checks: loaded.checks,
+        reader: shared.reader,
+        held: heldIndex(shared.heldChecks()),
+        cwd: shared.cwd,
+        checks: shared.heldChecks(),
       })),
       bugfixDir: config.bugfixDir,
       log,
@@ -345,24 +397,65 @@ export async function startHuntServer(
     };
   }
   const runner = createRunner(runnerOptions);
+  // The Span_Indicator's memo: when the receiver last stored a span (interface 4.9).
+  let lastStoredAt: number | undefined;
   const receiverOptions: Parameters<typeof createReceiver>[0] = {
     store,
     // A request finishing during shutdown must not queue work against a closed store.
     onStored: (names) => {
+      lastStoredAt = now();
       if (!closing) runner.spansStored(names);
     },
     log,
   };
   if (config.ingestToken !== undefined) receiverOptions.ingestToken = config.ingestToken;
-  const apiDeps: ApiDeps = {
-    reader: store.reader,
-    heldChecks: () => loaded.checks,
-    cwd: process.cwd(),
-    log,
-  };
+  const apiDeps: ApiDeps = { ...shared, log };
   if (config.apiToken !== undefined) apiDeps.apiToken = config.apiToken;
+
+  let faultProxy: FaultProxy | undefined;
+  if (publicDemo && site?.shopAdminToken !== undefined && faultMap !== undefined) {
+    faultProxy = createFaultProxy(
+      { shopUrl: site.shopUrl, shopAdminToken: site.shopAdminToken, faultMap },
+      { store, log, now },
+    );
+  }
+
+  let siteListener: ReturnType<typeof createSiteListener> | undefined;
+  if (site !== undefined && siteOn) {
+    const labDeps = {
+      ...shared,
+      store,
+      load: loaded,
+      publicDemo,
+      lastSpanTime: () => lastStoredAt,
+      ...(faultMap !== undefined && { faultMap }),
+    };
+    const viewsDeps: SiteViewsDeps = {
+      ...labDeps,
+      lab: cachedLabSnapshot(labDeps, now),
+      links: {
+        ...(site.githubUrl !== undefined && { githubUrl: site.githubUrl }),
+        ...(site.videoUrl !== undefined && { videoUrl: site.videoUrl }),
+      },
+      renderLimiter: createRenderLimiter(now),
+      trustProxy: site.trustProxy,
+      log,
+      ...(config.repoDir !== undefined && { repoDir: config.repoDir }),
+      ...(faultProxy !== undefined && { faults: faultProxy }),
+    };
+    siteListener = createSiteListener({
+      assetsDir: options.assetsDir ?? defaultAssetsDir(),
+      log,
+      views: createSiteViewsListener(viewsDeps),
+    });
+  }
+
   const server = createServer(
-    createHuntListener({ receiver: createReceiver(receiverOptions), api: createApiListener(apiDeps) }),
+    createHuntListener({
+      receiver: createReceiver(receiverOptions),
+      api: createApiListener(apiDeps),
+      ...(siteListener !== undefined && { site: siteListener }),
+    }),
   );
 
   try {
@@ -383,16 +476,22 @@ export async function startHuntServer(
 
   const port = (server.address() as AddressInfo).port;
   log.info(`hunt listening on ${config.host}:${port}`);
+  if (siteOn) log.info(`site at http://${config.host}:${port}/`);
+
+  // A fault left on by a stopped process must not stay on (interface 12.4); failures are logged, not fatal.
+  if (faultProxy !== undefined) await faultProxy.resetAll();
 
   let closed: Promise<void> | undefined;
   const close = (): Promise<void> => {
     closed ??= new Promise<void>((resolve) => {
       closing = true;
+      // Turns off what the proxy turned on (interface 12.6) while the server drains.
+      const faultsOff = faultProxy?.shutdown() ?? Promise.resolve();
       // Waiting for in-flight requests keeps insertSpans from hitting a closed store.
       server.close(() => {
         runner.stop();
         // Queued jobs read the store, so it stays open until they finish.
-        void (autoBugfix?.idle() ?? Promise.resolve()).then(() => {
+        void Promise.all([autoBugfix?.idle(), faultsOff]).then(() => {
           store.close();
           resolve();
         });
@@ -412,10 +511,15 @@ async function main(): Promise<void> {
     console.error(config.message);
     process.exit(1);
   }
+  const site = readSiteConfig(process.env);
+  if ('type' in site) {
+    console.error(site.message);
+    process.exit(1);
+  }
 
   let hunt: RunningHunt;
   try {
-    hunt = await startHuntServer(config);
+    hunt = await startHuntServer({ ...config, site });
   } catch (error) {
     console.error(messageOf(error));
     process.exit(1);

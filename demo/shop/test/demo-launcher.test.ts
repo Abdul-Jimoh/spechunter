@@ -69,6 +69,44 @@ describe('buildChildSpecs', () => {
     }
   });
 
+  it('starts the hunt server with the Site on and Public_Demo off by default (24.4)', () => {
+    const hunt = byName(buildChildSpecs(parent, paths), 'hunt');
+    expect(hunt.env.SPECHUNTER_SITE).toBe('1');
+    for (const name of ['SPECHUNTER_PUBLIC_DEMO', 'SPECHUNTER_SHOP_URL', 'SPECHUNTER_SHOP_ADMIN_TOKEN']) {
+      expect(hunt.env).not.toHaveProperty(name);
+    }
+  });
+
+  it('passes the admin token to the hunt server only when the launcher has SPECHUNTER_PUBLIC_DEMO=1 (24.4)', () => {
+    for (const value of [undefined, '', '0', 'true', ' 1']) {
+      const hunt = byName(buildChildSpecs({ ...parent, SPECHUNTER_PUBLIC_DEMO: value }, paths), 'hunt');
+      expect(Object.values(hunt.env)).not.toContain(TOKEN);
+      expect(hunt.env).not.toHaveProperty('SPECHUNTER_PUBLIC_DEMO');
+    }
+
+    const specs = buildChildSpecs({ ...parent, SPECHUNTER_PUBLIC_DEMO: '1' }, paths);
+    expect(byName(specs, 'hunt').env).toMatchObject({
+      SPECHUNTER_SITE: '1',
+      SPECHUNTER_PUBLIC_DEMO: '1',
+      SPECHUNTER_SHOP_URL: 'http://127.0.0.1:3000',
+      SPECHUNTER_SHOP_ADMIN_TOKEN: TOKEN,
+    });
+    expect(byName(specs, 'hunt').env).not.toHaveProperty('SHOP_ADMIN_TOKEN');
+    expect(byName(specs, 'shop').env.SHOP_ADMIN_TOKEN).toBe(TOKEN);
+    expect(Object.values(byName(specs, 'traffic').env)).not.toContain(TOKEN);
+  });
+
+  it('gives the hunt server no shop admin token under Public_Demo when SHOP_ADMIN_TOKEN is unset or empty', () => {
+    for (const env of [
+      { PATH: '/usr/bin', SPECHUNTER_PUBLIC_DEMO: '1' },
+      { PATH: '/usr/bin', SPECHUNTER_PUBLIC_DEMO: '1', SHOP_ADMIN_TOKEN: '' },
+    ]) {
+      const hunt = byName(buildChildSpecs(env, paths), 'hunt');
+      expect(hunt.env.SPECHUNTER_PUBLIC_DEMO).toBe('1');
+      expect(hunt.env).not.toHaveProperty('SPECHUNTER_SHOP_ADMIN_TOKEN');
+    }
+  });
+
   it('gives the shop no token when it is unset or empty', () => {
     for (const env of [{ PATH: '/usr/bin' }, { PATH: '/usr/bin', SHOP_ADMIN_TOKEN: '' }]) {
       expect(byName(buildChildSpecs(env, paths), 'shop').env).not.toHaveProperty('SHOP_ADMIN_TOKEN');
@@ -85,6 +123,20 @@ describe('startupMessages', () => {
       expect(line).not.toContain(TOKEN);
       expect(line).not.toContain(API_TOKEN);
     }
+  });
+
+  it('says whether Public_Demo is on, never with a token (24.4)', () => {
+    expect(startupMessages(parent).join('\n')).toContain('Public demo is off');
+
+    const on = startupMessages({ ...parent, SPECHUNTER_PUBLIC_DEMO: '1' });
+    expect(on.join('\n')).toContain('Public demo is on');
+    for (const line of on) {
+      expect(line).not.toContain(TOKEN);
+      expect(line).not.toContain(API_TOKEN);
+    }
+
+    const noToken = startupMessages({ PATH: '/usr/bin', SPECHUNTER_PUBLIC_DEMO: '1' }).join('\n');
+    expect(noToken).toContain('SHOP_ADMIN_TOKEN is not set, so the hunt server will refuse to start');
   });
 
   it('says the Hunt API is disabled and how to enable it when no API token is set', () => {
