@@ -36,6 +36,7 @@ export { parseRequirements, parseRequirementStatement } from './ears/parser.js';
 export { prettyPrint, prettyPrintAll } from './ears/pretty-printer.js';
 export { loadBindings, resolveBinding } from './checks/bindings.js';
 export { compileRequirements, classifyRequirement } from './checks/compiler.js';
+export { CHECK_SHAPES } from './checks/shapes.js';
 export { serializeCheck, deserializeCheck } from './checks/serializer.js';
 export { evaluate, isErrorSpan } from './evaluator/reference.js';
 export { mapExport } from './otlp/mapper.js';

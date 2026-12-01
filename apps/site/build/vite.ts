@@ -1,4 +1,4 @@
-import { cpSync, existsSync, readdirSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { InlineConfig, Plugin } from 'vite';
@@ -65,13 +65,41 @@ function vendoredFonts(root: string, outDir: string): Plugin {
   };
 }
 
-export function siteViteConfig(outDir: string = DEFAULT_OUT_DIR, root: string = SITE_ROOT): InlineConfig {
+/** The Site_Facts file the facts step (`build/facts.ts`) writes before Vite runs; git-ignored under `dist/`. */
+export const DEFAULT_FACTS_PATH = join(SITE_ROOT, '..', '..', 'dist', 'site-facts.json');
+const FACTS_ID = 'virtual:site-facts';
+
+/**
+ * Serves the Site_Facts to the pages as `import facts from 'virtual:site-facts'` and writes them into the
+ * Site_Assets as `site-facts.json` (interface 16.1). A page importing them fails the build when the step has not run.
+ */
+function siteFacts(factsPath: string): Plugin {
+  return {
+    name: 'spechunter-site-facts',
+    resolveId: (id) => (id === FACTS_ID ? `\0${FACTS_ID}` : undefined),
+    load(id) {
+      if (id !== `\0${FACTS_ID}`) return undefined;
+      if (!existsSync(factsPath)) throw new Error(`Site_Facts missing at ${factsPath}: run npm run build:site`);
+      this.addWatchFile(factsPath);
+      return `export default ${readFileSync(factsPath, 'utf8')};`;
+    },
+    generateBundle() {
+      if (existsSync(factsPath)) this.emitFile({ type: 'asset', fileName: 'site-facts.json', source: readFileSync(factsPath, 'utf8') });
+    },
+  };
+}
+
+export function siteViteConfig(
+  outDir: string = DEFAULT_OUT_DIR,
+  root: string = SITE_ROOT,
+  factsPath: string = DEFAULT_FACTS_PATH,
+): InlineConfig {
   return {
     configFile: false,
     root,
     base: '/',
     publicDir: false,
-    plugins: [siteShell(root), vendoredFonts(root, outDir)],
+    plugins: [siteShell(root), vendoredFonts(root, outDir), siteFacts(factsPath)],
     build: {
       outDir,
       emptyOutDir: true,
