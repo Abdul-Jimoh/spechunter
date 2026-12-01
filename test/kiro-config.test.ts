@@ -151,15 +151,20 @@ describe('Docs_Refresh_Command', () => {
       'Layout',
       'Change only the files listed at the top',
       'list of each change made',
+      'docs/guide/',
+      'docs/guide/manifest.json',
     ]) {
       expect(docsRefresh, name).toContain(name);
     }
   });
 
   it('names no git-ignored path and no private file', () => {
-    for (const name of ['CLAUDE.md', '.claude', 'docs/']) {
+    for (const name of ['CLAUDE.md', '.claude', 'docs/progress']) {
       expect(docsRefresh.toLowerCase()).not.toContain(name.toLowerCase());
     }
+    // The Docs_Folder is the only docs/ path it may name (interface 18.8).
+    const docsPaths = [...docsRefresh.matchAll(/docs\/[^\s`'"),]*/g)].map((match) => match[0]);
+    for (const path of docsPaths) expect(path, path).toMatch(/^docs\/guide(\/|\/manifest\.json)?$/);
     const tokens = pathTokens(docsRefresh);
     expect(tokens).toContain('.kiro/steering/tech.md');
     const result = spawnSync('git', ['check-ignore', '--no-index', '--stdin'], {

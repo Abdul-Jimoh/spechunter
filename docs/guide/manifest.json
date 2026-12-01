@@ -1,0 +1,24 @@
+{
+  "pages": [
+    { "slug": "quickstart", "title": "Quickstart", "file": "quickstart.md", "group": "Start" },
+    { "slug": "how-checks-are-made", "title": "How checks are made", "file": "how-checks-are-made.md", "group": "Start" },
+    {
+      "slug": "writing-watchable-requirements",
+      "title": "Writing watchable requirements",
+      "file": "writing-watchable-requirements.md",
+      "group": "Start"
+    },
+    { "slug": "send-traces", "title": "Send traces (OTLP)", "file": "send-traces.md", "group": "Connect" },
+    { "slug": "bindings-file", "title": "Bindings file", "file": "bindings-file.md", "group": "Connect" },
+    { "slug": "mcp-server", "title": "MCP server for Kiro", "file": "mcp-server.md", "group": "Connect" },
+    { "slug": "hunt-api", "title": "Hunt API", "file": "hunt-api.md", "group": "Reference" },
+    { "slug": "bugfix-spec-format", "title": "Bugfix spec format", "file": "bugfix-spec-format.md", "group": "Reference" },
+    {
+      "slug": "environment-variables",
+      "title": "Environment variables",
+      "file": "environment-variables.md",
+      "group": "Reference"
+    },
+    { "slug": "security-model", "title": "Security model", "file": "security-model.md", "group": "Reference" }
+  ]
+}

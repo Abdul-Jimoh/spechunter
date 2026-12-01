@@ -5,8 +5,9 @@ inclusion: manual
 # Refresh the public docs
 
 Compare these files with the current code and update only what differs:
-`.kiro/steering/product.md`, `.kiro/steering/tech.md`, `.kiro/steering/structure.md` and every committed `README.md`
-(list them with `git ls-files README.md '**/README.md'`).
+`.kiro/steering/product.md`, `.kiro/steering/tech.md`, `.kiro/steering/structure.md`, every committed `README.md`
+(list them with `git ls-files README.md '**/README.md'`) and the docs pages in `docs/guide/` with their
+`docs/guide/manifest.json` (list them with `git ls-files docs/guide`).
 
 ## 1. Gather the facts from the code
 
@@ -27,6 +28,10 @@ Compare these files with the current code and update only what differs:
 - **Layout** block of `.kiro/steering/structure.md`: every listed directory and file exists, entries marked
   `(planned)` that now exist lose the mark, and new directories are added with a one-line description.
 - Each committed `README.md`: every command, variable and path it mentions still exists and behaves as described.
+- Each page in `docs/guide/`: every command, variable, path and route it mentions still exists and behaves as
+  described; the Environment variables page has one row per variable the programs read; the Hunt API page lists
+  every Hunt API and Site views route with its query parameters; every page is named once in
+  `docs/guide/manifest.json`. Run `npm test`, whose docs test checks the names and routes.
 
 ## 3. Edit
 

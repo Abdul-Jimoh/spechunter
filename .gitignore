@@ -16,5 +16,7 @@ dist/
 !test/fixtures/bugfix-golden/*/*.md
 !proto/README.md
 !demo/shop/README.md
+!docs/guide/*.md
+!docs/guide/manifest.json
 demo/shop/var/
 var/
