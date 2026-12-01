@@ -19,6 +19,7 @@ import {
 import type { Logger } from '../src/logger.js';
 import { encodeSpans } from '../src/otlp/encoder.js';
 import type { SiteConfig } from '../src/site/config.js';
+import { openHuntStore } from '../src/store/store.js';
 
 const FIXTURE_REQUIREMENTS = new URL('./fixtures/requirements.md', import.meta.url);
 const FIXTURE_BINDINGS = new URL('./fixtures/bindings.json', import.meta.url);
@@ -443,6 +444,35 @@ describe('startHuntServer with the Site', () => {
     ]);
     expect(log.lines.some((l) => l.includes('shop admin token: set'))).toBe(true);
     expect(log.lines.filter((l) => l.includes(SHOP_TOKEN))).toEqual([]);
+  });
+  it('closes a fault-on left by a stopped run with a start-up fault-off, so it pairs with no later Violation (6.3)', async () => {
+    const shop = await fakeShop();
+    const { specsDir, bindingsFile, dbPath } = fixtureWorkspace();
+    const site = siteConfig({ publicDemo: true, shopUrl: shop.url, shopAdminToken: SHOP_TOKEN });
+    let t = 1_700_000_000_000;
+    const now = (): number => t;
+    // A run that turned payment-failure on and then stopped without its shutdown turn-off.
+    const stopped = openHuntStore(dbPath);
+    stopped.recordSiteEvent('fault-on', t, { faultName: 'payment-failure' });
+    stopped.close();
+    t += 60_000;
+    const hunt = await startHuntServer(config({ specsDir, bindingsFile, dbPath, site }), capturingLogger(), {
+      assetsDir: join(tempDir(), 'no-assets'),
+      now,
+    });
+    running.push(hunt);
+    const offs = hunt.store.reader.recentSiteEvents(20).filter((e) => e.kind === 'fault-off');
+    expect(offs.map((e) => ('faultName' in e.data ? e.data.faultName : '')).sort()).toEqual(
+      ['payment-failure', 'skip-email', 'slow-db'],
+    );
+    const checkId = hunt.checks[0]!.id;
+    hunt.store.applyEvaluation(checkId, t + 15_000, 'violation', {
+      kind: 'open',
+      reason: 'later violation',
+      traceIds: [],
+      spanKeys: [],
+    });
+    expect(hunt.store.reader.timeToOpenSamples('payment-failure', checkId, 20)).toEqual([]);
   });
 
   it('logs the start-up turn-off failures and still starts when the shop is unreachable', async () => {

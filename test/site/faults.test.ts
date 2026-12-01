@@ -376,6 +376,7 @@ describe('Start-up and shutdown', () => {
       FAULT_NAMES.map((n) => [`/admin/faults/${n}`, '{"enabled":false}']).sort(),
     );
     expect(Object.values(shop.state)).toEqual([false, false, false]);
+    expect(events().map(([kind, name]) => `${kind} ${name}`).sort()).toEqual(FAULT_NAMES.map((n) => `fault-off ${n}`).sort());
   });
 
   it('resetAll reports and logs the faults it could not turn off', async () => {
@@ -383,6 +384,7 @@ describe('Start-up and shutdown', () => {
     const result = await proxy().resetAll();
     expect(result.failed.sort()).toEqual([...FAULT_NAMES].sort());
     expect(logs.filter((l) => l.includes('start-up turn-off'))).toHaveLength(3);
+    expect(events()).toEqual([]);
   });
 
   it('shutdown turns off once each fault it turned on that is still on, and cancels the timers', async () => {
@@ -395,6 +397,20 @@ describe('Start-up and shutdown', () => {
     await p.shutdown();
     expect(shop.puts().slice(before).map((c) => [c.path, c.body])).toEqual([['/admin/faults/slow-db', '{"enabled":false}']]);
     expect(clock.pending()).toBe(0);
+    expect(events()).toEqual([
+      ['fault-on', 'slow-db'],
+      ['fault-on', 'payment-failure'],
+      ['fault-off', 'payment-failure'],
+      ['fault-off', 'slow-db'],
+    ]);
+  });
+  it('shutdown records no fault-off for a fault the shop did not turn off', async () => {
+    const p = proxy();
+    await p.answer(post('slow-db', ON));
+    shop.mode = 'error';
+    await p.shutdown();
+    expect(events()).toEqual([['fault-on', 'slow-db']]);
+    expect(logs.some((l) => l.includes('shutdown turn-off of slow-db failed'))).toBe(true);
   });
 });
 

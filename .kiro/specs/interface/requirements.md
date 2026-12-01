@@ -183,7 +183,7 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting and depl
 
 1. THE Events_Feed SHALL list only events of the Event_Kinds, each with its time and its fields
 2. WHEN the Hunt_Server starts, THE Hunt_Server SHALL record a `hunt-started` Site_Event with the number of Held_Checks and the hunted Spec_Names
-3. WHEN the Fault_Proxy turns a fault on or off at a visitor's request, THE Fault_Proxy SHALL record a `fault-on` or `fault-off` Site_Event with the Fault_Name
+3. WHEN the Fault_Proxy turns a fault on or off at a visitor's request, at start-up or at shutdown, THE Fault_Proxy SHALL record a `fault-on` or `fault-off` Site_Event with the Fault_Name
 4. WHEN the Fault_Proxy turns a fault off after the Fault_Hold, THE Fault_Proxy SHALL record a `fault-auto-off` Site_Event with the Fault_Name
 5. THE Events_Feed SHALL take `violation-opened` and `violation-closed` events from the `violations` table, with the Violation_Id and Criterion_Number
 6. THE Events_Feed SHALL leave out fault changes made directly on the Demo_Shop admin endpoint, because the Hunt_Server has no record of them, and THE For judges page SHALL say so beside the fault switches

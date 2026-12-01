@@ -132,9 +132,15 @@ export interface FaultResponse {
 
 export interface FaultProxy {
   answer(req: FaultRequest): Promise<FaultResponse>;
-  /** Turns every Fault_Name off on the shop, for start-up (interface 12.4). */
+  /**
+   * Turns every Fault_Name off on the shop, for start-up (interface 12.4), recording `fault-off` for each one the
+   * shop reports off, so a `fault-on` left by a stopped run pairs with no later Violation (interface 6.3).
+   */
   resetAll(): Promise<{ failed: FaultName[] }>;
-  /** Cancels every pending turn-off and tries once to turn off each fault this proxy turned on (interface 12.6). */
+  /**
+   * Cancels every pending turn-off and tries once to turn off each fault this proxy turned on (interface 12.6),
+   * recording `fault-off` for each one the shop reports off (interface 6.3).
+   */
   shutdown(): Promise<void>;
 }
 
@@ -371,7 +377,10 @@ export function createFaultProxy(config: FaultProxyConfig, deps: FaultProxyDeps)
     const failed: FaultName[] = [];
     results.forEach((result, i) => {
       const name = FAULT_NAMES[i]!;
-      if (result.status === 'fulfilled' && !result.value[name]) return;
+      if (result.status === 'fulfilled' && !result.value[name]) {
+        record('fault-off', name);
+        return;
+      }
       failed.push(name);
       const why = result.status === 'rejected' ? errorText(result.reason) : 'shop still reports the fault on';
       deps.log.error(`fault proxy: start-up turn-off of ${name} failed: ${why}`);
@@ -385,11 +394,15 @@ export function createFaultProxy(config: FaultProxyConfig, deps: FaultProxyDeps)
     for (const [, hold] of held) scheduler.clearTimeout(hold.handle);
     holds.clear();
     await Promise.allSettled(
-      held.map(([name]) =>
-        putShop(name, false).catch((error: unknown) => {
+      held.map(async ([name]) => {
+        try {
+          const state = await putShop(name, false);
+          if (state[name]) throw new Error('shop still reports the fault on');
+          record('fault-off', name);
+        } catch (error) {
           deps.log.error(`fault proxy: shutdown turn-off of ${name} failed: ${errorText(error)}`);
-        }),
-      ),
+        }
+      }),
     );
   }
 

@@ -180,7 +180,7 @@ CREATE TABLE IF NOT EXISTS site_events (
 CREATE INDEX IF NOT EXISTS site_events_by_id ON site_events (id);
 ```
 
-`violation-opened`/`violation-closed` are **not** stored here; the Events_Feed reads them from the `violations` table and merges with `site_events`, newest first, keeping the 20 newest of all kinds (6.1, 6.5, 6.7 — a `recordSiteEvent` trims to the 1000 newest `site_events`). The Hunt_Server records `hunt-started` at start-up (6.2). The Fault_Proxy records the fault events (6.3, 6.4). Faults set directly on the shop admin endpoint are not recorded (the server never sees them); the For judges page says so (6.6).
+`violation-opened`/`violation-closed` are **not** stored here; the Events_Feed reads them from the `violations` table and merges with `site_events`, newest first, keeping the 20 newest of all kinds (6.1, 6.5, 6.7 — a `recordSiteEvent` trims to the 1000 newest `site_events`). The Hunt_Server records `hunt-started` at start-up (6.2). The Fault_Proxy records the fault events (6.3, 6.4), including a `fault-off` for each fault the shop reports off after the start-up turn-off (12.4) and the shutdown turn-off (12.6); the start-up ones close any `fault-on` left by a stopped run, so it pairs with no later Violation for Time_To_Open. Faults set directly on the shop admin endpoint are not recorded (the server never sees them); the For judges page says so (6.6).
 
 Reader additions: `recordSiteEvent`, `recentSiteEvents(limit)`, `recentViolationEvents(limit)`, and a `faultOnEvents`/first-open join for Time_To_Open (14.5, 15.3). Keep these as small prepared statements like the rest of `reader.ts`.
 
