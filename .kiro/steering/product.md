@@ -46,4 +46,15 @@ Update this section as phases land.
   from Open Prices. It has three fault switches (`slow-db`, `payment-failure`, `skip-email`), one for each check
   shape, and a traffic generator. `npm run demo` starts the hunt server, shop and traffic together. An end-to-end
   test turns each fault on and off and checks that the matching violation opens and then closes.
-- **Not built yet:** the bugfix-spec writer, the MCP server, the GitHub connection and the dashboard.
+- **Landed: Hunt API.** The hunt server serves read-only JSON routes for checks, violations, violation evidence and
+  traces on its OTLP port, behind the bearer token `SPECHUNTER_API_TOKEN`.
+- **Landed: bugfix-spec writer.** For a violation it writes a Kiro bugfix spec (`bugfix.md` and `.config.kiro`) with
+  the requirement, the evidence traces and a suspected area found by searching the monitored code. It runs from
+  `npm run bugfix -- <id>`, from the MCP tool `write_bugfix_spec`, and automatically for each violation as it opens
+  when `SPECHUNTER_BUGFIX_ON_OPEN=1`. Checked by hand with Kiro 1.5.49: Kiro accepted a written spec as a bugfix spec
+  (recorded in the root README).
+- **Landed: MCP server.** `.kiro/settings/mcp.json` registers it for Kiro, with tools to list checks and violations,
+  read a violation and a trace, and write a bugfix spec.
+- **Landed: Kiro automation.** A hook recompiles a requirements file and runs the parser and compiler tests when the
+  Kiro agent saves it, and the `/docs-refresh` command updates the public docs on request.
+- **Not built yet:** the GitHub connection and the dashboard.
