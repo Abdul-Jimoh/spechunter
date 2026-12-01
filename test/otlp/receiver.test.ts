@@ -10,6 +10,7 @@ import { decodeProtobufResponse, decodeProtobufStatus } from '../../src/otlp/pro
 import { DEFAULT_MAX_BODY_SIZE, createReceiver, type ReceiverOptions } from '../../src/otlp/receiver.js';
 import { openHuntStore, type HuntStore } from '../../src/store/store.js';
 import { createApiListener, createHuntListener } from '../../src/api/http.js';
+import { createSiteListener } from '../../src/site/listener.js';
 
 const JSON_TYPE = 'application/json';
 const PROTOBUF_TYPE = 'application/x-protobuf';
@@ -82,13 +83,14 @@ afterEach(() => {
   huntStore = undefined;
 });
 
-/** The receiver behind the shared-port dispatcher, as startHuntServer mounts it. */
-async function startHunt(): Promise<string> {
+/** The receiver behind the shared-port dispatcher, as startHuntServer mounts it; `site` mounts the Site part. */
+async function startHunt(site?: { assetsDir: string }): Promise<string> {
   const quiet = { info: () => {}, error: () => {} };
   huntStore = openHuntStore(':memory:');
   const listener = createHuntListener({
     receiver: createReceiver({ store: huntStore, onStored: () => {}, log: quiet }),
     api: createApiListener({ reader: huntStore.reader, heldChecks: () => [], apiToken: API_TOKEN, cwd: '/', log: quiet }),
+    ...(site !== undefined && { site: createSiteListener({ assetsDir: site.assetsDir, log: quiet }) }),
   });
   server = createServer(listener);
   await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
@@ -294,6 +296,17 @@ describe('OTLP_Receiver: rejected requests', () => {
     const res = await fetch(`${url}/api/v1/checks`, { headers: { authorization: `Bearer ${API_TOKEN}` } });
     expect(res.status).not.toBe(404);
     expect(res.status).toBe(200);
+  });
+
+  it('still answers 404 for another path and serves traces and the API with the Site mounted (2.6, as amended by interface 1.1, 1.4)', async () => {
+    const url = await startHunt({ assetsDir: '/nonexistent/spechunter-site-assets' });
+    const metrics = await fetch(`${url}/v1/metrics`, { method: 'POST', body: '{}', headers: { 'content-type': JSON_TYPE } });
+    expect(metrics.status).toBe(404);
+    const traces = await fetch(`${url}/v1/traces`, { method: 'POST', body: encodeSpans(spans, 'json'), headers: { 'content-type': JSON_TYPE } });
+    expect(traces.status).toBe(200);
+    const api = await fetch(`${url}/api/v1/checks`, { headers: { authorization: `Bearer ${API_TOKEN}` } });
+    expect(api.status).toBe(200);
+    expect((await fetch(`${url}/lab`)).status).toBe(503);
   });
 
   it('answers 405 with Allow: POST for another method (2.5)', async () => {

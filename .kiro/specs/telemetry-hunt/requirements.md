@@ -62,13 +62,13 @@ There is no separate streaming evaluator: the Reference_Evaluator defines check 
 3. IF a request body exceeds Max_Body_Size before or after decompression, THEN THE OTLP_Receiver SHALL stop reading the body and respond with status 413
 4. IF a request body fails to decode as an `ExportTraceServiceRequest` in the declared encoding, THEN THE OTLP_Receiver SHALL respond with status 400 and store no spans from the request
 5. IF a request to `/v1/traces` uses a method other than POST, THEN THE OTLP_Receiver SHALL respond with status 405
-6. IF a request targets a path other than `/v1/traces` or a Hunt_API path under `/api/v1/`, THEN THE OTLP_Receiver SHALL respond with status 404
+6. IF a request targets a path other than `/v1/traces`, a Hunt_API path under `/api/v1/` or, while the Site is served, a Site path of the interface spec, THEN THE OTLP_Receiver SHALL respond with status 404
 7. IF the Hunt_Store fails to store the spans of a valid request, THEN THE OTLP_Receiver SHALL respond with status 503 so that the exporter retries
 8. WHEN the OTLP_Receiver responds with status 400, 413 or 415, THE OTLP_Receiver SHALL send a body holding a `google.rpc.Status` message whose `message` field names the problem, encoded as protobuf for protobuf requests and as JSON otherwise
 9. WHERE an Ingest_Token is set, IF a request lacks an `Authorization` header equal to `Bearer ` followed by the Ingest_Token, THEN THE OTLP_Receiver SHALL respond with status 401 and store no spans from the request
 10. WHERE no Ingest_Token is set, THE OTLP_Receiver SHALL accept requests without an `Authorization` header
 
-Note on criterion 6: bugfix-and-mcp criterion 4.2 amended this criterion. It used to answer 404 for every path other than `/v1/traces`; the Hunt_API now shares the OTLP listener and port, so paths under `/api/v1/` are no longer answered with 404.
+Note on criterion 6: bugfix-and-mcp criterion 4.2 amended this criterion. It used to answer 404 for every path other than `/v1/traces`; the Hunt_API now shares the OTLP listener and port, so paths under `/api/v1/` are no longer answered with 404. Interface criteria 1.1 and 1.4 amended it again: when the Site_Flag is `1`, the Site's pages, static assets and `/site-api/v1/` views share the same listener, so those paths are no longer answered with 404 either; every other path still is, and with the Site_Flag unset nothing changes.
 
 ### Requirement 3: Map OTLP Spans to TraceSpans
 

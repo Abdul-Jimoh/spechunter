@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { tokenMatches } from '../../src/api/auth.js';
 import { createApiListener, createHuntListener } from '../../src/api/http.js';
 import type { ApiDeps } from '../../src/api/handler.js';
@@ -11,6 +14,8 @@ import { encodeSpans } from '../../src/otlp/encoder.js';
 import { createReceiver } from '../../src/otlp/receiver.js';
 import type { HuntReader } from '../../src/store/reader.js';
 import { openHuntStore, type HuntStore } from '../../src/store/store.js';
+import { SITE_CSP } from '../../src/site/headers.js';
+import { createSiteListener } from '../../src/site/listener.js';
 
 const API_TOKEN = 'http-test-api-token-7f2a';
 const INGEST_TOKEN = 'http-test-ingest-token-91c3';
@@ -81,6 +86,8 @@ interface HuntOptions {
   ingestToken?: string;
   held?: CompiledCheck[];
   reader?: HuntReader;
+  /** Mounts the Site part over this folder, as the hunt server does when the Site_Flag is `1`. */
+  siteAssetsDir?: string;
 }
 
 /** The receiver and the API on one http.Server, mounted as startHuntServer mounts them, with one capturing logger. */
@@ -100,6 +107,9 @@ async function startHunt(options: HuntOptions = {}): Promise<Hunt> {
       ...(options.ingestToken !== undefined && { ingestToken: options.ingestToken }),
     }),
     api: createApiListener(apiDeps),
+    ...(options.siteAssetsDir !== undefined && {
+      site: createSiteListener({ assetsDir: options.siteAssetsDir, log }),
+    }),
   });
   const server = createServer(listener);
   servers.push(server);
@@ -370,5 +380,87 @@ describe('Hunt_API over HTTP', () => {
       threshold: { shape: 'latency', maxMs: 2000, text: '2 seconds' },
       lineNumber: 12,
     });
+  });
+});
+
+const SITE_PATHS = [
+  '/',
+  '/lab',
+  '/autopsy',
+  '/autopsy/1',
+  '/judges',
+  '/docs',
+  '/docs/sending-traces',
+  '/assets/app.js',
+  '/site-api/v1/lab',
+  '/site-api/v1/config',
+];
+
+function expectSiteHeaders(res: Response, label: string): void {
+  expect(res.headers.get('content-security-policy'), label).toBe(SITE_CSP);
+  expect(res.headers.get('x-content-type-options'), label).toBe('nosniff');
+  expect(res.headers.get('referrer-policy'), label).toBe('no-referrer');
+}
+
+describe('Site routing on the shared listener', () => {
+  let assetsRoot: string;
+
+  beforeAll(() => {
+    assetsRoot = mkdtempSync(join(tmpdir(), 'spechunter-site-routing-'));
+    mkdirSync(join(assetsRoot, 'assets'));
+    writeFileSync(join(assetsRoot, 'lab.html'), '<h1>lab</h1>');
+    writeFileSync(join(assetsRoot, 'assets', 'app.js'), 'export {};');
+  });
+
+  afterAll(() => rmSync(assetsRoot, { recursive: true, force: true }));
+
+  it('answers 404 on every Site path when the Site part is absent (1.2)', async () => {
+    const hunt = await startHunt({ apiToken: API_TOKEN });
+    for (const path of SITE_PATHS) {
+      const res = await fetch(`${hunt.url}${path}`);
+      expect(res.status, path).toBe(404);
+      expect(await res.json()).toEqual({ error: { message: 'not found' } });
+      expect(res.headers.get('content-security-policy'), path).toBeNull();
+    }
+  });
+
+  it('logs npm run build:site and answers 503 for pages while traces and the API still work (1.3, 1.9)', async () => {
+    const hunt = await startHunt({ apiToken: API_TOKEN, siteAssetsDir: join(assetsRoot, 'missing') });
+    expect(hunt.logs.some((line) => line.includes('npm run build:site'))).toBe(true);
+    for (const path of ['/', '/lab', '/autopsy/1', '/judges', '/docs']) {
+      expect((await fetch(`${hunt.url}${path}`)).status, path).toBe(503);
+    }
+    expect((await postTraces(hunt.url)).status).toBe(200);
+    expect((await getApi(hunt.url, '/api/v1/checks')).status).toBe(200);
+    expect((await getApi(hunt.url, '/api/v1/checks', {})).status).toBe(401);
+  });
+
+  it('serves the Site with its headers on every answer and leaves the Hunt_API unchanged (1.1, 1.4, 1.7, 1.9)', async () => {
+    const hunt = await startHunt({ apiToken: API_TOKEN, siteAssetsDir: assetsRoot });
+    const answers: [string, RequestInit, number][] = [
+      ['/lab', {}, 200],
+      ['/assets/app.js', {}, 200],
+      ['/assets/app.js', { method: 'HEAD' }, 200],
+      ['/lab', { method: 'POST' }, 405],
+      ['/judges', {}, 503],
+      ['/nope', {}, 404],
+      ['/v1/metrics', { method: 'POST' }, 404],
+      ['/assets/%2e%2e/%2e%2e/etc/passwd', {}, 404],
+      ['/site-api/v1/lab', {}, 404],
+    ];
+    for (const [path, init, status] of answers) {
+      const res = await fetch(`${hunt.url}${path}`, init);
+      const label = `${init.method ?? 'GET'} ${path}`;
+      expect(res.status, label).toBe(status);
+      expectSiteHeaders(res, label);
+    }
+    expect(await (await fetch(`${hunt.url}/lab`)).text()).toBe('<h1>lab</h1>');
+
+    const api = await getApi(hunt.url, '/api/v1/checks');
+    expect(api.status).toBe(200);
+    expect(api.headers.get('content-security-policy')).toBeNull();
+    expect((await getApi(hunt.url, '/api/v1/checks', {})).status).toBe(401);
+    expect((await getApi(hunt.url, '/api/v1/checks', bearer(INGEST_TOKEN))).status).toBe(401);
+    expect((await postTraces(hunt.url)).status).toBe(200);
   });
 });

@@ -28,7 +28,7 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting and depl
 - **Unobservable_Reason**: The `reason` string the check compiler records for an unobservable requirement, shown verbatim
 - **Site**: The website of this spec: its pages, its static assets and its Site_Views
 - **Site_Source**: The Site's source folder `apps/site/`, built with Vite and TypeScript
-- **Site_Assets**: The static files the Site_Build writes to `dist/site/`
+- **Site_Assets**: The static files the Site_Build writes to `dist/site-assets/`; not `dist/site/`, where `tsc` writes the compiled server code of `src/site/`
 - **Site_Build**: The command `npm run build:site`, which builds the Site_Assets, including the Site_Facts and the rendered Docs_Pages
 - **Site_Flag**: The environment variable `SPECHUNTER_SITE`; the Site is served only when the Site_Flag is `1`
 - **Site_Page**: One of the five pages: Home at `/`, The Lab at `/lab`, Autopsy at `/autopsy` and `/autopsy/<Violation_Id>`, For judges at `/judges`, and Docs at `/docs` and `/docs/<slug>`

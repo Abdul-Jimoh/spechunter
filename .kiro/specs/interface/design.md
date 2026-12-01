@@ -33,7 +33,7 @@ The client uses `setInterval` with jitter avoided by a single in-flight guard; o
 - Fastest to ship and smallest bundle; no hydration model, no JSX build step beyond Vite's TS transform.
 - **Security fit.** Avoiding a framework keeps the rendering path explicit and auditable: every telemetry value goes through one `setText` helper (below). This is exactly what the containment property (10.7) needs to hold, and it keeps the CSP free of `unsafe-inline` and `unsafe-eval`.
 
-Vite builds multiple HTML entry points (one per page) into `dist/site/`. Docs pages are pre-rendered at build time to static HTML.
+Vite builds multiple HTML entry points (one per page) into `dist/site-assets/`. Docs pages are pre-rendered at build time to static HTML.
 
 ### The single escaping path
 
@@ -60,16 +60,16 @@ Telemetry values are contained twice over, and all rendering of them funnels thr
 - **GSAP + ScrollTrigger** for the Home motion (22.3–22.7). Confirmed free: since the GreenSock Standard "no charge" license (effective 30 April 2025, Webflow), the full library including ScrollTrigger is free for commercial use; AI-generated GSAP code is explicitly allowed. Source: [GSAP Standard License](https://gsap.com/community/standard-license/), [GSAP README](https://github.com/greensock/GSAP/blob/master/README.md). Content was rephrased for compliance with licensing restrictions. A short note goes in the Docs "Security model"/credits and the Site_Source.
 - **Lenis** (MIT) for Smooth_Scroll, loaded only on Home, For judges and Docs — never on The Lab or Autopsy (22.2). Disabled entirely under `prefers-reduced-motion` (22.8).
 - Both are vendored as npm dependencies of the `apps/site` build and bundled by Vite from the Site's own origin (no CDN), satisfying the same-origin rule (1.8).
-- **Fonts, self-hosted (all SIL OFL 1.1):** Inter and Inter Tight (OFL, rsms/Inter), and Geist Mono (OFL 1.1, Vercel; [npm @fontsource/geist-mono](https://www.npmjs.com/package/@fontsource/geist-mono), [CTAN geist-font](https://ctan.org/ctan-ann/id/avGldVHXzIWPnLsK@prptp)). The `.woff2` files are vendored under `apps/site/fonts/` with each family's `OFL.txt` beside it; the Site_Build copies them into `dist/site/fonts/` and the pages `@font-face` them from the Site's own origin with each licence file served alongside (21.4). Content was rephrased for compliance with licensing restrictions.
+- **Fonts, self-hosted (all SIL OFL 1.1):** Inter and Inter Tight (OFL, rsms/Inter), and Geist Mono (OFL 1.1, Vercel; [npm @fontsource/geist-mono](https://www.npmjs.com/package/@fontsource/geist-mono), [CTAN geist-font](https://ctan.org/ctan-ann/id/avGldVHXzIWPnLsK@prptp)). The `.woff2` files are vendored under `apps/site/fonts/` with each family's `OFL.txt` beside it; the Site_Build copies them into `dist/site-assets/fonts/` and the pages `@font-face` them from the Site's own origin with each licence file served alongside (21.4). Content was rephrased for compliance with licensing restrictions.
 
 ## Architecture
 
 ### Where code lives
 
 ```
-src/site/                         server side, compiled into dist/, loaded by hunt-server.ts
+src/site/                         server side, compiled into dist/site/, loaded by hunt-server.ts
   listener.ts    extend the shared listener: route Site_Pages, Site_Assets, /site-api/v1/*
-  static.ts      serve files under dist/site (path-safe, GET/HEAD, security headers)
+  static.ts      serve files under dist/site-assets (path-safe, GET/HEAD, security headers)
   headers.ts     CSP + nosniff + no-referrer + frame-ancestors for every Site response
   views.ts       Site_Views router (lab, requirements, violations, traces, bugfix, config, faults)
   lab.ts         Lab_Snapshot builder + Snapshot_TTL cache
@@ -78,7 +78,7 @@ src/site/                         server side, compiled into dist/, loaded by hu
   ratelimit.ts   per-address + global sliding-window limiter (shared by faults and spec render)
   archive.ts     Spec_Archive: minimal stored/deflate ZIP of a RenderedBugfixSpec (node:zlib)
   config.ts      read SPECHUNTER_SITE, PUBLIC_DEMO, SHOP_URL/ADMIN_TOKEN, TRUST_PROXY, SITE_* links
-apps/site/                        browser side, built by Vite into dist/site/
+apps/site/                        browser side, built by Vite into dist/site-assets/
   index.html lab.html autopsy.html judges.html docs/*            page entries
   src/                 router, page modules, render helpers (setText), poll loop, motion
   fonts/               vendored .woff2 + OFL.txt
@@ -113,7 +113,7 @@ flowchart TD
 `serveStatic(req, assetsDir)`:
 - GET/HEAD only; other methods → 405 (1.5).
 - Resolve the request path against `assetsDir`, reject any resolved path outside it (so `..`, encoded `..`, backslash or a symlink target outside the folder → 404) by comparing `realpathSync` of the resolved path with the folder prefix (1.6, 19.4).
-- If `dist/site/` is missing at start-up: log that `npm run build:site` has not run, keep the receiver/API alive, and answer Site_Page paths with 503 (1.3).
+- If `dist/site-assets/` is missing at start-up: log that `npm run build:site` has not run, keep the receiver/API alive, and answer Site_Page paths with 503 (1.3).
 - `applySiteHeaders(res)` sets on every Site response: `Content-Security-Policy` allowing `default-src 'self'` with `script-src 'self'`, `style-src 'self'`, `font-src 'self'`, `img-src 'self' data:`, `connect-src 'self'`, `frame-ancestors 'none'`; plus `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer` (1.7). No `unsafe-inline`/`unsafe-eval` is needed because the Site ships no inline script and no framework eval.
 
 ### 2. Site_Views router (R2, R3)
@@ -194,7 +194,7 @@ Reader additions: `recordSiteEvent`, `recentSiteEvents(limit)`, `recentViolation
 1. Build SpecHunter `dist/` first when the MCP_Tool_List needs the built server (24.2).
 2. `build/facts.ts` writes `Site_Facts` JSON: Kiro_Inventory (from `.kiro/specs/*/.config.kiro`, each spec folder's file names, `.kiro/hooks/*.json`, `.kiro/steering/*.md` front matter), MCP_Tool_List (connect an SDK `InMemoryTransport` client to the built MCP server and list tools — the SDK exports `InMemoryTransport`), check shapes (from the shapes SpecHunter's source exports, e.g. the `['latency','error-rate','sequence']` enum), Property_Suite_Count (count `**/*.property.test.ts` by name, excluding `node_modules`/`dist`), and the build date. No hand-written figure (16.5). Inputs are restricted to the paths of 16.6; a recording file reader test (19.5) asserts no Private_File is read and nothing resolves outside those paths. The inventory property (16.7) pins facts to generated trees.
 3. `build/docs.ts` renders each Docs_Page named in `docs/guide/manifest.json` to static HTML with raw HTML disabled (so HTML shows as text, 17.5), stable heading anchors (17.6), a sidebar, a per-page table of contents, a next-page link, and a browser Docs_Index (title + headings + body). Build fails on a manifest/file mismatch (17.9) or a dangling slug/anchor link (17.10).
-4. Vite builds the page entries and copies fonts into `dist/site/`.
+4. Vite builds the page entries and copies fonts into `dist/site-assets/`.
 
 The Docs test (run by `npm test`, 18.6/18.7) fails when a Docs_Page names a missing `npm run` script, an env var no source reads, a missing file path, or a Hunt_API/Site_Views route the code does not serve; and when an env var read by the documented sources is missing from the Environment variables page.
 
