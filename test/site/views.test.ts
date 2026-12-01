@@ -320,6 +320,7 @@ describe('GET /site-api/v1/lab', () => {
       title: 'payment.charge failures below 5% over 30 seconds',
       spanName: 'payment.charge',
       specPath: SPEC_FILE,
+      lineNumber: 20,
       requirementText: 'THE shop SHALL do err',
       openViolationId: 2,
       openedAt: BASE + 3000,
