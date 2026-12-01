@@ -23,6 +23,8 @@ export const FAULT_MAP_FILE = 'demo/shop/fault-map.json';
 export const FAULT_HOLD_MS = 120_000;
 export const AUTO_OFF_RETRY_MS = 10_000;
 export const SHOP_TIMEOUT_MS = 5_000;
+/** How long one shop read of the fault state answers `GET /site-api/v1/faults` for every client. */
+export const FAULT_STATE_CACHE_MS = 1_000;
 export const TOGGLE_LIMIT = 6;
 export const GLOBAL_TOGGLE_LIMIT = 60;
 export const MAX_FAULT_BODY_BYTES = 1024;
@@ -216,6 +218,11 @@ export function createFaultProxy(config: FaultProxyConfig, deps: FaultProxyDeps)
   const holds = new Map<FaultName, Hold>();
   const queues = new Map<FaultName, Promise<unknown>>();
   let closed = false;
+  // One shop read serves every GET within FAULT_STATE_CACHE_MS, so polling clients cannot multiply shop traffic.
+  // `generation` goes up on every PUT, so a read that started before a change is not kept after it.
+  let cached: { state: FaultState; at: number } | undefined;
+  let inFlight: { read: Promise<FaultState>; generation: number } | undefined;
+  let generation = 0;
 
   // Defence in depth: no shop error text reaches a log line with the token in it (interface 2.5).
   const redact = (message: string): string => (token === '' ? message : message.split(token).join('[redacted]'));
@@ -244,9 +251,35 @@ export function createFaultProxy(config: FaultProxyConfig, deps: FaultProxyDeps)
     return parseShopState(text);
   }
 
-  const readShop = (): Promise<FaultState> => shopRequest(SHOP_FAULTS_PATH);
-  const putShop = (name: FaultName, enabled: boolean): Promise<FaultState> =>
-    shopRequest(`${SHOP_FAULTS_PATH}/${name}`, JSON.stringify({ enabled }));
+  function readShop(): Promise<FaultState> {
+    if (cached !== undefined && now() - cached.at < FAULT_STATE_CACHE_MS) return Promise.resolve(cached.state);
+    if (inFlight !== undefined && inFlight.generation === generation) return inFlight.read;
+    const started = generation;
+    const read = shopRequest(SHOP_FAULTS_PATH);
+    const entry = { read, generation: started };
+    inFlight = entry;
+    // A failed read is not cached; the next GET asks the shop again.
+    read.then(
+      (state) => {
+        if (generation === started) cached = { state, at: now() };
+      },
+      () => undefined,
+    ).finally(() => {
+      if (inFlight === entry) inFlight = undefined;
+    });
+    return read;
+  }
+  async function putShop(name: FaultName, enabled: boolean): Promise<FaultState> {
+    generation++;
+    cached = undefined;
+    try {
+      return await shopRequest(`${SHOP_FAULTS_PATH}/${name}`, JSON.stringify({ enabled }));
+    } finally {
+      // The shop may have applied the change even when the answer was lost, so the cache stays empty after it too.
+      generation++;
+      cached = undefined;
+    }
+  }
 
   function record(kind: FaultEventKind, name: FaultName): void {
     try {

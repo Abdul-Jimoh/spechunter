@@ -7,6 +7,7 @@ import {
   createToggleLimiter,
   FAULT_HOLD_MS,
   FAULT_NAMES,
+  FAULT_STATE_CACHE_MS,
   GLOBAL_TOGGLE_LIMIT,
   SHOP_TIMEOUT_MS,
   TOGGLE_LIMIT,
@@ -234,6 +235,52 @@ describe('GET and POST /site-api/v1/faults', () => {
       ['fault-on', 'skip-email'],
       ['fault-off', 'skip-email'],
     ]);
+  });
+});
+
+describe('Fault state cache', () => {
+  const shopReads = (): number => shop.calls.filter((c) => c.method === 'GET').length;
+
+  it('reads the shop at most once per FAULT_STATE_CACHE_MS for every client, concurrent ones included', async () => {
+    expect(FAULT_STATE_CACHE_MS).toBe(1_000);
+    const p = proxy();
+    const first = await Promise.all([
+      p.answer(getFaults),
+      p.answer({ ...getFaults, clientAddress: '198.51.100.7' }),
+      p.answer({ ...getFaults, clientAddress: '198.51.100.8' }),
+    ]);
+    expect(first.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(shopReads()).toBe(1);
+    clock.advance(FAULT_STATE_CACHE_MS - 1);
+    expect((await p.answer({ ...getFaults, clientAddress: '198.51.100.9' })).status).toBe(200);
+    expect(shopReads()).toBe(1);
+    clock.advance(1);
+    shop.state['skip-email'] = true;
+    const fresh = await p.answer(getFaults);
+    expect(shopReads()).toBe(2);
+    expect(json(fresh).faults.find((f: any) => f.name === 'skip-email').enabled).toBe(true);
+  });
+
+  it('does not cache a failed read', async () => {
+    const p = proxy();
+    shop.mode = 'error';
+    expect((await p.answer(getFaults)).status).toBe(502);
+    shop.mode = 'ok';
+    expect((await p.answer(getFaults)).status).toBe(200);
+    expect(shopReads()).toBe(2);
+  });
+
+  it('reads the shop again on the GET after a toggle, and keeps the time left counting down from the cache', async () => {
+    const p = proxy();
+    await p.answer(getFaults);
+    expect((await p.answer(post('payment-failure', ON))).status).toBe(200);
+    const after = await p.answer(getFaults);
+    expect(shopReads()).toBe(2);
+    expect(json(after).faults.find((f: any) => f.name === 'payment-failure')).toMatchObject({ enabled: true, autoOffInMs: FAULT_HOLD_MS });
+    clock.advance(500);
+    const cachedAnswer = await p.answer(getFaults);
+    expect(shopReads()).toBe(2);
+    expect(json(cachedAnswer).faults.find((f: any) => f.name === 'payment-failure').autoOffInMs).toBe(FAULT_HOLD_MS - 500);
   });
 });
 
