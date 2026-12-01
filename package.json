@@ -28,7 +28,7 @@
     "bugfix": "tsc && node dist/cli/bugfix.js",
     "mcp": "node dist/mcp/main.js",
     "test:spec": "vitest --run test/ears test/checks test/dogfood.test.ts",
-    "demo": "npm run build && npm run build -w demo/shop && node demo/shop/dist/scripts/demo.js",
+    "demo": "npm run build:site && npm run build -w demo/shop && node demo/shop/dist/scripts/demo.js",
     "test:e2e:demo": "npm run build && npm run build -w demo/shop && vitest --run --config demo/shop/e2e/vitest.e2e.config.ts faults",
     "test:e2e:bugfix": "npm run build && npm run build -w demo/shop && vitest --run --config vitest.e2e.config.ts test/mcp/main.e2e.test.ts && vitest --run --config demo/shop/e2e/vitest.e2e.config.ts bugfix",
     "test:e2e:hunt": "vitest --run --config vitest.e2e.config.ts test/hunt-server.e2e.test.ts",
