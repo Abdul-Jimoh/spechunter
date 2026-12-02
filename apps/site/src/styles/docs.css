@@ -200,10 +200,14 @@
   font-size: 0.9em;
   overflow-wrap: anywhere;
 }
+/* Code inside a sentence reads in the body font on a chip; --ink on --panel passes AA. Code blocks stay mono. */
 .docs-article :not(pre) > code {
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 6px;
   background: var(--panel);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 0.95em;
 }
 .docs-article pre {
   margin: 0 0 14px;
