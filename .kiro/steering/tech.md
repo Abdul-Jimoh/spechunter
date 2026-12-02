@@ -126,9 +126,9 @@ Environment variables read by the bugfix CLI (`npm run bugfix`):
 
 The demo shop is the npm workspace `demo/shop`.
 
-- `npm run demo`: build SpecHunter and the shop, then start three processes with prefixed output: the hunt server
-  on `127.0.0.1:4318` hunting `.kiro/specs/demo-shop` with `demo/shop/bindings.json` (settle and lookback 10000 ms,
-  database `demo/shop/var/hunt.db`), the shop on `127.0.0.1:3000` exporting to the hunt server, and the traffic
+- `npm run demo`: build SpecHunter, its Site and the shop, then start three processes with prefixed output: the hunt
+  server on `127.0.0.1:4318` hunting `.kiro/specs/demo-shop` with `demo/shop/bindings.json` (settle and lookback
+  10000 ms, database `demo/shop/var/hunt.db`, `SPECHUNTER_REPO_DIR` set to the repository root), the shop on `127.0.0.1:3000` exporting to the hunt server, and the traffic
   generator. `SHOP_ADMIN_TOKEN` is passed to the shop only; without it the fault switches are disabled.
   `SPECHUNTER_API_TOKEN` is passed to the hunt server only; without it the Hunt API is disabled, so the MCP server and
   bugfix CLI cannot read it. Ctrl-C stops all three.
