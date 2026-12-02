@@ -4,5 +4,5 @@
     "types": ["vite/client", "node"],
     "resolveJsonModule": true
   },
-  "include": ["src/**/*", "build/**/*", "test/**/*", "vite.config.ts"]
+  "include": ["src/**/*", "build/**/*", "test/**/*", "e2e/**/*", "vite.config.ts"]
 }
