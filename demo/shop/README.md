@@ -21,11 +21,12 @@ export SHOP_ADMIN_TOKEN="$(openssl rand -hex 32)"
 npm run demo
 ```
 
-`npm run demo` builds SpecHunter and the shop, then starts three processes with prefixed output:
+`npm run demo` builds SpecHunter, its Site and the shop, then starts three processes with prefixed output:
 
-- the hunt server, listening on `127.0.0.1:4318`, with these settings:
+- the hunt server, listening on `127.0.0.1:4318` and serving the Site there, with these settings:
   `SPECHUNTER_SPECS_DIR=.kiro/specs/demo-shop`, `SPECHUNTER_BINDINGS_FILE=demo/shop/bindings.json`,
-  `SPECHUNTER_SETTLE_MS=10000`, `SPECHUNTER_LOOKBACK_MS=10000` and `SPECHUNTER_DB_PATH=demo/shop/var/hunt.db`;
+  `SPECHUNTER_SETTLE_MS=10000`, `SPECHUNTER_LOOKBACK_MS=10000`, `SPECHUNTER_DB_PATH=demo/shop/var/hunt.db` and
+  `SPECHUNTER_REPO_DIR` set to the repository root, so a bugfix spec's suspected area points into the shop's code;
 - the shop on `http://127.0.0.1:3000`, exporting traces with `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`;
 - the traffic generator, sending shoppers to the shop.
 

@@ -29,6 +29,7 @@ describe('buildChildSpecs', () => {
       SPECHUNTER_SETTLE_MS: '10000',
       SPECHUNTER_LOOKBACK_MS: '10000',
       SPECHUNTER_DB_PATH: join('/repo/demo/shop', 'var', 'hunt.db'),
+      SPECHUNTER_REPO_DIR: '/repo',
     });
   });
 
@@ -123,6 +124,11 @@ describe('startupMessages', () => {
       expect(line).not.toContain(TOKEN);
       expect(line).not.toContain(API_TOKEN);
     }
+  });
+
+  it('names the Site address without a build hint, since npm run demo builds the Site', () => {
+    const site = startupMessages(parent).find((l) => l.startsWith('site: '));
+    expect(site).toBe('site: http://127.0.0.1:4318/');
   });
 
   it('says whether Public_Demo is on, never with a token (24.4)', () => {

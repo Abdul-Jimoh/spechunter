@@ -104,6 +104,8 @@ export function buildChildSpecs(parent: Env, paths: DemoPaths): ChildSpec[] {
         SPECHUNTER_HOST: HOST,
         SPECHUNTER_PORT: String(HUNT_PORT),
         SPECHUNTER_SITE: '1',
+        // Searched for a bugfix spec's Suspected Area, so it can point into demo/shop/src.
+        SPECHUNTER_REPO_DIR: paths.repoDir,
         ...(huntToken === undefined ? {} : { SPECHUNTER_API_TOKEN: huntToken }),
         ...publicDemo,
       },
@@ -131,7 +133,7 @@ export function buildChildSpecs(parent: Env, paths: DemoPaths): ChildSpec[] {
 export function startupMessages(parent: Env): string[] {
   const lines = [
     `hunt server: http://${HOST}:${HUNT_PORT} (specs .kiro/specs/demo-shop, database demo/shop/var/hunt.db)`,
-    `site: http://${HOST}:${HUNT_PORT}/ (run npm run build:site first if it answers 503)`,
+    `site: http://${HOST}:${HUNT_PORT}/`,
     `shop: http://${HOST}:${SHOP_PORT}`,
     'traffic generator: sending shopper sessions to the shop',
   ];
