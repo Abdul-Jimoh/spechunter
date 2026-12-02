@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TraceSpan } from '../src/evaluator/types.js';
 import {
   DEFAULT_HOST,
@@ -418,6 +418,7 @@ describe('startHuntServer with the Site', () => {
     });
     const base = `http://127.0.0.1:${hunt.port}`;
 
+    await vi.waitFor(() => expect(log.lines.some((l) => l.includes('start-up turn-off done'))).toBe(true));
     expect(shop.requests.map((r) => `${r.method} ${r.url} ${r.body}`).sort()).toEqual([
       'PUT /admin/faults/payment-failure {"enabled":false}',
       'PUT /admin/faults/skip-email {"enabled":false}',
@@ -456,11 +457,13 @@ describe('startHuntServer with the Site', () => {
     stopped.recordSiteEvent('fault-on', t, { faultName: 'payment-failure' });
     stopped.close();
     t += 60_000;
-    const hunt = await startHuntServer(config({ specsDir, bindingsFile, dbPath, site }), capturingLogger(), {
+    const log = capturingLogger();
+    const hunt = await startHuntServer(config({ specsDir, bindingsFile, dbPath, site }), log, {
       assetsDir: join(tempDir(), 'no-assets'),
       now,
     });
     running.push(hunt);
+    await vi.waitFor(() => expect(log.lines.some((l) => l.includes('start-up turn-off done'))).toBe(true));
     const offs = hunt.store.reader.recentSiteEvents(20).filter((e) => e.kind === 'fault-off');
     expect(offs.map((e) => ('faultName' in e.data ? e.data.faultName : '')).sort()).toEqual(
       ['payment-failure', 'skip-email', 'slow-db'],
@@ -475,7 +478,7 @@ describe('startHuntServer with the Site', () => {
     expect(hunt.store.reader.timeToOpenSamples('payment-failure', checkId, 20)).toEqual([]);
   });
 
-  it('logs the start-up turn-off failures and still starts when the shop is unreachable', async () => {
+  it('starts without waiting for an unreachable shop and logs one retry line for the start-up turn-off', async () => {
     const shop = await fakeShop();
     await new Promise((resolve) => shop.server.close(resolve));
     servers.splice(servers.indexOf(shop.server), 1);
@@ -487,7 +490,9 @@ describe('startHuntServer with the Site', () => {
     });
     running.push(hunt);
     expect(hunt.server.listening).toBe(true);
-    expect(log.lines.filter((l) => l.includes('start-up turn-off of')).length).toBe(3);
+    await vi.waitFor(() => expect(log.lines.some((l) => l.includes('shop not reachable yet'))).toBe(true));
+    expect(log.lines.filter((l) => l.includes('shop not reachable yet'))).toHaveLength(1);
+    expect(log.lines.filter((l) => l.includes('retrying turn-off of 3 faults in 2 s'))).toHaveLength(1);
     expect(log.lines.filter((l) => l.includes(SHOP_TOKEN))).toEqual([]);
   });
 });

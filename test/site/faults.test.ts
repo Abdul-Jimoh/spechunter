@@ -33,7 +33,7 @@ const FAULT_MAP: FaultMap = {
 const HOST = 'demo.example:4318';
 const T0 = 1_700_000_000_000;
 
-type ShopMode = 'ok' | 'error' | 'hang';
+type ShopMode = 'ok' | 'error' | 'hang' | 'down';
 type ShopCall = { method: string; path: string; authorization?: string; body: string };
 
 /** A stand-in for the shop's admin endpoint that records every request it gets. */
@@ -52,6 +52,11 @@ class FakeShop {
         const body = Buffer.concat(chunks).toString('utf8');
         const path = req.url ?? '';
         this.calls.push({ method: req.method ?? '', path, body, ...(req.headers.authorization !== undefined && { authorization: req.headers.authorization }) });
+        if (this.mode === 'down') {
+          // As a shop that is not up yet: the connection ends with no answer, so fetch fails.
+          req.socket.destroy();
+          return;
+        }
         if (this.mode === 'hang') {
           this.hung.push(() => res.destroy());
           return;
@@ -454,12 +459,47 @@ describe('Start-up and shutdown', () => {
     expect(events().map(([kind, name]) => `${kind} ${name}`).sort()).toEqual(FAULT_NAMES.map((n) => `fault-off ${n}`).sort());
   });
 
-  it('resetAll reports and logs the faults it could not turn off', async () => {
-    shop.mode = 'error';
-    const result = await proxy().resetAll();
-    expect(result.failed.sort()).toEqual([...FAULT_NAMES].sort());
-    expect(logs.filter((l) => l.includes('start-up turn-off'))).toHaveLength(3);
+  it('resetAll retries while the shop is down, one log line per round with backoff, until the shop answers', async () => {
+    shop.mode = 'down';
+    shop.state = { 'slow-db': true, 'payment-failure': false, 'skip-email': true };
+    const reset = proxy().resetAll();
+    const retries = (): string[] => logs.filter((l) => l.includes('shop not reachable yet'));
+    for (const [round, delay] of [2, 4, 8, 10, 10].entries()) {
+      await waitFor(() => retries().length === round + 1, `retry log ${round + 1}`);
+      expect(retries()[round]).toMatch(new RegExp(`retrying turn-off of 3 faults in ${delay} s$`));
+      expect(shop.puts()).toHaveLength(3 * (round + 1));
+      if (round < 4) clock.advance(delay * 1000);
+    }
     expect(events()).toEqual([]);
+
+    shop.mode = 'ok';
+    clock.advance(10_000);
+    expect(await reset).toEqual({ failed: [] });
+    expect(retries()).toHaveLength(5);
+    expect(logs.filter((l) => l.includes('start-up turn-off done'))).toEqual(['fault proxy: start-up turn-off done, 3 faults off']);
+    expect(Object.values(shop.state)).toEqual([false, false, false]);
+    expect(events().map(([kind, name]) => `${kind} ${name}`).sort()).toEqual(FAULT_NAMES.map((n) => `fault-off ${n}`).sort());
+    expect(clock.pending()).toBe(0);
+  });
+
+  it('resetAll stops retrying at shutdown and leaves a fault switched from the Site alone', async () => {
+    shop.mode = 'down';
+    const p = proxy();
+    const reset = p.resetAll();
+    await waitFor(() => logs.some((l) => l.includes('shop not reachable yet')), 'first retry log');
+    shop.mode = 'ok';
+    expect((await p.answer(post('slow-db', ON))).status).toBe(200);
+    clock.advance(2_000);
+    await waitFor(() => logs.some((l) => l.includes('start-up turn-off done')), 'turn-off done');
+    expect(shop.state['slow-db']).toBe(true);
+    expect(await reset).toEqual({ failed: [] });
+
+    shop.mode = 'down';
+    const second = proxy();
+    const stopped = second.resetAll();
+    await waitFor(() => logs.filter((l) => l.includes('shop not reachable yet')).length === 2, 'second proxy retry log');
+    await second.shutdown();
+    expect((await stopped).failed.sort()).toEqual([...FAULT_NAMES].sort());
   });
 
   it('shutdown turns off once each fault it turned on that is still on, and cancels the timers', async () => {
@@ -518,8 +558,10 @@ describe('Shop failures', () => {
     await waitFor(() => logs.some((l) => l.includes('automatic turn-off')), 'failed auto-off log');
     shop.mode = 'hang';
     await p.answer(post('skip-email', ON));
-    await p.resetAll();
+    const reset = p.resetAll();
+    await waitFor(() => logs.some((l) => l.includes('shop not reachable yet')), 'start-up retry log');
     await p.shutdown();
+    await reset;
     expect(logs.length).toBeGreaterThan(3);
     for (const line of logs) {
       expect(line).not.toContain(TOKEN);

@@ -22,6 +22,9 @@ export const SHOP_FAULTS_PATH = '/admin/faults';
 export const FAULT_MAP_FILE = 'demo/shop/fault-map.json';
 export const FAULT_HOLD_MS = 120_000;
 export const AUTO_OFF_RETRY_MS = 10_000;
+/** The start-up turn-off retries after this delay, doubling up to RESET_RETRY_MAX_MS. */
+export const RESET_RETRY_FIRST_MS = 2_000;
+export const RESET_RETRY_MAX_MS = 10_000;
 export const SHOP_TIMEOUT_MS = 5_000;
 /** How long one shop read of the fault state answers `GET /site-api/v1/faults` for every client. */
 export const FAULT_STATE_CACHE_MS = 1_000;
@@ -151,7 +154,10 @@ export interface FaultProxy {
   answer(req: FaultRequest): Promise<FaultResponse>;
   /**
    * Turns every Fault_Name off on the shop, for start-up (interface 12.4), recording `fault-off` for each one the
-   * shop reports off, so a `fault-on` left by a stopped run pairs with no later Violation (interface 6.3).
+   * shop reports off, so a `fault-on` left by a stopped run pairs with no later Violation (interface 6.3). The shop
+   * may not be up yet, so it retries the faults not yet off in rounds, RESET_RETRY_FIRST_MS apart and doubling up
+   * to RESET_RETRY_MAX_MS, with one log line per failed round. A fault switched from the Site meanwhile is left
+   * alone. Resolves when every fault is off, or at `shutdown()` with the ones that were not.
    */
   resetAll(): Promise<{ failed: FaultName[] }>;
   /**
@@ -238,6 +244,10 @@ export function createFaultProxy(config: FaultProxyConfig, deps: FaultProxyDeps)
   let cached: { state: FaultState; at: number } | undefined;
   let inFlight: { read: Promise<FaultState>; generation: number } | undefined;
   let generation = 0;
+  // The start-up turn-off: faults still to turn off, its pending retry and the round in flight.
+  let resetPending: Set<FaultName> | undefined;
+  let resetWait: { handle: unknown; wake: () => void } | undefined;
+  let resetRound: Promise<unknown> | undefined;
 
   // Defence in depth: no shop error text reaches a log line with the token in it (interface 2.5).
   const redact = (message: string): string => (token === '' ? message : message.split(token).join('[redacted]'));
@@ -330,6 +340,8 @@ export function createFaultProxy(config: FaultProxyConfig, deps: FaultProxyDeps)
 
   function setFault(name: FaultName, enabled: boolean): Promise<FaultState> {
     return serial(name, async () => {
+      // A switch from the Site wins over a start-up turn-off still waiting to retry.
+      resetPending?.delete(name);
       const state = await putShop(name, enabled);
       const hold = holds.get(name);
       if (enabled) {
@@ -420,24 +432,67 @@ export function createFaultProxy(config: FaultProxyConfig, deps: FaultProxyDeps)
     }
   }
 
-  async function resetAll(): Promise<{ failed: FaultName[] }> {
-    const results = await Promise.allSettled(FAULT_NAMES.map((name) => serial(name, () => putShop(name, false))));
-    const failed: FaultName[] = [];
+  /** One attempt per pending fault; the faults the shop reports off leave `pending`. Returns the first failure. */
+  async function resetOnce(pending: Set<FaultName>): Promise<{ turnedOff: number; why?: string }> {
+    const names = [...pending];
+    const results = await Promise.allSettled(
+      names.map((name) => serial(name, async () => (pending.has(name) ? putShop(name, false) : undefined))),
+    );
+    let turnedOff = 0;
+    let why: string | undefined;
     results.forEach((result, i) => {
-      const name = FAULT_NAMES[i]!;
-      if (result.status === 'fulfilled' && !result.value[name]) {
+      const name = names[i]!;
+      if (!pending.has(name)) return;
+      if (result.status === 'fulfilled' && result.value !== undefined && !result.value[name]) {
+        pending.delete(name);
         record('fault-off', name);
+        turnedOff++;
         return;
       }
-      failed.push(name);
-      const why = result.status === 'rejected' ? errorText(result.reason) : 'shop still reports the fault on';
-      deps.log.error(`fault proxy: start-up turn-off of ${name} failed: ${why}`);
+      why ??= result.status === 'rejected' ? errorText(result.reason) : `the shop still reports ${name} on`;
     });
-    return { failed };
+    return { turnedOff, ...(why !== undefined && { why }) };
+  }
+
+  async function resetAll(): Promise<{ failed: FaultName[] }> {
+    const pending = new Set<FaultName>(FAULT_NAMES);
+    resetPending = pending;
+    let turnedOff = 0;
+    let delay = RESET_RETRY_FIRST_MS;
+    while (!closed) {
+      const round = resetOnce(pending);
+      resetRound = round;
+      const outcome = await round;
+      resetRound = undefined;
+      turnedOff += outcome.turnedOff;
+      if (pending.size === 0) {
+        deps.log.info(`fault proxy: start-up turn-off done, ${turnedOff} ${turnedOff === 1 ? 'fault' : 'faults'} off`);
+        break;
+      }
+      if (closed) break;
+      const n = pending.size;
+      deps.log.info(
+        `fault proxy: shop not reachable yet (${outcome.why ?? 'no answer'}), retrying turn-off of ${n} ` +
+          `${n === 1 ? 'fault' : 'faults'} in ${delay / 1000} s`,
+      );
+      await new Promise<void>((wake) => {
+        resetWait = { handle: scheduler.setTimeout(wake, delay), wake };
+      });
+      resetWait = undefined;
+      delay = Math.min(delay * 2, RESET_RETRY_MAX_MS);
+    }
+    resetPending = undefined;
+    return { failed: [...pending] };
   }
 
   async function shutdown(): Promise<void> {
     closed = true;
+    if (resetWait !== undefined) {
+      scheduler.clearTimeout(resetWait.handle);
+      resetWait.wake();
+    }
+    // A start-up round still in flight records its events before the store closes.
+    await resetRound?.catch(() => undefined);
     const held = [...holds.entries()];
     for (const [, hold] of held) scheduler.clearTimeout(hold.handle);
     holds.clear();

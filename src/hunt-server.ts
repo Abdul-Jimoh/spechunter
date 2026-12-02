@@ -478,8 +478,9 @@ export async function startHuntServer(
   log.info(`hunt listening on ${config.host}:${port}`);
   if (siteOn) log.info(`site at http://${config.host}:${port}/`);
 
-  // A fault left on by a stopped process must not stay on (interface 12.4); failures are logged, not fatal.
-  if (faultProxy !== undefined) await faultProxy.resetAll();
+  // A fault left on by a stopped process must not stay on (interface 12.4). The shop may start after the hunt
+  // server, so this retries in the background until the shop answers or the server closes; start-up does not wait.
+  if (faultProxy !== undefined) void faultProxy.resetAll();
 
   let closed: Promise<void> | undefined;
   const close = (): Promise<void> => {
