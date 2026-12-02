@@ -32,8 +32,9 @@ There is no separate streaming evaluator: the Reference_Evaluator defines check 
 - **Late_Span**: A span that reaches the Hunt_Store with an endTime earlier than the start of a check's Evaluation_Window at the current Evaluation_Time. A span can be a Late_Span for one check and not for another
 - **Tick_Interval**: The time between scheduled evaluations of every check; 10 seconds unless configured
 - **Affected_Check**: A Compiled_Check whose span binding, trigger binding or response binding names the spanName of at least one span in a newly stored batch
-- **Evaluation_Window**: The spans the Hunt_Runner passes to the Reference_Evaluator for one check at Evaluation_Time T. For a latency check it is every stored span with endTime in [T − Lookback, T]. For an error-rate check with time window W it is every stored span with endTime in [T − W, T]. For a sequence check with time window W it is every stored span with endTime in [T − Lookback − W, T − W], together with every stored span with endTime in (T − W, T] that matches the response binding and does not match the trigger binding. Every bound is computed from the Evaluation_Time T, which already trails the clock by the Settle_Delay, and the start of the window is its lowest bound
+- **Evaluation_Window**: The spans the Hunt_Runner passes to the Reference_Evaluator for one check at Evaluation_Time T. For a latency check it is every stored span with endTime in [T − Lookback, T]. For an error-rate check with time window W it is every stored span with endTime in [T − W, T]. For a sequence check with time window W it is every stored span with endTime in [T − Lookback − W, T − W], together with every stored span with endTime in (T − W, T] that matches the response binding and does not match the trigger binding, less every span that matches the trigger binding and started before Hunt_Start (criterion 7.14). Every bound is computed from the Evaluation_Time T, which already trails the clock by the Settle_Delay, and the start of the window is its lowest bound
 - **Hunt_Server**: The process entry point that starts the OTLP_Receiver and the Hunt_Runner against one Hunt_Store
+- **Hunt_Start**: The Hunt_Server's clock reading in milliseconds when it starts, before it accepts any span
 
 ## Requirements
 
@@ -156,6 +157,9 @@ Note on criterion 6: bugfix-and-mcp criterion 4.2 amended this criterion. It use
 11. WHEN a Late_Span for a check is stored, THE Hunt_Runner SHALL leave the Late_Span out of every later evaluation of the check
 12. WHEN the Hunt_Runner starts an evaluation, THE Hunt_Runner SHALL set the Evaluation_Time to the clock reading minus the Settle_Delay
 13. WHEN the Hunt_Runner computes the bounds of an Evaluation_Window for a latency, error-rate or sequence check, THE Hunt_Runner SHALL compute every bound from the Evaluation_Time rather than from the clock reading
+14. WHEN the Hunt_Runner selects the Evaluation_Window for a sequence check, THE Hunt_Runner SHALL leave out every span that matches the trigger binding and has a startTime earlier than Hunt_Start
+
+Note on criterion 14: this criterion was added by the fix "Hunt runner: ignore sequence triggers from before start-up". After a Hunt_Server restart, demo-shop criterion 6.3 opened a Violation about 17 seconds in with no fault on: orders placed just before the restart were in the Hunt_Store, but their `email.send` spans were exported while the Hunt_Server was down and never arrived. A response that starts before Hunt_Start cannot answer a trigger that starts after it, so only triggers are left out, and a restart or redeploy never opens a Violation by itself. Latency and error-rate checks judge each span on its own and need no such rule.
 
 ### Requirement 8: Record Violations Without Duplicates
 
