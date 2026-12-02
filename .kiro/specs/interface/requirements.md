@@ -35,7 +35,10 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting and depl
 - **Site_Views**: The Site's read-only JSON endpoints under the path prefix `/site-api/v1/`, served without a token
 - **Site_JSON**: A Site_Views response body written with `evidenceJson` from `src/evidence/literal.ts`, so that every string in the body is an Evidence_Literal
 - **Lab_Snapshot**: The response of `GET /site-api/v1/lab`: the hunted specs, the Lab_Counts, the Held_Checks with their status, their Open_Violation and their Measurement_Series, the latest Site_Events, the Span_Indicator and the Public_Demo state
-- **Lab_Counts**: The number of Hunted_Requirements, Held_Checks, Alive_Checks, Violated_Checks, Waiting_Checks, unobservable requirements, unbound requirements and requirements with a parse or compile error, all taken from the Load_Summary and the Hunt_Store
+- **Lab_Counts**: The number of Hunted_Requirements, Held_Checks, Held_Checks in each Check_State, unobservable requirements, unbound requirements and requirements with a parse or compile error, all taken from the Load_Summary, the Hunt_Store and the Fault_Proxy's Site_Events
+- **Check_State**: What the Lab shows for a Held_Check: Broken while it has an Open_Violation and either has no Fault_Map entry or its fault is on; Recovering while it has an Open_Violation and its Fault_Map fault is off; Breaking while its Fault_Map fault is on and it has no Open_Violation; Healthy when it is an Alive_Check and its fault is not on; Waiting otherwise. A fault is on from its latest `fault-on` Site_Event until the next `fault-off` or `fault-auto-off` Site_Event of the same fault
+- **Plain_Title**: The `title` the Fault_Map gives for a Held_Check's Spec_Name and Criterion_Number, such as "Card payments"; a Held_Check with no Fault_Map entry uses its Check_Title instead
+- **Caught_After**: For a Held_Check with a Fault_Map entry and an Open_Violation, the time from the fault's latest `fault-on` Site_Event to the Violation's opening Evaluation_Time, defined only when the Violation opened after that event and before the fault went off
 - **Alive_Check**: A Held_Check whose latest result is pass and which has no Open_Violation
 - **Violated_Check**: A Held_Check with an Open_Violation
 - **Waiting_Check**: A Held_Check with no stored result and no Open_Violation
@@ -45,7 +48,7 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting and depl
 - **Chart_Bucket**: The length of one point of a Measurement_Series: 10000 ms
 - **Measurement_Series**: For one Held_Check, one value per Chart_Bucket over the Chart_Window, computed from the stored spans with the span matching, error condition and windows that `src/evaluator/reference.ts` applies: for a latency check, the longest duration of a bound span that ended in the bucket; for an error-rate check, the failure percentage of the check's time window ending at the bucket's end, or no value when the window holds fewer spans than the check's minimum request count; for a sequence check, the number of trigger spans that ended in the bucket and had no response span within the check's time window, or no value while that window has not passed
 - **Measurement_Headline**: A one-line statement of an Open_Violation's measurement, built from `parseReason` in `src/bugfix/reason.ts`, such as "20 of 20 payment.charge calls failed in 30 s"; when `parseReason` returns `unknown`, the Measurement_Headline is the Violation's reason shown as a Telemetry_Value
-- **Check_Title**: The heading of a check card, built from the Held_Check's shape, bound span name and threshold, never written by hand
+- **Check_Title**: The heading of a check card whose Held_Check has no Fault_Map entry, built from the Held_Check's shape, bound span name and threshold, never written by hand
 - **Span_Indicator**: The Lab's statement of whether the OTLP_Receiver stored a span in the last 30000 ms, built from the time of the last stored span kept by the Hunt_Server process
 - **Site_Event**: A row of the new Hunt_Store table `site_events`: an event kind, an Evaluation_Time or wall-clock time, and fields from the event's source
 - **Event_Kind**: One of `violation-opened` and `violation-closed` (from the `violations` table), `fault-on`, `fault-off` and `fault-auto-off` (recorded by the Fault_Proxy), and `hunt-started` (recorded by the Hunt_Server at start-up with the number of Held_Checks and the hunted Spec_Names)
@@ -63,7 +66,7 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting and depl
 - **Shop_URL**: The Demo_Shop base URL the Hunt_Server uses, read from `SPECHUNTER_SHOP_URL`, `http://127.0.0.1:3000` unless set
 - **Shop_Admin_Token**: The Demo_Shop admin token as the Hunt_Server reads it, from `SPECHUNTER_SHOP_ADMIN_TOKEN`
 - **Fault_Proxy**: The Site_Views endpoints `GET /site-api/v1/faults` and `POST /site-api/v1/faults/<Fault_Name>` that read and set the Demo_Shop fault switches on the server side with the Shop_Admin_Token
-- **Fault_Map**: The committed file `demo/shop/fault-map.json` that maps each Fault_Name to the Spec_Name and Criterion_Number it breaks: `slow-db` to `demo-shop` 6.1, `payment-failure` to `demo-shop` 6.2, `skip-email` to `demo-shop` 6.3
+- **Fault_Map**: The committed file `demo/shop/fault-map.json` that maps each Fault_Name to the Spec_Name and Criterion_Number it breaks, a plain title of that requirement and the switch's label: `slow-db` to `demo-shop` 6.1, `payment-failure` to `demo-shop` 6.2, `skip-email` to `demo-shop` 6.3
 - **Fault_Hold**: The time after which the Fault_Proxy turns a fault off on its own: 120000 ms (120 s); see the note under Requirement 12
 - **Client_Address**: The remote socket address of a request; WHERE `SPECHUNTER_TRUST_PROXY` is `1`, the last address in the request's `X-Forwarded-For` header when that header is present
 - **Toggle_Limit**: The most `POST /site-api/v1/faults/<Fault_Name>` requests accepted from one Client_Address in any 60000 ms: 6
@@ -149,12 +152,12 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting and depl
 #### Acceptance Criteria
 
 1. WHEN the Hunt_Store commits a new Violation or another change to the Lab_Snapshot's data while The Lab is open, THE Site SHALL show the change within the Refresh_Interval
-2. THE Lab SHALL show the Lab_Counts, with the Hunted_Requirements, Held_Checks, Alive_Checks, Violated_Checks, Waiting_Checks and unobservable requirements each labelled
-3. WHEN the Load_Summary holds unbound requirements, parse errors or compile errors, THE Lab SHALL show the number of each beside the other Lab_Counts
-4. THE Lab SHALL show one card per Held_Check with its Criterion_Number, shape, bound span name, Check_Title, verbatim requirement text, state (alive, violated or waiting) and Measurement_Series
-5. WHEN a Held_Check is a Violated_Check, THE Lab SHALL show on its card the time since the Violation opened, the Measurement_Headline and a link to the Autopsy_Page of the Open_Violation
+2. THE Lab SHALL show the Lab_Counts of the Hunted_Requirements, the Held_Checks, the Held_Checks in the Healthy and Broken Check_States and the unobservable requirements, each labelled
+3. WHEN the Lab_Snapshot holds Held_Checks in the Breaking, Recovering or Waiting Check_State, or the Load_Summary holds unbound requirements, parse errors or compile errors, THE Lab SHALL show the labelled number of each beside the other Lab_Counts
+4. THE Lab SHALL show one card per Held_Check with its Plain_Title as the heading, a line naming its Criterion_Number and Spec_Name, its verbatim requirement text and its Measurement_Series chart, whose text alternative names the Plain_Title, the bound span names, the latest value and the threshold
+5. WHEN a Held_Check is a Violated_Check, THE Lab SHALL show on its card the Measurement_Headline, a link to the Autopsy_Page of the Open_Violation and, in the Broken Check_State, the Caught_After when it is defined or else the time since the Violation opened
 6. WHEN a Held_Check is an Alive_Check, THE Lab SHALL show on its card the latest Measurement_Series value beside the check's threshold
-7. THE Lab SHALL offer filter buttons for all Held_Checks, Violated_Checks, Alive_Checks and unobservable requirements, each labelled with its count
+7. THE Lab SHALL show the unobservable and unbound requirements in a section that stays collapsed until the visitor opens it, with the unobservable requirements grouped by Unobservable_Reason, the unbound requirements in a group of their own, and each group headed with its count
 8. THE Lab SHALL list every unobservable requirement with its Criterion_Number, Spec_Name, verbatim requirement text and Unobservable_Reason, and every unbound requirement with its unbound phrases
 9. THE Lab SHALL show the Span_Indicator in the page header
 10. WHILE the first Lab_Snapshot has not arrived, THE Lab SHALL show a loading state with no figure
@@ -162,6 +165,13 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting and depl
 12. WHEN the Lab_Snapshot holds no stored span, THE Lab SHALL state that no traces have arrived yet and link to the Docs_Page about sending traces
 13. IF a Lab_Snapshot request fails, THEN THE Lab SHALL keep the last Lab_Snapshot on screen, mark it with the time it was taken and a message that the data is out of date, and retry
 14. THE Lab SHALL show only figures that come from the Lab_Snapshot, the Site_Facts or a Site_Views response
+15. THE Lab SHALL show under its title a status line that names the Held_Checks in the worst Check_State present, Broken before Breaking before Recovering, then the Held_Checks in each other of those Check_States, or, when no Held_Check is Broken, Breaking or Recovering, the number of Healthy Held_Checks out of all Held_Checks
+16. WHEN exactly one Held_Check is in the worst Check_State, that Check_State is Broken and its Caught_After is defined, THE Lab SHALL add the Caught_After to the status line
+17. THE Lab SHALL show under the status line a numbered strip of three steps: "Pick a requirement", "Break it with its switch" and "Watch SpecHunter catch it and open the autopsy"
+18. WHERE Public_Demo is on, THE Lab SHALL show on the card of each Held_Check that has a Fault_Map entry the fault switch of that entry
+19. WHERE Public_Demo is off, THE Lab SHALL show on the card of each Held_Check that has a Fault_Map entry the sentence "The fault switches are off on this server." and a link to For judges
+20. THE Lab SHALL show on each card a badge naming the Check_State as "Healthy", "Breaking…", "Broken", "Recovering" or "Waiting", with the seconds since the fault went on added to the Breaking badge
+21. WHEN a Held_Check is in the Breaking, Recovering or Waiting Check_State, THE Lab SHALL show beside its badge a note: for Breaking, the median Time_To_Open of its fault when one exists; for Recovering, what closes the Open_Violation; for Waiting, that there is no data yet
 
 ### Requirement 5: Compute the Measurement Series
 
