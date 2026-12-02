@@ -237,12 +237,38 @@ describe('the Autopsy_Page', () => {
     expect(document.querySelectorAll('.waterfall__row--evidence')).toHaveLength(1);
   });
 
+  it('shows 5 evidence traces until "Show all" and explains a trace with no listed evidence span', async () => {
+    const ids = Array.from({ length: 7 }, (_, i) => `${i}`.padStart(32, 'a'));
+    routes.set('/site-api/v1/violations/2', () =>
+      json({ ...DETAIL, evidenceTraceIds: ids, evidenceSpans: [spanView(ids[0]!, 1)], evidenceSpanTotal: 7, missingSpanKeys: [{ traceId: ids[1], spanId: 'b'.repeat(16) }] }),
+    );
+    routes.set('/site-api/v1/violations/2/bugfix.md', () => new Response(BUGFIX_MD));
+    await open('/autopsy/2');
+
+    const visible = (): number => Array.from(document.querySelectorAll('.trace-list li')).filter((li) => !(li as HTMLElement).hidden).length;
+    expect(visible()).toBe(5);
+    expect(text('[data-evidence-count]')).toMatch(/^5 of 7 traces/);
+    const rows = document.querySelectorAll('.trace-row');
+    expect(rows[1]!.querySelector('.trace-row__note')!.textContent).toBe('Its evidence spans are no longer stored.');
+    expect(rows[2]!.querySelector('.trace-row__note')!.textContent).toBe('Its evidence spans are past the first 1 listed; select the row to draw the trace.');
+
+    const all = document.querySelector<HTMLButtonElement>('[data-show-all-traces]')!;
+    expect(all.textContent).toBe('Show all 7');
+    all.click();
+    expect(visible()).toBe(7);
+    expect(text('[data-evidence-count]')).toMatch(/^7 of 7 traces/);
+    expect(document.querySelector('[data-show-all-traces]')).toBeNull();
+    expect(document.activeElement).toBe(rows[5]);
+  });
+
   it('shows the no-Repo_Dir sentence and the Search_Terms, the preview and the MCP call (7.10, 9.5, 9.6)', async () => {
     routeDetail();
     await open('/autopsy/2');
     expect(document.querySelector('[data-area]')!.getAttribute('data-area')).toBe('no-repo-dir');
     expect(text('[data-area] .autopsy-note')).toBe(NO_REPO_DIR_SENTENCE);
-    expect(text('.area-terms')).toBe('Search terms: payment.charge');
+    expect(text('.area-terms__label')).toBe('Search terms');
+    expect(text('.area-terms__value')).toBe('payment.charge');
+    expect(text('.autopsy-hero__reason-label')).toBe('Reason');
     expect(text('[data-preview]')).toBe(BUGFIX_MD);
     expect(document.querySelector('[data-preview]')!.previousElementSibling!.textContent).toBe(UNTRUSTED_LABEL);
     expect(text('.autopsy-spec__mcp-call')).toBe('write_bugfix_spec { "violationId": 2 }');

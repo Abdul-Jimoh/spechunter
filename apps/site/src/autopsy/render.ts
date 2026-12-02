@@ -11,8 +11,8 @@ import { plain, type AreaView, type CheckDetail, type SpanView, type ViolationDe
 
 export const INDEX_PATH = '/autopsy';
 export const JUDGES_PATH = '/judges';
-/** Evidence traces listed on one Autopsy_Page; the rest are counted. */
-export const TRACE_LIST_LIMIT = 20;
+/** Evidence traces shown before the "Show all" button reveals the rest. */
+export const TRACE_LIST_INITIAL = 5;
 
 export function node<K extends keyof HTMLElementTagNameMap>(
   doc: Document,
@@ -178,8 +178,8 @@ export function renderAutopsyHero(doc: Document, detail: ViolationDetail, h1: HT
   right.append(h1);
   right.append(untrustedLabel(doc));
   right.append(telemetry(doc, 'p', 'autopsy-hero__headline', v.headline));
-  const reason = node(doc, 'p', 'autopsy-hero__reason');
-  reason.append(node(doc, 'span', 'autopsy-hero__reason-label', 'Reason: '), telemetry(doc, 'span', 'autopsy-hero__reason-text', v.reason));
+  const reason = node(doc, 'div', 'autopsy-hero__reason');
+  reason.append(node(doc, 'p', 'autopsy-hero__reason-label', 'Reason'), telemetry(doc, 'p', 'autopsy-hero__reason-text', v.reason));
   right.append(reason);
   if (check.requirementText !== undefined) right.append(node(doc, 'p', 'autopsy-hero__requirement mono', check.requirementText));
 
@@ -219,45 +219,74 @@ export function renderEvidence(
   const head = node(doc, 'div', 'autopsy-section__head');
   const title = node(doc, 'h2', 'autopsy-section__title', 'Evidence traces');
   title.id = 'autopsy-evidence-title';
-  const traceTotal = Math.max(detail.violation.evidenceTraceCount, detail.evidenceTraceIds.length);
-  const shownTraces = Math.min(detail.evidenceTraceIds.length, TRACE_LIST_LIMIT);
-  const counts = node(
-    doc,
-    'p',
-    'autopsy-section__count',
-    `${shownTraces} of ${traceTotal} ${traceTotal === 1 ? 'trace' : 'traces'} · ` +
-      `${detail.evidenceSpans.length} of ${detail.evidenceSpanTotal} evidence spans listed`,
-  );
+  const ids = detail.evidenceTraceIds;
+  const traceTotal = Math.max(detail.violation.evidenceTraceCount, ids.length);
+  const counts = node(doc, 'p', 'autopsy-section__count');
   counts.dataset.evidenceCount = '';
+  const setCounts = (shown: number): void => {
+    counts.textContent =
+      `${shown} of ${traceTotal} ${traceTotal === 1 ? 'trace' : 'traces'} · ` +
+      `${detail.evidenceSpans.length} of ${detail.evidenceSpanTotal} evidence spans listed`;
+  };
+  setCounts(Math.min(ids.length, TRACE_LIST_INITIAL));
   head.append(title, counts);
   section.append(head);
 
-  if (shownTraces === 0) {
+  if (ids.length === 0) {
     section.append(node(doc, 'p', 'autopsy-note', 'This violation kept no evidence trace.'));
   } else {
     section.append(untrustedLabel(doc));
     const grouped = spansByTrace(detail.evidenceSpans);
+    const missing = new Set(detail.missingSpanKeys.map((k) => plain(k.traceId)));
     const list = node(doc, 'ol', 'trace-list');
-    detail.evidenceTraceIds.slice(0, TRACE_LIST_LIMIT).forEach((traceId, i) => {
+    const items: HTMLLIElement[] = [];
+    ids.forEach((traceId, i) => {
       const item = node(doc, 'li');
+      item.hidden = i >= TRACE_LIST_INITIAL;
       const button = node(doc, 'button', 'trace-row');
       button.type = 'button';
       button.dataset.traceIndex = String(i);
       button.setAttribute('aria-pressed', 'false');
       button.append(node(doc, 'span', 'trace-row__n', `trace ${i + 1}`), telemetry(doc, 'span', 'trace-row__id', traceId));
-      const spans = node(doc, 'span', 'trace-row__spans');
       const own = grouped.get(plain(traceId)) ?? [];
-      if (own.length === 0) spans.append('no evidence span listed');
-      own.forEach((s, j) => {
-        if (j > 0) spans.append(', ');
-        spans.append(telemetry(doc, 'span', 'trace-row__span', s.spanName), ' · ', telemetry(doc, 'span', 'trace-row__status', s.status));
-      });
-      button.append(spans);
+      if (own.length === 0) {
+        // The detail lists only the first evidence spans by end time, so a trace can have none of them listed.
+        button.append(
+          node(
+            doc,
+            'span',
+            'trace-row__note',
+            missing.has(plain(traceId))
+              ? 'Its evidence spans are no longer stored.'
+              : `Its evidence spans are past the first ${detail.evidenceSpans.length} listed; select the row to draw the trace.`,
+          ),
+        );
+      } else {
+        const spans = node(doc, 'span', 'trace-row__spans');
+        own.forEach((s, j) => {
+          if (j > 0) spans.append(', ');
+          spans.append(telemetry(doc, 'span', 'trace-row__span', s.spanName), ' · ', telemetry(doc, 'span', 'trace-row__status', s.status));
+        });
+        button.append(spans);
+      }
       button.addEventListener('click', () => onSelect(i));
       item.append(button);
+      items.push(item);
       list.append(item);
     });
     section.append(list);
+    if (ids.length > TRACE_LIST_INITIAL) {
+      const all = node(doc, 'button', 'btn btn--ink autopsy-more', `Show all ${ids.length}`);
+      all.type = 'button';
+      all.dataset.showAllTraces = '';
+      all.addEventListener('click', () => {
+        for (const item of items) item.hidden = false;
+        setCounts(ids.length);
+        all.remove();
+        items[TRACE_LIST_INITIAL]?.querySelector('button')?.focus();
+      });
+      section.append(all);
+    }
   }
 
   if (detail.missingSpanKeys.length > 0) {
@@ -284,10 +313,10 @@ export function renderEvidence(
 export const NO_REPO_DIR_SENTENCE = 'The suspected area is unknown because no source directory was configured.';
 
 function termsLine(doc: Document, terms: readonly string[]): HTMLElement {
-  const p = node(doc, 'p', 'area-terms');
-  p.append(node(doc, 'span', 'area-terms__label', 'Search terms: '));
-  p.append(node(doc, 'span', 'mono', terms.length === 0 ? 'none' : terms.join(', ')));
-  return p;
+  const box = node(doc, 'div', 'area-terms');
+  box.append(node(doc, 'p', 'area-terms__label', 'Search terms'));
+  box.append(node(doc, 'p', 'area-terms__value mono', terms.length === 0 ? 'none' : terms.join(', ')));
+  return box;
 }
 
 /**

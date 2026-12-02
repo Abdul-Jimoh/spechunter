@@ -192,15 +192,24 @@
 }
 
 .autopsy-hero__reason {
-  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   font-size: 15px;
   line-height: 1.55;
   color: var(--ink-2);
 }
 
-.autopsy-hero__reason-label {
+.autopsy-hero__reason-label,
+.area-terms__label {
+  margin: 0;
   font-family: var(--font-body);
   font-weight: 600;
+}
+
+.autopsy-hero__reason-text,
+.area-terms__value {
+  margin: 0;
 }
 
 .autopsy-hero__requirement {
@@ -305,7 +314,9 @@
 }
 
 .trace-row__n {
-  width: 70px;
+  flex: none;
+  min-width: 9ch;
+  white-space: nowrap;
   font-family: var(--font-mono);
   color: var(--muted-2);
 }
@@ -315,6 +326,11 @@
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: 15px;
+}
+
+.trace-row__note {
+  font-size: 14px;
+  color: var(--muted);
 }
 
 .trace-row__spans {
@@ -456,11 +472,9 @@
 }
 
 .area-terms {
-  margin: 0;
-}
-
-.area-terms__label {
-  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .area-list {
