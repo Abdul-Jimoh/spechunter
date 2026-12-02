@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { shellHtml } from '../build/shell.js';
 import type { SiteFacts } from '../src/facts/types.js';
 import {
@@ -315,5 +318,17 @@ describe('Home page', () => {
 
   it('keys the figures to the facts passed in', () => {
     expect(keyFigures(facts(), undefined).map((f) => f.key)).toEqual(['check-shapes', 'property-suites', 'mcp-tools']);
+  });
+});
+
+describe('Home hero spacing', () => {
+  // The human's review decision, which wins over the design reference's 150px: both hero buttons stay on the first
+  // screen, without scrolling, at 1440x900 and 1280x720. Measured with the top padding at 40px.
+  it('keeps the desktop hero top padding at 40px or less, so both buttons stay on the first screen', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/styles/home.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = /(?:^|\})\s*\.home-hero\s*\{([^}]*)\}/.exec(css);
+    const padding = /(?:^|;)\s*padding\s*:\s*([^;]+)/.exec(rule?.[1] ?? '')?.[1]?.trim().split(/\s+/)[0] ?? '';
+    expect(padding).toMatch(/^\d+px$/);
+    expect(Number.parseInt(padding, 10)).toBeLessThanOrEqual(40);
   });
 });

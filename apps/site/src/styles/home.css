@@ -12,7 +12,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 150px 0 120px;
+  /* 40px, not the reference's 150px: both hero buttons must show without scrolling at 1440x900 and 1280x720. */
+  padding: 40px 0 120px;
 }
 .home-hero__title {
   margin: 0;
