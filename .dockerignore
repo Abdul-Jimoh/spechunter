@@ -1,0 +1,30 @@
+# Markdown first: private notes stay out unless .gitignore makes the same exception (an unanchored .gitignore
+# pattern matches at any depth, hence **/). The hard exclusions come after, so no exception can bring them back.
+**/*.md
+!**/README.md
+!**/AGENTS.md
+!.kiro/**
+!test/fixtures/*.md
+!test/fixtures/kiro-bugfix-sample/*.md
+!test/fixtures/bugfix-golden/*/*.md
+!proto/README.md
+!demo/shop/README.md
+!docs/guide/*.md
+!docs/guide/manifest.json
+
+.git
+**/node_modules
+**/dist
+var
+demo/shop/var
+**/var
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/.env
+**/.env.*
+.claude
+**/.claude
+CLAUDE.md
+**/CLAUDE.md
+docs/PROGRESS.md
