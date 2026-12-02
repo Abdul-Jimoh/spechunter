@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -22,6 +23,13 @@ async function walkedPaths(root: string): Promise<string[]> {
   const paths: string[] = [];
   await walkRepo(root, (file) => (paths.push(file.path), true));
   return paths;
+}
+
+function git(root: string, ...args: string[]): void {
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], {
+    cwd: root,
+    stdio: 'ignore',
+  });
 }
 
 afterEach(async () => {
@@ -93,6 +101,55 @@ describe('walkRepo', () => {
 });
 
 describe('searchArea', () => {
+  it('searches only tracked files in a git work tree, also from a subfolder', async () => {
+    const root = await tempDir();
+    git(root, 'init', '-q');
+    await put(root, '.gitignore', 'notes/\nsrc/private.ts\n');
+    await put(root, 'src/routes.ts', TERM);
+    await put(root, 'src/private.ts', TERM);
+    await put(root, 'notes/plan.md', TERM);
+    await put(root, 'src/untracked.ts', TERM);
+    git(root, 'add', '.gitignore', 'src/routes.ts');
+    git(root, 'commit', '-q', '-m', 'init');
+    expect(await searchArea(root, [TERM])).toEqual({
+      kind: 'searched',
+      terms: [TERM],
+      files: [{ path: 'src/routes.ts', matches: [{ line: 1, term: TERM }] }],
+      stoppedAtLimit: false,
+    });
+    expect(await searchArea(join(root, 'src'), [TERM])).toMatchObject({
+      files: [{ path: 'routes.ts' }],
+    });
+  });
+
+  it('orders tracked files src first, then as the walk does, and skips private names even when tracked', async () => {
+    const root = await tempDir();
+    git(root, 'init', '-q');
+    for (const f of ['b/z.ts', 'b.ts', 'a.ts', 'x/src/y.ts', 'src.ts', 'src/a.ts', 'CLAUDE.md', '.claude/x.md', '.env.local', 'dist/x.ts']) {
+      await put(root, f, TERM);
+    }
+    git(root, 'add', '-f', '.');
+    const result = await searchArea(root, [TERM]);
+    expect(result.kind === 'searched' && result.files.map((f) => f.path)).toEqual([
+      'src/a.ts',
+      'x/src/y.ts',
+      'a.ts',
+      'b/z.ts',
+      'b.ts',
+      'src.ts',
+    ]);
+  });
+
+  it('walks a folder that is not a git work tree, skipping private names', async () => {
+    const root = await tempDir();
+    await put(root, 'src/routes.ts', TERM);
+    await put(root, 'CLAUDE.md', TERM);
+    await put(root, '.claude/notes.md', TERM);
+    await put(root, '.env', TERM);
+    const result = await searchArea(root, [TERM]);
+    expect(result.kind === 'searched' && result.files.map((f) => f.path)).toEqual(['src/routes.ts']);
+  });
+
   it('gives no-repo-dir with the terms when no Repo_Dir is set', async () => {
     expect(await searchArea(undefined, [TERM, 'products'])).toEqual({ kind: 'no-repo-dir', terms: [TERM, 'products'] });
   });

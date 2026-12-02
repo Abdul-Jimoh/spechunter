@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process';
 import type { Dirent } from 'node:fs';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import type { AreaFile, AreaResult } from './report.js';
 
 /** A text file found under the Repo_Dir; `path` is relative to it with `/` separators. */
@@ -13,6 +15,18 @@ export const AREA_FILE_LIMIT = 20;
 export const AREA_SIZE_LIMIT = 1024 * 1024;
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', '.git', 'var']);
 const BINARY_SNIFF_BYTES = 8 * 1024;
+const GIT_OUTPUT_LIMIT = 16 * 1024 * 1024;
+const GIT_TIMEOUT_MS = 10_000;
+const execFileAsync = promisify(execFile);
+
+/** Private files that must never reach a Bugfix_Spec or the Site, even when git does not ignore them. */
+function isPrivateName(name: string): boolean {
+  return name === '.claude' || name === 'CLAUDE.md' || name.startsWith('.env');
+}
+
+function isSkippedSegment(name: string, isDir: boolean): boolean {
+  return isPrivateName(name) || (isDir && SKIPPED_DIRS.has(name));
+}
 
 const byName = (a: Dirent, b: Dirent): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
@@ -49,8 +63,8 @@ export async function walkRepo(repoDir: string, onFile: (file: RepoFile) => bool
       if (entry.isSymbolicLink()) continue;
       const absPath = join(absDir, entry.name);
       const relPath = relDir === '' ? entry.name : `${relDir}/${entry.name}`;
+      if (isSkippedSegment(entry.name, entry.isDirectory())) continue;
       if (entry.isDirectory()) {
-        if (SKIPPED_DIRS.has(entry.name)) continue;
         if (!(await walk(absPath, relPath))) return false;
       } else if (entry.isFile()) {
         const text = await readTextFile(absPath);
@@ -60,6 +74,71 @@ export async function walkRepo(repoDir: string, onFile: (file: RepoFile) => bool
     return true;
   }
   await walk(repoDir, '');
+}
+
+async function git(repoDir: string, args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, {
+    cwd: repoDir,
+    encoding: 'utf8',
+    maxBuffer: GIT_OUTPUT_LIMIT,
+    timeout: GIT_TIMEOUT_MS,
+    windowsHide: true,
+  });
+  return stdout;
+}
+
+/** True when the Repo_Dir is inside a git work tree; false when it is not, git is missing or the directory is. */
+async function isGitWorkTree(repoDir: string): Promise<boolean> {
+  try {
+    return (await git(repoDir, ['rev-parse', '--is-inside-work-tree'])).trim() === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/** Orders paths as the directory walk does: segment by segment, in code unit order. */
+function comparePaths(a: string, b: string): number {
+  const as = a.split('/');
+  const bs = b.split('/');
+  for (let i = 0; i < Math.min(as.length, bs.length); i += 1) {
+    if (as[i] !== bs[i]) return (as[i] as string) < (bs[i] as string) ? -1 : 1;
+  }
+  return as.length - bs.length;
+}
+
+const isSource = (path: string): boolean => path.split('/').slice(0, -1).includes('src');
+
+/** Source files (under a `src` folder) first, since the 20-file cap would otherwise fill up with specs and tests. */
+function compareTracked(a: string, b: string): number {
+  return Number(isSource(b)) - Number(isSource(a)) || comparePaths(a, b);
+}
+
+/**
+ * Calls `onFile` for each text file git tracks under the Repo_Dir, files under a `src` folder first and each group
+ * in walk order, until it returns false, so
+ * git-ignored files are never read. Symbolic links and submodules are skipped. When `git ls-files` fails inside a
+ * work tree nothing is searched, rather than falling back to a walk that would reach ignored files.
+ */
+export async function walkTracked(repoDir: string, onFile: (file: RepoFile) => boolean): Promise<void> {
+  let listed: string;
+  try {
+    listed = await git(repoDir, ['-c', 'core.quotePath=false', 'ls-files', '-z', '--cached']);
+  } catch {
+    return;
+  }
+  const paths = [...new Set(listed.split('\0').filter((p) => p !== ''))].sort(compareTracked);
+  for (const path of paths) {
+    const segments = path.split('/');
+    if (segments.some((segment, i) => isSkippedSegment(segment, i < segments.length - 1))) continue;
+    const absPath = join(repoDir, ...segments);
+    try {
+      if (!(await lstat(absPath)).isFile()) continue;
+    } catch {
+      continue;
+    }
+    const text = await readTextFile(absPath);
+    if (text !== undefined && !onFile({ path, text })) return;
+  }
 }
 
 /** The 1-based lines of a file that contain a term, as literal case-sensitive substrings, in line then term order. */
@@ -73,11 +152,15 @@ export function searchText(file: RepoFile, terms: readonly string[]): AreaFile |
   return matches.length === 0 ? undefined : { path: file.path, matches };
 }
 
-/** Searches the Repo_Dir for the Search_Terms, stopping after the 20th file with a match. */
+/**
+ * Searches the Repo_Dir for the Search_Terms, stopping after the 20th file with a match. In a git work tree only
+ * tracked files are searched; elsewhere the directory is walked.
+ */
 export async function searchArea(repoDir: string | undefined, terms: string[]): Promise<AreaResult> {
   if (repoDir === undefined) return { kind: 'no-repo-dir', terms };
   const files: AreaFile[] = [];
-  await walkRepo(repoDir, (file) => {
+  const walk = (await isGitWorkTree(repoDir)) ? walkTracked : walkRepo;
+  await walk(repoDir, (file) => {
     const found = searchText(file, terms);
     if (found !== undefined) files.push(found);
     return files.length < AREA_FILE_LIMIT;
