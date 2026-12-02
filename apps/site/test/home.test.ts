@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { shellHtml } from '../build/shell.js';
 import type { SiteFacts } from '../src/facts/types.js';
 import {
@@ -117,7 +117,7 @@ function mount(): void {
   document.body.replaceChildren(...Array.from(doc.body.childNodes).map((n) => document.importNode(n, true)));
 }
 
-let clipboard: { writeText: ReturnType<typeof vi.fn> };
+let clipboard: { writeText: Mock<(data: string) => Promise<void>> };
 
 async function start(config: SiteConfig, f: SiteFacts = facts()): Promise<void> {
   handle = startHome(document, { config, facts: f, fetchFn: fetchMock as unknown as typeof fetch, clipboard });
@@ -148,7 +148,7 @@ beforeEach(() => {
     labCheck('demo-shop', '6.3', 'sequence', { responseSpanName: 'email.sent' }),
   ];
   timeToOpen = [noSamples];
-  clipboard = { writeText: vi.fn(async () => undefined) };
+  clipboard = { writeText: vi.fn(async (_data: string) => undefined) };
   fetchMock = vi.fn(async (path: string) => {
     if (path === LAB_PATH) return json(lab());
     if (path === FAULTS_PATH) return json({ faults: [] });
