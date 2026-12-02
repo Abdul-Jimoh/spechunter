@@ -407,10 +407,15 @@ a:hover {
 .link-button:hover {
   color: var(--accent-text-2);
 }
+/* A caption, not data: the body font keeps it apart from the mono telemetry it introduces. */
 .untrusted-label {
   margin: 0 0 8px;
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
+  font-weight: 400;
   font-size: 13px;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
   color: var(--muted);
 }
 
