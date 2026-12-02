@@ -140,14 +140,14 @@ a:hover {
   font-size: 14px;
   color: var(--muted);
 }
-.span-indicator::before {
-  content: '';
+.span-indicator__dot {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--muted-3);
 }
-.span-indicator--receiving::before {
+.span-indicator[data-state='receiving'] .span-indicator__dot {
   background: var(--alive);
 }
 

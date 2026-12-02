@@ -40,14 +40,27 @@ describe('shared header', () => {
     expect(links.filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent)).toEqual(['The Lab']);
   });
 
-  it('holds a hidden Span_Indicator slot that shows a text label when set', () => {
+  it('shows the Span_Indicator as "Checking…" with a hidden dot, then the snapshot state as text', () => {
     const slot = document.querySelector<HTMLElement>('[data-span-indicator]');
-    expect(slot?.hidden).toBe(true);
-    setSpanIndicator(document, true);
     expect(slot?.hidden).toBe(false);
-    expect(slot?.textContent).toBe('Receiving spans');
+    expect(slot?.textContent).toBe('Checking…');
+    expect(slot?.querySelector('.span-indicator__dot')?.getAttribute('aria-hidden')).toBe('true');
+    setSpanIndicator(document, true);
+    expect(slot?.textContent).toBe('Receiving traces');
+    expect(slot?.dataset.state).toBe('receiving');
     setSpanIndicator(document, false);
-    expect(slot?.textContent).toBe('No spans in the last 30 s');
+    expect(slot?.textContent).toBe('No traces in the last 30 s');
+    expect(slot?.dataset.state).toBe('quiet');
+  });
+  it('leaves the Span_Indicator out of the pages that do not poll the Lab_Snapshot', () => {
+    for (const page of ['autopsy', 'docs'] as const) {
+      mountShell(page);
+      expect(document.querySelector('[data-span-indicator]')).toBeNull();
+    }
+    for (const page of ['home', 'judges'] as const) {
+      mountShell(page);
+      expect(document.querySelector('[data-span-indicator]')).not.toBeNull();
+    }
   });
 
   it('announces through the live region', () => {

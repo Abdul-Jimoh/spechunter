@@ -286,7 +286,7 @@ describe('The Lab page', () => {
       'SpecHunter caught Card payments breaking (16 s)',
       '"Make payments fail" was switched on from the site',
     ]);
-    expect(document.querySelector('.span-indicator')?.textContent).toBe('Receiving spans');
+    expect(document.querySelector('.span-indicator')?.textContent).toBe('Receiving traces');
     expect(document.querySelectorAll('[data-filter]')).toHaveLength(0);
   });
 
@@ -406,7 +406,7 @@ describe('The Lab page', () => {
     const notice = document.querySelector('[data-notice="no-traces"]');
     expect(notice?.textContent).toContain('No traces have arrived yet.');
     expect(notice?.querySelector('a')?.getAttribute('href')).toBe(DOCS_SEND_TRACES);
-    expect(document.querySelector('.span-indicator')?.textContent).toBe('No spans in the last 30 s');
+    expect(document.querySelector('.span-indicator')?.textContent).toBe('No traces in the last 30 s');
   });
 
   it('keeps the last snapshot marked out of date with its time when a poll fails, and retries', async () => {

@@ -162,6 +162,7 @@ describe('Home page', () => {
     const h1s = document.querySelectorAll('h1');
     expect(h1s).toHaveLength(1);
     expect(accessibleName(h1s[0]!)).toBe(HERO_NAME);
+    expect(document.querySelector('[data-span-indicator]')?.textContent).toBe('Receiving traces');
     expect(h1s[0]!.querySelectorAll('.pill').length).toBeGreaterThan(0);
     for (const object of h1s[0]!.querySelectorAll('.home-hero__pills, .home-hero__card')) {
       expect(object.getAttribute('aria-hidden')).toBe('true');

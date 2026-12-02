@@ -15,6 +15,7 @@ import {
 } from '../render/fault-switch.js';
 import type { SiteConfig } from '../shell/config.js';
 import { announce } from '../shell/live.js';
+import { setSpanIndicator } from '../shell/span-indicator.js';
 
 export const JUDGES_LAB_POLL_MS = 2000;
 const REQUEST_TIMEOUT_MS = 5000;
@@ -284,6 +285,7 @@ export function startJudges(doc: Document, options: JudgesOptions): JudgesHandle
 
   function acceptLab(snapshot: LabSnapshot): void {
     latest = snapshot;
+    setSpanIndicator(doc, snapshot.spanIndicator.receiving);
     const key = JSON.stringify([snapshot.timeToOpen, snapshot.checks.map((c) => [c.specName, c.criterion, c.shape])]);
     if (key !== waitsKey) {
       waitsKey = key;

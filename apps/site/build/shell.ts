@@ -4,9 +4,13 @@
  * Every string here is fixed; nothing comes from telemetry or the environment.
  */
 
+import { SPAN_LABELS } from '../src/shell/span-indicator.js';
+
 export type PageId = 'home' | 'lab' | 'autopsy' | 'judges' | 'docs';
 
 export const SHELL_MARKER = '<!-- site-shell -->';
+
+const SNAPSHOT_PAGES: ReadonlySet<PageId> = new Set(['home', 'lab', 'judges']);
 
 const NAV: readonly { page: PageId; href: string; label: string }[] = [
   { page: 'lab', href: '/lab', label: 'The Lab' },
@@ -44,7 +48,14 @@ export function shellHtml(current: PageId): string {
           '</div>',
         ]
       : []),
-    '<p class="span-indicator" data-span-indicator hidden></p>',
+    // Only the pages that poll the Lab_Snapshot carry the Span_Indicator; elsewhere it would never be filled.
+    ...(SNAPSHOT_PAGES.has(current)
+      ? [
+          '<p class="span-indicator" data-span-indicator data-state="checking">' +
+            '<span class="span-indicator__dot" aria-hidden="true"></span>' +
+            `<span class="span-indicator__label" data-span-label>${SPAN_LABELS.checking}</span></p>`,
+        ]
+      : []),
     // The Lab shows this link to the fault switches when its snapshot says Public_Demo is on.
     ...(current === 'lab' ? ['<a class="btn btn--ink" href="/judges" data-fault-link hidden>Fault switches</a>'] : []),
     ...(current === 'home'

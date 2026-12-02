@@ -12,6 +12,7 @@ import { LAB_PATH, parseLabSnapshot, violationIdSegment, type LabCheck, type Lab
 import { faultLabels, shapeKey, shapeText, startFaultSwitches, type FaultShape, type FaultSwitches } from '../render/fault-switch.js';
 import { telemetryText, untrustedLabel } from '../render/text.js';
 import type { SiteConfig } from '../shell/config.js';
+import { setSpanIndicator } from '../shell/span-indicator.js';
 
 export const HOME_LAB_POLL_MS = 3000;
 const REQUEST_TIMEOUT_MS = 5000;
@@ -613,6 +614,7 @@ export function startHome(doc: Document, options: HomeOptions): HomeHandle {
 
   function accept(snapshot: LabSnapshot): void {
     render(snapshot);
+    setSpanIndicator(doc, snapshot.spanIndicator.receiving);
     if (switches !== undefined) {
       const shapes = new Map<string, FaultShape>();
       for (const c of snapshot.checks) {

@@ -142,6 +142,7 @@ describe('For judges page', () => {
     const titles = Array.from(document.querySelectorAll('.judges-step__title')).map((h) => h.textContent);
     expect(titles).toEqual(['Switch on a fault', 'Watch its requirement go red', 'Get the bugfix spec']);
     expect(document.querySelector<HTMLAnchorElement>('.judges-step a[href="/lab"]')).not.toBeNull();
+    expect(document.querySelector('[data-span-indicator]')?.textContent).toBe('Receiving traces');
   });
 
   it('with Public_Demo off states the switches are off and shows the shop README curl command', async () => {
