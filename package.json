@@ -58,6 +58,7 @@
   "homepage": "https://github.com/Abdul-Jimoh/spechunter#readme",
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
+    "@playwright/test": "^1.65.2",
     "@types/jsdom": "^30.0.0",
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^22.10.2",
