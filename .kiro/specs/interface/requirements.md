@@ -14,7 +14,7 @@ The visual reference is the five design files in `var/design-ref/` (Home, LabLig
 
 The Site reads its data through new server-side Site_Views built on the existing Hunt_Store reader and API view functions. The browser never receives `SPECHUNTER_API_TOKEN` or the Demo_Shop admin token. Until phase 6, the Site and its Site_Views are public, with no token, on whatever address the Hunt_Server listens on, and they are off unless the Site_Flag is `1`. A Public_Demo mode, off by default, lets any visitor toggle the three Demo_Shop fault switches through a rate-limited Fault_Proxy, and each fault turns itself off after the Fault_Hold.
 
-Out of scope: user accounts and sign-in; the GitHub connection; hosting and deployment (phase 6); writing files on the server from the Site; editing specs from the Site; dark-mode variants of the light references; and any model call inside SpecHunter.
+Out of scope: user accounts and sign-in; the GitHub connection; hosting beyond the single Fly.io machine of Requirement 26 (phase 6, added after the Site landed); writing files on the server from the Site; editing specs from the Site; dark-mode variants of the light references; and any model call inside SpecHunter.
 
 ## Glossary
 
@@ -93,6 +93,12 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting and depl
 - **Smooth_Scroll**: Lenis smooth scrolling
 - **Smooth_Scroll_Pages**: Home, For judges and Docs
 - **Site_Smoke_Test**: The Playwright end-to-end test of Requirement 25
+- **Fly_App**: The Fly.io application that hosts the demo, described by the committed `fly.toml`
+- **Hosted_Launcher**: The production entry point `demo/shop/scripts/hosted.ts`, run as the container's command, which starts the Hunt_Server, the Demo_Shop and the traffic generator inside one container
+- **Data_Volume**: The Fly volume of 1 GB mounted at `/data` in the container, which holds the SQLite files
+- **Deploy_Config**: The committed files `Dockerfile`, `.dockerignore` and `fly.toml`
+- **Fly_Secrets**: `SPECHUNTER_API_TOKEN`, `SHOP_ADMIN_TOKEN` and `SPECHUNTER_INGEST_TOKEN`, set on the Fly_App with `fly secrets set`
+- **Health_Route**: `GET /site-api/v1/config`, a Site_Views route that needs no token
 
 ## Requirements
 
@@ -498,6 +504,24 @@ Note on the Fault_Hold value: the end-to-end runs recorded so far (demo-shop and
 5. THE Site_Smoke_Test SHALL check each Site_Page for WCAG AA violations with an automated accessibility checker at viewport widths of 375 px and 1440 px
 6. THE Site_Smoke_Test SHALL run with its own documented command, `npm run test:e2e:site`, and stay out of `npm test`
 7. WHEN the Site_Smoke_Test finishes or fails, THE Site_Smoke_Test SHALL stop every process it started and delete every database file and download it created
+### Requirement 26: Host the demo on Fly.io
+**User Story:** As the SpecHunter author, I want the demo hosted on one always-on Fly.io machine, so that judges can open the Site and toggle faults without running anything.
+#### Acceptance Criteria
+1. THE repository SHALL hold a `Dockerfile` that builds the Site_Assets, SpecHunter and the Demo_Shop on a Node.js 22.13 or later base image and runs the Hosted_Launcher as the container's command
+2. WHEN the container starts, THE Hosted_Launcher SHALL start the Hunt_Server, the Demo_Shop and the traffic generator in the one container
+3. WHEN one of the three processes exits or the container receives SIGTERM, THE Hosted_Launcher SHALL stop the other processes and exit
+4. THE Hosted_Launcher SHALL start the Hunt_Server listening on `0.0.0.0` at the port that `fly.toml` names as `internal_port`, with `SPECHUNTER_SITE=1`, `SPECHUNTER_PUBLIC_DEMO=1` and `SPECHUNTER_TRUST_PROXY=1`
+5. THE Hosted_Launcher SHALL start the Demo_Shop listening on `127.0.0.1` and point the traffic generator at that address, and THE `fly.toml` SHALL expose no port other than the Hunt_Server's `internal_port`
+6. THE Hosted_Launcher SHALL pass `SPECHUNTER_INGEST_TOKEN` to the Hunt_Server, and SHALL set the Demo_Shop's `OTEL_EXPORTER_OTLP_HEADERS` so that its exporter sends `Authorization: Bearer <SPECHUNTER_INGEST_TOKEN>` on every export
+7. IF `SPECHUNTER_INGEST_TOKEN`, `SHOP_ADMIN_TOKEN` or `SPECHUNTER_API_TOKEN` is unset or empty, THEN THE Hosted_Launcher SHALL exit with a non-zero code and a message naming each missing variable, without starting any process and without printing any token value
+8. THE Hosted_Launcher SHALL place the Hunt_Server database at `/data/hunt.db` and the Demo_Shop database at `/data/shop.db`, on the Data_Volume
+9. THE `fly.toml` SHALL describe one machine with `auto_stop_machines = "off"` and `min_machines_running = 1`, and a mount of the Data_Volume at `/data` with an initial size of 1 GB
+10. THE `fly.toml` SHALL define an HTTP health check on the Health_Route against the `internal_port`
+11. THE Fly_Secrets SHALL be set only as Fly secrets, and THE Deploy_Config and the built image SHALL hold neither a Fly_Secret value nor an assignment of any Fly_Secret name
+12. THE Hunt_Server, the Demo_Shop and the traffic generator SHALL run in the container as a non-root user
+13. THE `.dockerignore` SHALL keep every Private_File, `var/`, `demo/shop/var/`, every `node_modules` folder, `dist/`, `.git` and every `*.db` file out of the build context, so the image holds none of them from the host
+14. THE repository SHALL hold `test/deploy-config.test.ts`, run by `npm test`, which checks the Deploy_Config against 26.1, 26.4, 26.5, 26.9, 26.10, 26.11, 26.12 and 26.13
+15. THE root `README.md` SHALL have a Deploy section that lists the exact `fly` commands to create the Fly_App and the Data_Volume, set the Fly_Secrets and deploy, and the Fly_Secrets with what each one does, without any secret value
 
 ## Changes to other specs
 
@@ -518,6 +542,7 @@ All four changes below are approved.
 - Refresh: The Lab shows a new Violation within 2000 ms of the Hunt_Store committing the Violation (Refresh_Interval), with the Snapshot_TTL lowered to 500 ms so that the cache uses at most a quarter of that bound. A plain 2000 ms poll cannot meet the bound on top of the cache, so the design picks a poll interval of at most 1500 ms or server-sent events.
 - The reference's Suspected Area labels "records payment.charge" and "calls payment.charge" have no source: the Area_Search reports only the matched Search_Term and line, so the Autopsy_Page shows the matched term instead (7.9).
 - Fault_Hold 120 s, Toggle_Limit 6 per minute, Global_Toggle_Limit 60 per minute, Render_Limit 20 per minute, Chart_Window 10 minutes and Chart_Bucket 10 s are accepted.
+- Hosting (Requirement 26): the human runs every `fly` command and creates every Fly resource. The implementation writes the Deploy_Config and the README Deploy section and never runs `fly launch`, `fly deploy` or any other `fly` command.
 
 ## Left to the design
 
