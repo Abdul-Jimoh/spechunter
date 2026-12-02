@@ -357,9 +357,10 @@ export async function startHuntServer(
       : undefined;
 
   const now = options.now ?? Date.now;
+  const huntStartMs = now();
   const store = openHuntStore(config.dbPath);
   try {
-    store.recordSiteEvent('hunt-started', now(), {
+    store.recordSiteEvent('hunt-started', huntStartMs, {
       checkCount: loaded.checks.length,
       specNames: huntedSpecNames(loaded.files),
     });
@@ -372,6 +373,7 @@ export async function startHuntServer(
     settleMs: config.settleMs,
     lookbackMs: config.lookbackMs,
     log,
+    huntStartMs,
   };
   if (options.now !== undefined) runnerOptions.now = options.now;
   let closing = false;

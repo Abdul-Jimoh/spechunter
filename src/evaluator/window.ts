@@ -29,15 +29,22 @@ export function windowRange(check: CompiledCheck, t: number, lookbackMs: number)
   }
 }
 
+/**
+ * `huntStartMs` is Hunt_Start: a sequence trigger that started before it may have had its response
+ * exported while the hunt server was down, so judging it would report a restart as a violation.
+ * Responses need no such rule: one that starts before Hunt_Start cannot answer a later trigger.
+ */
 export function inEvaluationWindow(
   check: CompiledCheck,
   t: number,
   lookbackMs: number,
   span: TraceSpan,
+  huntStartMs = -Infinity,
 ): boolean {
   if (check.type !== 'sequence') {
     return inRange(span.endTime, windowRange(check, t, lookbackMs));
   }
+  if (span.startTime < huntStartMs && matchesBinding(span, check.triggerEvent)) return false;
   const w = toMilliseconds(check.timeWindow);
   if (inRange(span.endTime, closed(t - lookbackMs - w, t - w))) return true;
   // Triggers ending after T − W have not had their full window yet, so judging them now
@@ -55,8 +62,9 @@ export function selectWindowSpans(
   t: number,
   lookbackMs: number,
   spans: readonly TraceSpan[],
+  huntStartMs = -Infinity,
 ): TraceSpan[] {
-  return spans.filter((span) => inEvaluationWindow(check, t, lookbackMs, span));
+  return spans.filter((span) => inEvaluationWindow(check, t, lookbackMs, span, huntStartMs));
 }
 
 export function longestWindowMs(checks: readonly CompiledCheck[]): number {

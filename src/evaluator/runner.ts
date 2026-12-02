@@ -21,6 +21,8 @@ export interface RunnerOptions {
   schedule?: (fn: () => void) => void;
   timers?: RunnerTimers;
   log?: Logger;
+  /** Hunt_Start: sequence triggers that started earlier are not judged (telemetry-hunt 7.14). Unset judges all. */
+  huntStartMs?: number;
   /** Called after the transaction that opened a Violation; a throw is logged and evaluation goes on. */
   onViolationOpened?: (violationId: number) => void;
 }
@@ -62,6 +64,7 @@ export function createRunner(options: RunnerOptions): HuntRunner {
   const schedule = options.schedule ?? ((fn: () => void) => void setImmediate(fn));
   const timers: RunnerTimers = options.timers ?? { setInterval, clearInterval };
   const log = options.log ?? console;
+  const huntStartMs = options.huntStartMs ?? -Infinity;
 
   let checks: CompiledCheck[] = [];
   let byId = new Map<string, CompiledCheck>();
@@ -77,7 +80,7 @@ export function createRunner(options: RunnerOptions): HuntRunner {
     try {
       const t = now() - settleMs;
       const loaded = store.spansByEndTime(windowRange(check, t, lookbackMs));
-      const traces = selectWindowSpans(check, t, lookbackMs, loaded);
+      const traces = selectWindowSpans(check, t, lookbackMs, loaded, huntStartMs);
       const result = evaluate({ check, traces });
       const open = store.openViolation(check.id);
       const action = nextViolationAction(open === undefined ? undefined : openView(open), result);

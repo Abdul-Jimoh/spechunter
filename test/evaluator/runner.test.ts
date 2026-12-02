@@ -100,7 +100,7 @@ function spyStore(inner: HuntStore) {
 let inner: HuntStore;
 afterEach(() => inner?.close());
 
-function setup(clockStart = 1_000_000) {
+function setup(clockStart = 1_000_000, huntStartMs?: number) {
   inner = openHuntStore(':memory:');
   const spy = spyStore(inner);
   let clock = clockStart;
@@ -115,6 +115,7 @@ function setup(clockStart = 1_000_000) {
     schedule: (fn) => queued.push(fn),
     timers,
     log,
+    ...(huntStartMs === undefined ? {} : { huntStartMs }),
   });
   const drain = () => {
     while (queued.length > 0) queued.shift()!();
@@ -243,6 +244,30 @@ describe('Hunt_Runner', () => {
     expect(closed[0].closedAt).toBe(t3);
     expect(inner.openViolation('a')).toBeUndefined();
     expect(inner.history('a').map((r) => r.status)).toEqual(['violation', 'violation', 'pass']);
+  });
+
+  it('a sequence trigger that started before Hunt_Start opens no Violation after a restart (7.14)', () => {
+    const huntStart = 1_000_000;
+    const h = setup(huntStart, huntStart);
+    h.runner.setChecks([sequence]);
+    // An order stored by the previous run whose email span never reached the store.
+    h.store.insertSpans([span('1', 'order.placed', huntStart + 200, 1_000)]);
+    h.setClock(huntStart + 200 + 5_000 + SETTLE + 1_000);
+    h.runner.evaluateNow('sequence-1');
+    expect(inner.history('sequence-1').map((r) => r.status)).toEqual(['pass']);
+    expect(inner.violations('sequence-1')).toEqual([]);
+  });
+
+  it('a sequence trigger that started at or after Hunt_Start with no response still opens a Violation (7.14)', () => {
+    const huntStart = 1_000_000;
+    const h = setup(huntStart, huntStart);
+    h.runner.setChecks([sequence]);
+    h.store.insertSpans([span('2', 'order.placed', huntStart + 1_000, 1_000)]);
+    h.setClock(huntStart + 1_000 + 5_000 + SETTLE + 1_000);
+    h.runner.evaluateNow('sequence-1');
+    const [v] = inner.violations('sequence-1');
+    expect(v.evidenceTraceIds).toEqual(['2'.repeat(32)]);
+    expect(v.closedAt).toBeUndefined();
   });
 
   it('prunes every 10 minutes with the retention raised to settle + lookback + longest window (6.4, 6.5)', () => {
