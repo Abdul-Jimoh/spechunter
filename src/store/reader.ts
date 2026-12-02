@@ -70,6 +70,11 @@ export interface TimeToOpenSample {
   ms: number;
 }
 
+/** A fault's newest `fault-on` and, once it went off, the time it did. */
+export interface FaultPeriod {
+  onAt: number;
+  offAt?: number;
+}
 export interface HuntReader {
   storedCheck(id: string): CompiledCheck | undefined;
   storedChecks(): CompiledCheck[];
@@ -104,6 +109,11 @@ export interface HuntReader {
    * whose fault went off (`fault-off` or `fault-auto-off`) before any Violation of the check opened gives none.
    */
   timeToOpenSamples(faultName: string, checkId: string, limit: number): TimeToOpenSample[];
+  /**
+   * The newest `fault-on` of one fault in recording order, with the time of the first `fault-off` or
+   * `fault-auto-off` of the same fault recorded after it, or undefined when no `fault-on` is kept.
+   */
+  latestFaultPeriod(faultName: string): FaultPeriod | undefined;
 }
 
 type Row = Record<string, unknown>;
@@ -246,6 +256,18 @@ export function createHuntReader(db: DatabaseSync): HuntReader {
      LIMIT :limit`,
   );
 
+  const selectLatestFaultPeriod = db.prepare(
+    `SELECT e.at AS on_at,
+       (SELECT o.at FROM site_events o
+        WHERE o.id > e.id
+          AND o.kind IN ('fault-off', 'fault-auto-off')
+          AND json_extract(o.data, '$.faultName') = :faultName
+        ORDER BY o.id LIMIT 1) AS off_at
+     FROM site_events e
+     WHERE e.kind = 'fault-on' AND json_extract(e.data, '$.faultName') = :faultName
+     ORDER BY e.id DESC
+     LIMIT 1`,
+  );
   function siteEvents(limit: number): SiteEventRow[] {
     return (selectSiteEvents.all(limit) as Row[]).map(
       (r) =>
@@ -374,6 +396,11 @@ export function createHuntReader(db: DatabaseSync): HuntReader {
           ms: openedAt - faultAt,
         };
       });
+    },
+    latestFaultPeriod(faultName) {
+      const row = selectLatestFaultPeriod.get({ faultName }) as Row | undefined;
+      if (row === undefined) return undefined;
+      return { onAt: row.on_at as number, ...(row.off_at !== null && { offAt: row.off_at as number }) };
     },
   };
 }

@@ -304,6 +304,19 @@ describe('site events', () => {
       ]);
     });
   });
+
+  it('latestFaultPeriod gives the newest fault-on of the fault and the first turn-off after it', () => {
+    expect(store.reader.latestFaultPeriod('slow-db')).toBeUndefined();
+    fault('fault-on', 1000);
+    fault('fault-auto-off', 2000);
+    fault('fault-on', 3000);
+    fault('fault-off', 3500, 'payment-failure');
+    expect(store.reader.latestFaultPeriod('slow-db')).toEqual({ onAt: 3000 });
+    fault('fault-off', 4000);
+    fault('fault-off', 5000);
+    expect(store.reader.latestFaultPeriod('slow-db')).toEqual({ onAt: 3000, offAt: 4000 });
+    expect(store.reader.latestFaultPeriod('payment-failure')).toBeUndefined();
+  });
 });
 
 describe('reader.ts source', () => {

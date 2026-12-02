@@ -316,8 +316,16 @@ describe('GET /site-api/v1/lab', () => {
     const [latCard, errCard, seqCard] = lab.checks;
     expect(latCard.title).toBe('GET /products/:id within 2 seconds');
     expect(latCard.openViolationId).toBeUndefined();
+    expect(latCard).toMatchObject({ state: 'healthy', faultOn: false, faultOnSince: null, caughtAfterMs: null, medianTimeToOpenMs: null });
+    expect(latCard.fault).toBeUndefined();
     expect(errCard).toMatchObject({
-      title: 'payment.charge failures below 5% over 30 seconds',
+      title: 'Card payments',
+      state: 'broken',
+      fault: { name: 'payment-failure', switchLabel: 'Make payments fail' },
+      faultOn: true,
+      faultOnSince: BASE + 2500,
+      caughtAfterMs: 500,
+      medianTimeToOpenMs: 500,
       spanName: 'payment.charge',
       specPath: SPEC_FILE,
       lineNumber: 20,
@@ -328,12 +336,13 @@ describe('GET /site-api/v1/lab', () => {
       threshold: { shape: 'error-rate', ceilingPercent: 5 },
     });
     expect(errCard.series).toHaveLength(60);
-    expect(seqCard).toMatchObject({ title: 'order.placed then email.sent within 30 seconds', responseSpanName: 'email.sent' });
-    expect(lab.events.map((e: any) => [e.kind, e.at])).toEqual([
-      ['violation-opened', BASE + 3000],
-      ['fault-on', BASE + 2500],
-      ['violation-closed', BASE + 2000],
-      ['violation-opened', BASE + 500],
+    expect(seqCard).toMatchObject({ title: 'order.placed then email.sent within 30 seconds', responseSpanName: 'email.sent', state: 'waiting' });
+    expect(lab.summary).toEqual({ healthy: 1, breaking: 0, broken: 1, recovering: 0, watched: 3 });
+    expect(lab.events.map((e: any) => [e.kind, e.at, e.text])).toEqual([
+      ['violation-opened', BASE + 3000, 'SpecHunter caught Card payments breaking (under 1 s)'],
+      ['fault-on', BASE + 2500, '"Make payments fail" was switched on from the site'],
+      ['violation-closed', BASE + 2000, 'GET /products/:id within 2 seconds recovered'],
+      ['violation-opened', BASE + 500, 'SpecHunter caught GET /products/:id within 2 seconds breaking'],
     ]);
     expect(lab.events[0]).toMatchObject({ violationId: 2, specName: 'demo-shop', criterion: '6.2' });
     expect(lab.events[1]).toMatchObject({ faultName: 'payment-failure' });
@@ -342,6 +351,37 @@ describe('GET /site-api/v1/lab', () => {
       { faultName: 'payment-failure', spec: 'demo-shop', criterion: '6.2', sampleCount: 1, medianMs: 500, newestSampleCount: 1, newestMedianMs: 500 },
     ]);
     expect(lab.publicDemo).toBe(false);
+  });
+
+  it('shows a check recovering once its fault is off, and breaking while its fault is on with nothing open', () => {
+    const faultMap = {
+      'payment-failure': { spec: 'demo-shop', criterion: '6.2', title: 'Card payments', switchLabel: 'Make payments fail' },
+      'skip-email': { spec: 'demo-shop', criterion: '6.3', title: 'Order confirmation email', switchLabel: 'Stop sending emails' },
+    };
+    seeded.store.recordSiteEvent('fault-auto-off', BASE + 4000, { faultName: 'payment-failure' });
+    seeded.store.recordSiteEvent('fault-on', BASE + 5000, { faultName: 'skip-email' });
+    seeded.store.recordSiteEvent('fault-off', BASE + 6000, { faultName: 'slow-db' });
+    seeded.store.recordSiteEvent('hunt-started', BASE + 6500, { checkCount: 3, specNames: ['demo-shop'] });
+    const lab = buildLabSnapshot(labDeps({ faultMap }), NOW);
+    const [, errCard, seqCard] = lab.checks;
+    expect(errCard).toMatchObject({ state: 'recovering', faultOn: false, faultOnSince: null, caughtAfterMs: 500 });
+    expect(seqCard).toMatchObject({
+      title: 'Order confirmation email',
+      state: 'breaking',
+      fault: { name: 'skip-email', switchLabel: 'Stop sending emails' },
+      faultOn: true,
+      faultOnSince: BASE + 5000,
+      caughtAfterMs: null,
+      medianTimeToOpenMs: null,
+    });
+    expect(lab.summary).toEqual({ healthy: 1, breaking: 1, broken: 0, recovering: 1, watched: 3 });
+    expect(lab.events.slice(0, 4).map((e) => e.text)).toEqual([
+      'SpecHunter started watching 3 requirements',
+      // slow-db has no Fault_Map entry here, so its Fault_Name stands in for the switch label.
+      '"slow-db" was switched off',
+      '"Stop sending emails" was switched on from the site',
+      '"Make payments fail" was switched off automatically after 120 s',
+    ]);
   });
 
   it('says spans are not arriving when the last one is older than 30 s', () => {
