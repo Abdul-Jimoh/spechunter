@@ -225,14 +225,14 @@ The four security property tests (Properties 1 to 4) and the unit tests of the S
   - Ask the human whether to push to the private `origin` as a backup (no cost). Push only on a yes
   - Ensure all tests pass, ask the user if questions arise.
 
-- [~] 15. Production launch config
+- [x] 15. Production launch config
   - `demo/shop/scripts/demo.ts`: move the spawn, prefixed-output and stop-in-order code of `main()` into an exported `superviseChildren(specs, { repoDir, say })`; `npm run demo` behaves exactly as before
   - New `demo/shop/scripts/hosted.ts` (the Hosted_Launcher): `missingSecrets(env)`, `buildHostedChildSpecs(env, paths, dataDir = '/data')` and `main()` as in design section 10: hunt on `0.0.0.0:4318` with `SPECHUNTER_SITE=1`, `SPECHUNTER_PUBLIC_DEMO=1`, `SPECHUNTER_TRUST_PROXY=1`, `SPECHUNTER_INGEST_TOKEN` and `/data/hunt.db`; shop on `127.0.0.1:3000` with `/data/shop.db` and `OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20<encoded token>`; traffic at the shop; exit 1 before spawning when a Fly_Secret is missing (names only, no values) or when running as uid 0
   - Unit tests in `demo/shop/test/hosted.test.ts`: the env of each child; the header value decoded with `parseKeyPairsIntoRecord` from `@opentelemetry/core` equals `Bearer <token>`, also for a token with `,`, `=` and `%`; each missing or empty secret is named and no token value appears in any message; the traffic generator gets no token; the existing launcher tests still pass
   - Commit: "Hosting: production launcher for one container"
   - _Requirements: 26.2, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8_
 
-- [~] 16. Dockerfile, .dockerignore and fly.toml
+- [x] 16. Dockerfile, .dockerignore and fly.toml
   - `Dockerfile`, `deploy/entrypoint.sh`, `.dockerignore` and `fly.toml` as in design section 10; no Fly_Secret name or value in any of them
   - `test/deploy-config.test.ts`, run by `npm test`, checking the rules listed in design section 10
   - Run `docker info`. Only if Docker is installed and running, build the image locally with `docker build -t spechunter-demo .` (no push) and confirm with `docker run --rm --entrypoint ls spechunter-demo -a /app` that no Private_File, `var/`, `.git` or host `node_modules` is in it; otherwise say that Docker is not available and skip the build
@@ -240,14 +240,14 @@ The four security property tests (Properties 1 to 4) and the unit tests of the S
   - Commit: "Hosting: Dockerfile and fly.toml"
   - _Requirements: 26.1, 26.4, 26.5, 26.9, 26.10, 26.11, 26.12, 26.13, 26.14_
 
-- [~] 17. README Deploy section
+- [x] 17. README Deploy section
   - Root `README.md` (tracked): a "Deploy" section with the cost note, the exact `fly` commands (create the app, create the `spechunter_data` volume of 1 GB, set the three Fly_Secrets, deploy, check logs and status) and a table of the Fly_Secrets and what each protects, with no secret value; the commands are written, never run
   - `.kiro/steering/tech.md` and `structure.md`: the Hosted_Launcher, `deploy/entrypoint.sh`, the Deploy_Config and `test/deploy-config.test.ts`; `product.md` Status: hosting config written, deploy run by the human
   - Run `npm test` (the docs test and `test/kiro-config.test.ts` read these files)
   - Commit: "Hosting: README Deploy section"
   - _Requirements: 26.15_
 
-- [~] 18. Checkpoint - hosting ready for the human
+- [-] 18. Checkpoint - hosting ready for the human
   - Run `npm test`; all tests pass
   - STOP. Give the human the exact `fly` commands from the README Deploy section, the list of Fly_Secrets to generate and set, and a one-line note of what each step does and costs. Do not run any `fly` command
   - Ask the human whether to push to the private `origin` as a backup (no cost). Push only on a yes
