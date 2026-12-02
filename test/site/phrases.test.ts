@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import type { TelemetryString } from '../../src/api/types.js';
 import { thresholdView } from '../../src/api/views.js';
 import { loadBindings } from '../../src/checks/bindings.js';
 import { compileRequirements } from '../../src/checks/compiler.js';
@@ -68,13 +69,15 @@ function violationReason(check: CompiledCheck): string {
   }
 }
 
+const headlineText = (h: TelemetryString): string => (typeof h === 'string' ? h : h.value);
+
 /** Every phrase the Site builds for a check: title, threshold text, headline and the Violation event texts. */
 function phrasesOf(check: CompiledCheck, title = checkTitle(check)): string[] {
   const reason = violationReason(check);
   return [
     checkTitle(check),
     thresholdView(check).text,
-    measurementHeadline(reason, check),
+    headlineText(measurementHeadline(reason, check)),
     EVENT_TEXT.violationOpened(title, 16_000),
     EVENT_TEXT.violationClosed(title),
   ];
