@@ -121,7 +121,8 @@ export function thresholdView(check: CompiledCheck): ThresholdView {
         ceilingPercent: check.thresholdPercentage,
         windowMs: toMilliseconds(check.timeWindow),
         minRequestCount: check.minRequestCount,
-        text: `below ${check.thresholdPercentage}% over ${check.timeWindow.rawText}`,
+        // The window's rawText keeps its own "over" or "per".
+        text: `below ${check.thresholdPercentage}% ${check.timeWindow.rawText}`,
       };
     case 'sequence': {
       const correlationAttribute =

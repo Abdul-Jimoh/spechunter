@@ -178,16 +178,19 @@ export function measurementHeadline(reason: string, check: CompiledCheck | undef
   return capValue(reason);
 }
 
-/** The Check_Title: shape, bound span name and threshold, never hand-written. */
+/**
+ * The Check_Title: shape, bound span name and threshold, never hand-written. The latency and sequence threshold
+ * texts are the requirement's own "within ..." phrase.
+ */
 export function checkTitle(check: CompiledCheck): string {
   const t = thresholdView(check);
   switch (check.type) {
     case 'latency':
-      return `${check.spanBinding.spanName} within ${t.text}`;
+      return `${check.spanBinding.spanName} ${t.text}`;
     case 'error-rate':
       return `${check.spanBinding.spanName} failures ${t.text}`;
     case 'sequence':
-      return `${check.triggerEvent.spanName} then ${check.responseEvent.spanName} within ${t.text}`;
+      return `${check.triggerEvent.spanName} then ${check.responseEvent.spanName} ${t.text}`;
   }
 }
 

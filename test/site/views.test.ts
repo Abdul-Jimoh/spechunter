@@ -47,7 +47,7 @@ const meta = (id: string, criterion: string, line: number) => ({
 const lat: LatencyCheck = {
   type: 'latency',
   id: 'lat',
-  threshold: { value: 2, unit: 'seconds', rawText: '2 seconds' },
+  threshold: { value: 2, unit: 'seconds', rawText: 'within 2 seconds' },
   spanBinding: { spanName: 'GET /products/:id' },
   metadata: meta('lat', '6.1', 10),
 };
@@ -55,7 +55,7 @@ const err: ErrorRateCheck = {
   type: 'error-rate',
   id: 'err',
   thresholdPercentage: 5,
-  timeWindow: { value: 30, unit: 'seconds', rawText: '30 seconds' },
+  timeWindow: { value: 30, unit: 'seconds', rawText: 'over any 30-second window' },
   minRequestCount: 10,
   spanBinding: { spanName: 'payment.charge' },
   errorCondition: { attribute: 'payment.outcome', equals: 'declined' },
@@ -66,7 +66,7 @@ const seq: SequenceCheck = {
   id: 'seq',
   triggerEvent: { spanName: 'order.placed', correlationAttribute: 'order.id' },
   responseEvent: { spanName: 'email.sent', correlationAttribute: 'order.id' },
-  timeWindow: { value: 30, unit: 'seconds', rawText: '30 seconds' },
+  timeWindow: { value: 30, unit: 'seconds', rawText: 'within 30 seconds' },
   metadata: meta('seq', '6.3', 30),
 };
 
