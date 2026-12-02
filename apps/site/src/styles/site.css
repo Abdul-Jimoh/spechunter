@@ -109,6 +109,14 @@ a:hover {
 
 .site-nav {
   flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  min-width: 0;
+}
+.site-nav__fault-link {
+  margin-left: auto;
 }
 .site-nav__list {
   display: flex;
@@ -280,6 +288,17 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+}
+.fault-switch > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* A long label wraps inside the row rather than pushing the track past the card edge. */
+.fault-switch__name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .fault-switch__button {
   display: flex;
@@ -418,8 +437,16 @@ a:hover {
   .site-header[data-menu='open'] .site-nav {
     padding-bottom: 12px;
   }
+  .site-nav {
+    flex-direction: column;
+    align-items: stretch;
+  }
   .site-nav__list {
     flex-direction: column;
+  }
+  .site-nav__fault-link {
+    align-self: flex-start;
+    margin: 4px 0 0 10px;
   }
   
   .navlink {

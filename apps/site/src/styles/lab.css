@@ -406,6 +406,31 @@
   overflow-wrap: anywhere;
 }
 
+/* Flex and grid children default to min-width: auto, so one long word or token would widen the page on a phone. */
+.site-main__inner:has(.lab-hero) > *,
+.lab-hero > *,
+.lab-cards > *,
+.lab-board > *,
+.check-card > *,
+.check-card__evidence > *,
+.lab-notices > *,
+.lab-events > *,
+.lab-veil > *,
+.lab-event__text {
+  min-width: 0;
+}
+.lab-headline,
+.lab-step,
+.lab-status,
+.lab-notice,
+.check-card__where,
+.check-card__latest,
+.check-card__note,
+.check-card__switch-off,
+.lab-event__text,
+.lab-veil__lede {
+  overflow-wrap: anywhere;
+}
 @media (max-width: 1100px) {
   .check-card {
     padding: 22px;
@@ -424,6 +449,15 @@
   }
   .lab-steps {
     flex-direction: column;
+  }
+  .check-card {
+    padding: 20px 16px;
+  }
+  .lab-event {
+    gap: 12px;
+  }
+  .lab-event__time {
+    min-width: 0;
   }
   /* The chart scales with its card, so its labels need more user units to stay readable. */
   .chart__threshold-label,

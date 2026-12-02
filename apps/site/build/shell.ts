@@ -40,6 +40,11 @@ export function shellHtml(current: PageId): string {
     '<button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav" data-menu-button hidden>Menu</button>',
     '<nav class="site-nav" id="site-nav" aria-label="Main">',
     `<ul class="site-nav__list" data-site-links>${links}</ul>`,
+    // The Lab shows this link to the fault switches when its snapshot says Public_Demo is on. It sits in the
+    // navigation so that below 768 px it folds into the Menu with the other links.
+    ...(current === 'lab'
+      ? ['<a class="btn btn--ink site-nav__fault-link" href="/judges" data-fault-link hidden>Fault switches</a>']
+      : []),
     '</nav>',
     ...(current === 'docs'
       ? [
@@ -58,8 +63,6 @@ export function shellHtml(current: PageId): string {
             `<span class="span-indicator__label" data-span-label>${SPAN_LABELS.checking}</span></p>`,
         ]
       : []),
-    // The Lab shows this link to the fault switches when its snapshot says Public_Demo is on.
-    ...(current === 'lab' ? ['<a class="btn btn--ink" href="/judges" data-fault-link hidden>Fault switches</a>'] : []),
     ...(current === 'home'
       ? ['<a class="btn btn--panel" href="/lab">Open the live lab<span class="live-dot" aria-hidden="true"></span></a>']
       : []),

@@ -31,7 +31,7 @@ describe('shared header', () => {
   });
 
   it('links "Autopsies" to /autopsy and marks the current page', () => {
-    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('nav a'));
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('nav li a'));
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['The Lab', '/lab'],
       ['Autopsies', '/autopsy'],
@@ -39,6 +39,17 @@ describe('shared header', () => {
       ['Docs', '/docs'],
     ]);
     expect(links.filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent)).toEqual(['The Lab']);
+  });
+
+  it('puts the Lab-only "Fault switches" link inside the navigation the Menu button folds, hidden until shown', () => {
+    const link = document.querySelector<HTMLAnchorElement>('[data-fault-link]');
+    expect(link?.closest('#site-nav')).not.toBeNull();
+    expect(link?.getAttribute('href')).toBe('/judges');
+    expect(link?.hidden).toBe(true);
+    for (const page of ['home', 'autopsy', 'judges', 'docs'] as const) {
+      mountShell(page);
+      expect(document.querySelector('[data-fault-link]')).toBeNull();
+    }
   });
 
   it('shows the Span_Indicator as "Checking…" with a hidden dot, then the snapshot state as text', () => {
