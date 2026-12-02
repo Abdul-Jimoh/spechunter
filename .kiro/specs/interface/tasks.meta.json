@@ -1,0 +1,520 @@
+{
+  "pbtResults": {
+    "3.1 Write property test for the rate limits": {
+      "status": "passed",
+      "lastRunTimestamp": 1796129437694
+    },
+    "2.5 Write property test for secrets in Site_Views responses": {
+      "status": "passed",
+      "lastRunTimestamp": 1796130278520
+    },
+    "5.2 Write property test for telemetry containment": {
+      "status": "passed",
+      "lastRunTimestamp": 1796145868038
+    },
+    "7.2 Write property test for the Site_Facts": {
+      "status": "passed",
+      "lastRunTimestamp": 1796150291429
+    }
+  },
+  "executionHistory": {
+    "1.1 Add schema version 3 with `site_events` and the event reads": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125369655
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125383352
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796126051250
+      }
+    ],
+    "1.2 Read the Site config, serve static files and amend the path routing (one unit, one commit)": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125369688
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796126060155
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796127222683
+      }
+    ],
+    "2.1 Implement the Measurement_Series": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125369717
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796126060518
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796127222810
+      }
+    ],
+    "2.3 Implement the Site_Views router and the Lab_Snapshot": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125369768
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796127231246
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796127805485
+      }
+    ],
+    "2.4 Implement the Rendered_Spec, the Spec_Archive and the Render_Limit": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125369792
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796127811357
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796129006853
+      }
+    ],
+    "2.5 Write property test for secrets in Site_Views responses": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125369820
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796130012643
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796130597494
+      }
+    ],
+    "3.1 Write property test for the rate limits": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125369845
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796129023739
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796129456764
+      }
+    ],
+    "3.2 Implement the Fault_Proxy and the Fault_Map": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125369903
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796129461396
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796130005999
+      }
+    ],
+    "3.3 Wire the Site into the Hunt_Server and the demo launcher": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125369929
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796130014468
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796130597115
+      }
+    ],
+    "4. Checkpoint - server side complete": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125369953
+      },
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796130604745
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796142101109
+      }
+    ],
+    "5.1 Scaffold the Site_Build and the shared page parts": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125369980
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796142107563
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796143171129
+      }
+    ],
+    "5.2 Write property test for telemetry containment": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370026
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796145542736
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796145925444
+      }
+    ],
+    "5.3 Build The Lab page": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370072
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796143176877
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796144132953
+      }
+    ],
+    "6.1 Build the Autopsy_Index, the Autopsy_Page and the Waterfall": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370103
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796144142356
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796145536059
+      }
+    ],
+    "7.1 Implement the Site_Facts build step": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370129
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796145543260
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796150154734
+      }
+    ],
+    "7.2 Write property test for the Site_Facts": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370153
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796150162662
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796153931562
+      }
+    ],
+    "7.3 Build the fault switches and the For judges page": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370210
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796150163372
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796153931736
+      }
+    ],
+    "8. Build the Home page": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370247
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796153951727
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796154727859
+      }
+    ],
+    "9.1 Write the Docs_Pages and keep them public": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370287
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796154733082
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796156309065
+      }
+    ],
+    "9.2 Render the Docs pages with navigation and search": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370320
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796156316646
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796158530465
+      }
+    ],
+    "10. Checkpoint - every page works": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370380
+      },
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796158537471
+      },
+      {
+        "executionId": "4b4814c4-1331-45ab-be4f-8da0d4085172",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796212903842
+      }
+    ],
+    "11.1 Add the motion": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370415
+      },
+      {
+        "executionId": "4b4814c4-1331-45ab-be4f-8da0d4085172",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796212909026
+      },
+      {
+        "executionId": "4b4814c4-1331-45ab-be4f-8da0d4085172",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796218450304
+      }
+    ],
+    "11.2 Pass over accessibility and the visual reference": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370446
+      },
+      {
+        "executionId": "4b4814c4-1331-45ab-be4f-8da0d4085172",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796218455561
+      },
+      {
+        "executionId": "6b0d9613-692c-4c28-a1eb-b48ae38e898e",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796240709065
+      },
+      {
+        "executionId": "6b0d9613-692c-4c28-a1eb-b48ae38e898e",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796251711959
+      }
+    ],
+    "12. Write the Site_Smoke_Test": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370474
+      },
+      {
+        "executionId": "6b0d9613-692c-4c28-a1eb-b48ae38e898e",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796251792464
+      },
+      {
+        "executionId": "6b0d9613-692c-4c28-a1eb-b48ae38e898e",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796252315353
+      }
+    ],
+    "13. Update the steering files": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370503
+      },
+      {
+        "executionId": "6b0d9613-692c-4c28-a1eb-b48ae38e898e",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796252315635
+      },
+      {
+        "executionId": "6b0d9613-692c-4c28-a1eb-b48ae38e898e",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796252656880
+      }
+    ],
+    "14. Final checkpoint": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796125370536
+      },
+      {
+        "executionId": "6b0d9613-692c-4c28-a1eb-b48ae38e898e",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796252656949
+      }
+    ],
+    "1. Prepare the store and the shared listener for the Site": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796127222748
+      }
+    ],
+    "3. Build the Fault_Proxy": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796130597150
+      }
+    ],
+    "2. Build the Site_Views": [
+      {
+        "executionId": "919b099c-69f9-41dd-8c6d-a47ffa97a000",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796130597529
+      }
+    ],
+    "6. Build the Autopsy pages": [
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796145536105
+      }
+    ],
+    "5. Build the Site scaffolding and The Lab": [
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796145925476
+      }
+    ],
+    "7. Build the Site_Facts and the For judges page": [
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796153931778
+      }
+    ],
+    "9. Write and render the Docs": [
+      {
+        "executionId": "4517870b-cd9a-40e4-8f81-5effefb76db6",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796158530516
+      }
+    ],
+    "11. Add motion and polish": [
+      {
+        "executionId": "6b0d9613-692c-4c28-a1eb-b48ae38e898e",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796251712005
+      }
+    ]
+  }
+}
