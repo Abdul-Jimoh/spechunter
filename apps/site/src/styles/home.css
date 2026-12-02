@@ -609,6 +609,17 @@
   .home-hero__title {
     font-size: clamp(44px, 13vw, 64px);
   }
+  /* Sized from the viewport alone so the wordmark fits a 320 px screen. */
+  .home-footer__wordmark {
+    gap: 8px;
+  }
+  .home-footer__mark {
+    width: 10vw;
+    height: 10vw;
+  }
+  .home-footer__word {
+    font-size: 12vw;
+  }
   .home-figures__list {
     grid-template-columns: minmax(0, 1fr);
   }
