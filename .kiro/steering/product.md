@@ -62,5 +62,8 @@ Update this section as phases land.
   `apps/site/`, with five pages: Home; The Lab, a live view of every check with its measurements, events and,
   under `SPECHUNTER_PUBLIC_DEMO=1`, the demo shop's fault switches (each turns itself off after 2 minutes); Autopsy,
   one violation with its evidence traces as a waterfall and its bugfix spec as a download; For judges; and Docs,
-  rendered from `docs/guide/`. It runs locally for now; hosting comes next.
+  rendered from `docs/guide/`.
+- **Hosting config ready, not yet deployed.** A `Dockerfile`, `fly.toml` and a hosted launcher run the hunt server,
+  shop and traffic generator in one container on one always-on Fly.io machine, with the databases on a 1 GB
+  volume. The root README's Deploy section lists the commands; the human runs the deploy.
 - **Not built yet:** the GitHub connection.

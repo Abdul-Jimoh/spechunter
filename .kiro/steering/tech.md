@@ -252,3 +252,33 @@ Environment variables read by the traffic generator (`npm run traffic -w demo/sh
 | `TRAFFIC_BROWSERS_PER_MINUTE` | browsing sessions per minute, 0 to 60000 | `20` |
 | `TRAFFIC_DECLINE_SHARE` | share of buyers using the declining test card, between 0 and 1 exclusive | `0.03` |
 | `TRAFFIC_MAX_IN_FLIGHT` | sessions running at once; a slot past the cap is skipped and logged, positive integer | `200` |
+
+### Hosting
+
+The hosted demo runs in one container on one always-on Fly.io machine. The commands the human runs to create the app,
+the volume and the secrets and to deploy are in the root README's Deploy section; the agent never runs a `fly`
+command.
+
+- `node demo/shop/dist/scripts/hosted.js`: the hosted launcher (`demo/shop/scripts/hosted.ts`, built by
+  `npm run build -w demo/shop`), the container's command. It exits 1 before starting anything when
+  `SPECHUNTER_INGEST_TOKEN`, `SHOP_ADMIN_TOKEN` or `SPECHUNTER_API_TOKEN` is unset or empty (naming the variables,
+  never a value) or when it runs as root. Otherwise it creates `/data` if needed and starts the same three processes
+  as `npm run demo`: the hunt server on `0.0.0.0:4318` with `SPECHUNTER_SITE=1`, `SPECHUNTER_PUBLIC_DEMO=1`,
+  `SPECHUNTER_TRUST_PROXY=1`, the ingest token and the database `/data/hunt.db`; the shop on `127.0.0.1:3000` with
+  `/data/shop.db`, exporting to the hunt server with `OTEL_EXPORTER_OTLP_HEADERS` set to send the ingest token; and
+  the traffic generator. It passes `SPECHUNTER_SITE_GITHUB_URL` and `SPECHUNTER_SITE_VIDEO_URL` on when set, and
+  reads no other new variable.
+- `Dockerfile`: two stages on `node:22.23.5-bookworm-slim`. The build stage runs `npm ci`, `npm run build:site`,
+  `npm run build -w demo/shop` and `npm prune --omit=dev`; the runtime stage copies `/app` and runs
+  `deploy/entrypoint.sh`, which hands `/data` to the `node` user and starts the hosted launcher as `node` with
+  `setpriv`. The image has no `.git`, so the Suspected Area search walks `/app`.
+- `.dockerignore`: keeps `.git`, `node_modules`, `dist`, `var`, `demo/shop/var`, database files, `.env` files and
+  every private markdown file out of the build context, with the same `!` exceptions as `.gitignore`.
+- `fly.toml`: `app` and `primary_region` placeholders, one HTTP service on `internal_port = 4318` with
+  `auto_stop_machines = "off"` and `min_machines_running = 1`, a health check on `GET /site-api/v1/config`, the
+  `spechunter_data` volume of 1 GB at `/data`, and 512 MB of memory. The three tokens are Fly secrets, never entries
+  in it.
+- `test/deploy-config.test.ts` (in `npm test`) checks these files: the base image version, the command, the hosted
+  hunt server's host and port against `internal_port`, the single service with no port 3000, the machine and volume
+  settings, the health check route, that no file assigns a token, the drop to `node`, and the `.dockerignore`
+  patterns.

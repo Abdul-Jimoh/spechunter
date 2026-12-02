@@ -14,6 +14,11 @@ Current layout. Entries marked (planned) do not exist yet. Update when the tree 
                 requirements.md (a save by hand in the editor does not fire it)
   settings/     mcp.json: registers the spechunter MCP server (`node dist/mcp/main.js`)
 spec-bindings.json  maps each spec folder name to its binding file, for `npm run checks`
+Dockerfile      the hosted demo's image: builds SpecHunter, the Site and the shop, then runs deploy/entrypoint.sh
+.dockerignore   keeps .git, node_modules, dist, var, databases, .env files and private markdown out of the image
+fly.toml        Fly.io app config: one always-on machine, port 4318, health check, the 1 GB /data volume
+deploy/
+  entrypoint.sh the container's entry point: hands /data to the node user, then runs the hosted launcher as node
 proto/          vendored OTLP and google.rpc .proto files, the official OTLP JSON example, source and licence notes
 src/
   index.ts      public exports (pure modules only; nothing that opens a socket or file)
@@ -47,7 +52,8 @@ demo/
     src/            shop: config, SQLite database, fault state, catalog, payment and email simulators,
                     telemetry, admin endpoint, pages, router and checkout, entry point (main.ts)
       traffic/      traffic generator: schedule and declines, session plans, entry point
-    scripts/        build-catalog.ts (seed builder) and demo.ts (launcher behind `npm run demo`)
+    scripts/        build-catalog.ts (seed builder), demo.ts (launcher behind `npm run demo`) and hosted.ts (the
+                    hosted launcher the container runs, built to dist/scripts/hosted.js)
     test/           shop unit and property tests, run by `npm test`
     e2e/            end-to-end tests and their Vitest config: harness.ts (shared helpers: child processes, output
                     waits, polling, a read-only view of the hunt database), faults.e2e.test.ts (run by
@@ -74,6 +80,8 @@ test/           property-based and unit tests, mirroring src/; fixtures/ holds s
   kiro-config.test.ts  the Recompile hook, MCP settings, docs-refresh steering file, spec-bindings.json and .gitignore
   fixtures/kiro-bugfix-sample/  a bugfix spec made with Kiro's own Bug Fix workflow; pins the format the writer copies
   fixtures/bugfix-golden/       expected bugfix.md and .config.kiro for a latency, an error-rate and a sequence violation
+  deploy-config.test.ts   checks Dockerfile, .dockerignore, fly.toml and deploy/entrypoint.sh against the hosting
+                          requirements
   demo-shop-spec.test.ts  compiles the demo-shop requirements with demo/shop/bindings.json and pins the three checks
   hunt-server.e2e.test.ts  hunt server end to end; excluded from `npm test`; run by `npm run test:e2e:hunt`
   mcp/main.e2e.test.ts     the built MCP server over stdio; run by `npm run test:e2e:bugfix`
