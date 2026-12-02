@@ -17,6 +17,11 @@ body {
   font-size: 16px;
   line-height: 1.5;
 }
+/* Lenis' own stylesheet rule for Smooth_Scroll (interface 22.1). */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
 
 a {
   color: var(--ink);

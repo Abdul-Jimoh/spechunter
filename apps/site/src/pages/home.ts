@@ -2,7 +2,10 @@ import facts from 'virtual:site-facts';
 import '../styles/lab.css';
 import '../styles/home.css';
 import { startHome } from '../home/controller.js';
+import { startHomeMotion } from '../motion/home.js';
+import { startSmoothScroll } from '../motion/smooth.js';
 import { startShell } from '../shell/start.js';
-
+const lenis = startSmoothScroll(window, 'home');
 const config = await startShell();
 startHome(document, { config, facts });
+startHomeMotion(document, { lenis });

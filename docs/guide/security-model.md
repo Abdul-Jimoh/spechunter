@@ -70,3 +70,10 @@ and the next visitor finds a healthy shop.
 
 The Lab page polls `GET /site-api/v1/lab` every 1500 ms. The server builds one snapshot and shares it for 500 ms, so
 many visitors cost about one store read per half second.
+
+## Third-party code in the site
+
+The site's motion uses GSAP with its ScrollTrigger plugin, under GreenSock's Standard "no charge" licence, and Lenis
+for smooth scrolling on the Home, For judges and Docs pages, under the MIT licence. Both are bundled into the site's
+own scripts at build time, so the Content-Security-Policy still allows only the site's own scripts. When the browser
+asks for reduced motion, neither runs any motion and every element shows in its final state.
