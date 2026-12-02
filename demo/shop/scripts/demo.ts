@@ -197,22 +197,45 @@ function say(line: string): void {
   process.stdout.write(`${prefixLine('demo', line)}\n`);
 }
 
-function main(): void {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const shopDir = findPackageDirByName('spechunter-demo-shop', here);
+/** The demo's and the hosted launcher's own paths, found from the directory of the running script. */
+export function findDemoPaths(scriptUrl: string): DemoPaths {
+  const shopDir = findPackageDirByName('spechunter-demo-shop', dirname(fileURLToPath(scriptUrl)));
   const repoDir = findPackageDirByName('spechunter', dirname(shopDir));
+  return { repoDir, shopDir };
+}
+
+/** The first child script that is not built, if any. */
+export function firstMissingScript(specs: readonly ChildSpec[]): string | undefined {
+  return specs.find((spec) => !existsSync(spec.script))?.script;
+}
+
+function main(): void {
+  const { repoDir, shopDir } = findDemoPaths(import.meta.url);
   const specs = buildChildSpecs(process.env, { repoDir, shopDir });
 
-  for (const spec of specs) {
-    if (!existsSync(spec.script)) {
-      say(`${spec.script} is missing; run npm run demo from the repository root so everything is built first`);
-      process.exitCode = 1;
-      return;
-    }
+  const missing = firstMissingScript(specs);
+  if (missing !== undefined) {
+    say(`${missing} is missing; run npm run demo from the repository root so everything is built first`);
+    process.exitCode = 1;
+    return;
   }
   mkdirSync(join(shopDir, 'var'), { recursive: true });
   for (const line of startupMessages(process.env)) say(line);
+  superviseChildren(specs, { repoDir, say });
+}
 
+export interface SuperviseOptions {
+  /** Working directory of every child. */
+  repoDir: string;
+  /** Writes one line of the launcher's own output. */
+  say: (line: string) => void;
+}
+
+/**
+ * Starts the children with prefixed output and stops them in STOP_ORDER when one exits or the launcher gets SIGINT
+ * or SIGTERM. Sets process.exitCode to 1 when a child stopped on its own.
+ */
+export function superviseChildren(specs: readonly ChildSpec[], { repoDir, say }: SuperviseOptions): void {
   const running = new Map<ChildName, ChildProcess>();
   const exited = new Map<ChildName, Promise<void>>();
   let stopping = false;
@@ -292,14 +315,15 @@ function main(): void {
   });
 }
 
-function isEntryPoint(): boolean {
+/** Whether the module at `moduleUrl` is the script Node.js was started with. */
+export function isEntryPoint(moduleUrl: string): boolean {
   const script = process.argv[1];
   if (script === undefined) return false;
   try {
-    return pathToFileURL(realpathSync(script)).href === import.meta.url;
+    return pathToFileURL(realpathSync(script)).href === moduleUrl;
   } catch {
     return false;
   }
 }
 
-if (isEntryPoint()) main();
+if (isEntryPoint(import.meta.url)) main();
