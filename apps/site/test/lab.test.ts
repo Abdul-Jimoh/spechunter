@@ -267,7 +267,10 @@ describe('The Lab page', () => {
     expect(speed.querySelector('.check-card__text')?.textContent).toBe(check().requirementText);
     expect(speed.querySelector('.check-card__latest')?.textContent).toBe('Latest 300 ms · limit 2 s');
     expect(speed.querySelector('svg')?.getAttribute('aria-label')).toBe(
-      'Product page speed. Latest: 300 ms. Threshold: limit 2 s.',
+      'Product page speed, span GET /products/:id. Latest: 300 ms. Threshold: limit 2 s.',
+    );
+    expect(card('c-email').querySelector('svg')?.getAttribute('aria-label')).toMatch(
+      /^Order confirmation email, spans order\.place then email\.send\. /,
     );
 
     const counts = Array.from(document.querySelectorAll<HTMLElement>('.lab-count')).map((c) => [

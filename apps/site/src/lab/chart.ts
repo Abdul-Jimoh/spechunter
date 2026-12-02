@@ -81,7 +81,9 @@ export function pointCount(series: readonly (number | null)[]): number {
 export function chartAlternative(check: LabCheck): string {
   const latest = latestValue(check.series);
   const value = latest === undefined ? 'no value in the last 10 minutes' : formatMeasurement(check.shape, latest);
-  return `${check.title}. Latest: ${value}. Threshold: ${thresholdLabel(check.threshold)}.`;
+  // The card shows the Fault_Map's plain title, so the bound span names are kept here for screen readers.
+  const spans = check.responseSpanName === undefined ? `span ${check.spanName}` : `spans ${check.spanName} then ${check.responseSpanName}`;
+  return `${check.title}, ${spans}. Latest: ${value}. Threshold: ${thresholdLabel(check.threshold)}.`;
 }
 
 /** Runs of consecutive buckets that have a value, as [index, value] pairs. */
