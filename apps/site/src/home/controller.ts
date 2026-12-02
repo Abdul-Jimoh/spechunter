@@ -12,6 +12,7 @@ import { LAB_PATH, parseLabSnapshot, violationIdSegment, type LabCheck, type Lab
 import { faultLabels, shapeKey, shapeText, startFaultSwitches, type FaultShape, type FaultSwitches } from '../render/fault-switch.js';
 import { telemetryText, untrustedLabel } from '../render/text.js';
 import type { SiteConfig } from '../shell/config.js';
+import { announce } from '../shell/live.js';
 import { setSpanIndicator } from '../shell/span-indicator.js';
 
 export const HOME_LAB_POLL_MS = 3000;
@@ -23,6 +24,11 @@ export const PREFERRED_CHECK = { spec: 'demo-shop', criterion: '6.2' } as const;
 export const TIME_TO_RED_FAULT = 'payment-failure';
 export const DOCS_MCP = '/docs/mcp-server';
 export const SWITCHES_OFF_STATEMENT = 'The public fault switches are off on this server.';
+/** A placeholder, not this server's origin: the visitor's app points at its own SpecHunter. */
+export const EXPORTER_SETTING = 'OTEL_EXPORTER_OTLP_ENDPOINT=https://your-spechunter-host';
+export const INGEST_TOKEN_NOTE =
+  'A hosted server needs an ingest token: set SPECHUNTER_INGEST_TOKEN on the server and OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer <token>" in the app.';
+export const KIRO_CAPTION = 'In Kiro: Bugfix → Design → Task list';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -30,8 +36,8 @@ export interface HomeOptions {
   config: SiteConfig;
   facts: SiteFacts;
   fetchFn?: typeof fetch;
-  /** The origin shown in the exporter setting; default the page's own. */
-  origin?: string;
+  /** Default the browser's clipboard. */
+  clipboard?: Pick<Clipboard, 'writeText'>;
 }
 
 export interface HomeHandle {
@@ -274,9 +280,30 @@ export function renderCheckPanel(doc: Document, panel: HTMLElement, snapshot: La
   panel.replaceChildren(pre);
 }
 
-function exporterOrigin(origin: string | undefined, doc: Document): string {
-  const value = origin ?? doc.location?.origin;
-  return value !== undefined && /^https?:\/\//.test(value) ? value : 'http://127.0.0.1:4318';
+/** Step three's panel: the exporter setting with a Copy button, and the ingest token note. */
+function renderExporterPanel(doc: Document, panel: HTMLElement, clipboard: Pick<Clipboard, 'writeText'> | undefined): void {
+  const env = el(doc, 'pre', 'home-step__code', EXPORTER_SETTING);
+  env.tabIndex = 0;
+  env.setAttribute('aria-label', 'Exporter setting that sends traces to your SpecHunter server');
+  const copy = el(doc, 'button', 'btn btn--light home-step__copy-button', 'Copy');
+  copy.type = 'button';
+  copy.addEventListener('click', () => {
+    const copied = clipboard === undefined ? Promise.reject(new Error('no clipboard')) : clipboard.writeText(EXPORTER_SETTING);
+    void copied.then(
+      () => announce(doc, 'Copied'),
+      () => {
+        // Focus first: moving focus afterwards can collapse the selection.
+        env.focus();
+        const range = doc.createRange();
+        range.selectNodeContents(env);
+        const selection = doc.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        announce(doc, 'Copying failed. The setting is selected; copy it with Ctrl+C or Cmd+C.');
+      },
+    );
+  });
+  panel.append(env, copy, el(doc, 'p', 'home-step__note', INGEST_TOKEN_NOTE));
 }
 
 // ---- Hero ----
@@ -380,13 +407,31 @@ export function firstSentence(text: string): string {
   return m === null ? text.trim() : m[0];
 }
 
+/** One short line per known tool, as in the Design_Reference; the names still come from the MCP_Tool_List. */
+export const MCP_TOOL_LINES: Readonly<Record<string, string>> = {
+  list_checks: 'Every compiled check',
+  list_violations: 'Open and closed, paged',
+  get_violation: 'Reason and evidence',
+  get_trace: 'The spans behind it',
+  write_bugfix_spec: 'A Kiro bugfix spec, on disk',
+};
+const TOOL_LINE_MAX = 48;
+
+/** The short line of a tool, or for an unknown tool the first sentence of its description, cut short. */
+export function toolLine(name: string, description: string): string {
+  const known = Object.hasOwn(MCP_TOOL_LINES, name) ? MCP_TOOL_LINES[name] : undefined;
+  if (known !== undefined) return known;
+  const sentence = firstSentence(description);
+  return sentence.length <= TOOL_LINE_MAX ? sentence : `${sentence.slice(0, TOOL_LINE_MAX - 1).trimEnd()}…`;
+}
+
 export function renderMcpList(doc: Document, facts: SiteFacts): HTMLElement {
   const tools = Array.isArray(facts.mcpTools) ? facts.mcpTools : [];
   if (tools.length === 0) return el(doc, 'p', 'home-mcp__empty', 'No MCP tool found in the built MCP server.');
   const list = el(doc, 'dl', 'home-mcp__list');
   for (const tool of tools) {
     const row = el(doc, 'div', 'home-mcp__row');
-    row.append(el(doc, 'dt', 'home-mcp__name', tool.name), el(doc, 'dd', 'home-mcp__desc', firstSentence(tool.description)));
+    row.append(el(doc, 'dt', 'home-mcp__name', tool.name), el(doc, 'dd', 'home-mcp__desc', toolLine(tool.name, tool.description)));
     list.append(row);
   }
   return list;
@@ -505,21 +550,12 @@ export function startHome(doc: Document, options: HomeOptions): HomeHandle {
     'A violation keeps the traces behind it and writes a Kiro bugfix spec you open straight into design and tasks.',
     'home-step__panel--spec',
   );
-  const env = el(doc, 'pre', 'home-step__code', `OTEL_EXPORTER_OTLP_ENDPOINT=${exporterOrigin(options.origin, doc)}`);
-  env.tabIndex = 0;
-  env.setAttribute('aria-label', 'Exporter setting that sends traces to this server');
-  three.panel.append(env);
-  const tabs = hidden(el(doc, 'div', 'home-spec__tabs'));
-  tabs.append(
-    el(doc, 'span', 'home-spec__tab home-spec__tab--current', '1 Bugfix'),
-    el(doc, 'span', 'home-spec__tab', '2 Design'),
-    el(doc, 'span', 'home-spec__tab', '3 Task list'),
-  );
+  renderExporterPanel(doc, three.panel, options.clipboard ?? doc.defaultView?.navigator.clipboard);
   const excerpt = el(doc, 'pre', 'home-spec__excerpt', bugfixExcerpt(facts.bugfixExample.excerpt));
   excerpt.tabIndex = 0;
   excerpt.setAttribute('aria-label', 'Excerpt of an example bugfix spec');
   four.panel.append(
-    tabs,
+    el(doc, 'p', 'home-spec__caption', KIRO_CAPTION),
     el(doc, 'p', 'home-spec__source', `Example rendered by the bugfix-spec writer from the test fixture ${facts.bugfixExample.source}`),
     excerpt,
   );

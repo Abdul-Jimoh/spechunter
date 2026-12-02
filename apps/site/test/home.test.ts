@@ -3,10 +3,13 @@ import { shellHtml } from '../build/shell.js';
 import type { SiteFacts } from '../src/facts/types.js';
 import {
   bugfixExcerpt,
+  EXPORTER_SETTING,
   HERO_NAME,
+  KIRO_CAPTION,
   keyFigures,
   startHome,
   SWITCHES_OFF_STATEMENT,
+  toolLine,
   type HomeHandle,
 } from '../src/home/controller.js';
 import { LAB_PATH, type LabCheck, type TimeToOpenView } from '../src/lab/snapshot.js';
@@ -114,8 +117,10 @@ function mount(): void {
   document.body.replaceChildren(...Array.from(doc.body.childNodes).map((n) => document.importNode(n, true)));
 }
 
+let clipboard: { writeText: ReturnType<typeof vi.fn> };
+
 async function start(config: SiteConfig, f: SiteFacts = facts()): Promise<void> {
-  handle = startHome(document, { config, facts: f, fetchFn: fetchMock as unknown as typeof fetch, origin: 'https://hunt.example' });
+  handle = startHome(document, { config, facts: f, fetchFn: fetchMock as unknown as typeof fetch, clipboard });
   await handle.settled();
 }
 
@@ -143,6 +148,7 @@ beforeEach(() => {
     labCheck('demo-shop', '6.3', 'sequence', { responseSpanName: 'email.sent' }),
   ];
   timeToOpen = [noSamples];
+  clipboard = { writeText: vi.fn(async () => undefined) };
   fetchMock = vi.fn(async (path: string) => {
     if (path === LAB_PATH) return json(lab());
     if (path === FAULTS_PATH) return json({ faults: [] });
@@ -238,6 +244,31 @@ describe('Home page', () => {
     expect(bugfixExcerpt(EXCERPT)).toMatch(/^# Bugfix Requirements Document\n\n### Current Behavior.*\n1\.1 .*\n\n### Expected Behavior.*\n2\.1 /);
   });
 
+  it('shows step three as a fixed placeholder with a Copy button and the ingest token note', async () => {
+    await start({ publicDemo: false });
+    const three = document.querySelectorAll('.home-step')[2]!;
+    expect(three.querySelector('pre')!.textContent).toBe(EXPORTER_SETTING);
+    expect(three.querySelector('.home-step__note')!.textContent).toContain(
+      'OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer <token>"',
+    );
+    const copy = three.querySelector<HTMLButtonElement>('button')!;
+    expect(copy.textContent).toBe('Copy');
+    copy.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-live-region]')!.textContent).toBe('Copied'));
+    expect(clipboard.writeText).toHaveBeenCalledWith(EXPORTER_SETTING);
+    clipboard.writeText.mockRejectedValueOnce(new Error('denied'));
+    copy.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-live-region]')!.textContent).toContain('selected'));
+    expect(document.getSelection()!.toString()).toBe(EXPORTER_SETTING);
+  });
+
+  it('captions step four with the Kiro flow as plain text, with nothing that looks clickable', async () => {
+    await start({ publicDemo: false });
+    const four = document.querySelectorAll('.home-step')[3]!;
+    expect(four.querySelector('.home-spec__caption')!.textContent).toBe(KIRO_CAPTION);
+    expect(four.querySelectorAll('button, a, [role="tab"]')).toHaveLength(0);
+  });
+
   it('previews every Held_Check with its state, under the Untrusted_Label (15.8)', async () => {
     checks[1] = { ...checks[1]!, status: 'violated', openViolationId: 7, openedAt: NOW - 60000, headline: '4 of 20 calls failed' };
     await start({ publicDemo: false });
@@ -267,7 +298,12 @@ describe('Home page', () => {
     await start({ publicDemo: false });
     const names = Array.from(document.querySelectorAll('.home-mcp__name')).map((n) => n.textContent);
     expect(names).toEqual(['list_checks', 'write_bugfix_spec']);
-    expect(document.querySelector('.home-mcp__desc')!.textContent).toBe('Lists the checks.');
+    expect(Array.from(document.querySelectorAll('.home-mcp__desc')).map((d) => d.textContent)).toEqual([
+      'Every compiled check',
+      'A Kiro bugfix spec, on disk',
+    ]);
+    expect(toolLine('other_tool', 'Does a thing. More.')).toBe('Does a thing.');
+    expect(toolLine('other_tool', `${'a'.repeat(60)}.`)).toBe(`${'a'.repeat(47)}…`);
     const footer = document.querySelector('footer')!;
     expect(footer.textContent).not.toContain('GitHub');
     handle!.stop();
