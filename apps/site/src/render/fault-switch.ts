@@ -1,5 +1,5 @@
 /**
- * The fault switches (interface 11.11 to 11.13, 13.6, 23.4), used by For judges and Home. Each switch is a
+ * The fault switches (interface 11.11 to 11.13, 13.6, 23.4), used by For judges, Home and The Lab. Each switch is a
  * `button` with `role="switch"` whose state comes from `GET /site-api/v1/faults`; a press sends
  * `POST /site-api/v1/faults/<Fault_Name>`. Nothing here is telemetry: the names are the fixed Fault_Names, and every
  * message is composed by the Site.
@@ -74,14 +74,40 @@ export interface FaultSwitchOptions {
   onState?: (faults: readonly FaultView[]) => void;
   /** Default `Date.now`. */
   now?: () => number;
+  /** The switches to show, in order; default all three. */
+  names?: readonly FaultName[];
+  /**
+   * Puts each switch somewhere other than the list in `container`, as The Lab does with one switch per card. The
+   * status line stays in `container`, and each placed switch is hidden until the first state arrives.
+   */
+  place?: (name: FaultName, row: HTMLElement) => void;
+  /** False leaves out the "Breaks ..." line under each switch; default true. */
+  showMeta?: boolean;
+}
+
+/** What a switch says: its Fault_Map switch label and the title of the requirement it breaks. */
+export interface FaultLabel {
+  switchLabel: string;
+  title?: string;
 }
 
 export interface FaultSwitches {
   /** Shapes keyed by `<spec> <criterion>`, from the Lab_Snapshot's Held_Checks. */
   setShapes(shapes: ReadonlyMap<string, FaultShape>): void;
+  /** Switch labels and requirement titles by Fault_Name, from the Lab_Snapshot; a switch without one shows its name. */
+  setLabels(labels: ReadonlyMap<string, FaultLabel>): void;
   /** Resolves when every request in flight has been handled. */
   settled(): Promise<void>;
   stop(): void;
+}
+
+/** The switch labels and requirement titles of the Lab_Snapshot's checks, by Fault_Name. */
+export function faultLabels(snapshot: { checks: readonly { title: string; fault?: { name: string; switchLabel: string } }[] }): Map<string, FaultLabel> {
+  const labels = new Map<string, FaultLabel>();
+  for (const c of snapshot.checks) {
+    if (c.fault !== undefined && !labels.has(c.fault.name)) labels.set(c.fault.name, { switchLabel: c.fault.switchLabel, title: c.title });
+  }
+  return labels;
 }
 
 export const shapeKey = (spec: string, criterion: string): string => `${spec} ${criterion}`;
@@ -89,6 +115,7 @@ export const shapeKey = (spec: string, criterion: string): string => `${spec} ${
 interface SwitchParts {
   row: HTMLElement;
   button: HTMLButtonElement;
+  label: HTMLElement;
   meta: HTMLElement;
   state: HTMLElement;
   error: HTMLElement;
@@ -121,7 +148,7 @@ function buildSwitch(doc: Document, name: FaultName): SwitchParts {
   [meta.id, state.id, error.id] = ids as [string, string, string];
   button.setAttribute('aria-describedby', ids.join(' '));
   row.append(button, meta, state, error);
-  return { row, button, meta, state, error };
+  return { row, button, label, meta, state, error };
 }
 
 function failureMessage(status: number | undefined, retry: number | undefined): string {
@@ -148,17 +175,26 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
   const busy = new Set<FaultName>();
   const inFlight = new Set<Promise<void>>();
   let shapes: ReadonlyMap<string, FaultShape> = new Map();
+  let labels: ReadonlyMap<string, FaultLabel> = new Map();
+  const names = options.names ?? FAULT_NAMES;
+  const showMeta = options.showMeta ?? true;
+  const shown = (name: FaultName): string => labels.get(name)?.switchLabel ?? name;
+  const spoken = (name: FaultName): string => (labels.has(name) ? `"${shown(name)}"` : name);
   let polling: Promise<void> | undefined;
   let loadFailed = false;
 
   const status = el(doc, 'p', 'fault-switches__status');
   status.textContent = 'Reading the fault switches…';
   const list = el(doc, 'div', 'fault-switches__list');
-  for (const name of FAULT_NAMES) {
+  for (const name of names) {
     const p = buildSwitch(doc, name);
     parts.set(name, p);
     p.button.addEventListener('click', () => press(name));
-    list.append(p.row);
+    if (options.place === undefined) list.append(p.row);
+    else {
+      p.row.hidden = true;
+      options.place(name, p.row);
+    }
   }
   list.hidden = true;
   container.replaceChildren(status, list);
@@ -174,16 +210,19 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
     const last = reported.get(name);
     p.button.setAttribute('aria-busy', String(busy.has(name)));
     p.row.classList.toggle('fault-switch--busy', busy.has(name));
+    if (p.label.textContent !== shown(name)) p.label.textContent = shown(name);
     if (last === undefined) return;
     const { view, at } = last;
     if (!busy.has(name)) showChecked(name, view.enabled);
     const shape = view.spec !== undefined && view.criterion !== undefined ? shapes.get(shapeKey(view.spec, view.criterion)) : undefined;
+    const where = view.criterion === undefined ? undefined : `${view.spec === undefined ? '' : `${view.spec} `}${view.criterion}`;
+    const title = labels.get(name)?.title;
     const breaks = [
-      view.criterion === undefined ? undefined : `Breaks ${view.spec === undefined ? '' : `${view.spec} `}${view.criterion}`,
+      title !== undefined ? `Breaks ${title}${where === undefined ? '' : ` (${where})`}` : where === undefined ? undefined : `Breaks ${where}`,
       shape === undefined ? undefined : shapeText(shape),
     ].filter((s): s is string => s !== undefined);
-    p.meta.textContent = breaks.join(' · ');
-    p.meta.hidden = breaks.length === 0;
+    p.meta.textContent = showMeta ? breaks.join(' · ') : '';
+    p.meta.hidden = !showMeta || breaks.length === 0;
     if (busy.has(name)) {
       p.state.textContent = p.button.getAttribute('aria-checked') === 'true' ? 'Turning on…' : 'Turning off…';
     } else if (view.enabled) {
@@ -195,7 +234,7 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
   }
 
   function renderAll(): void {
-    for (const name of FAULT_NAMES) render(name);
+    for (const name of names) render(name);
   }
 
   function accept(faults: readonly FaultView[]): void {
@@ -203,7 +242,8 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
     for (const view of faults) if (!busy.has(view.name)) reported.set(view.name, { view, at });
     announceIf(loadFailed, 'The fault switches are reachable again.');
     loadFailed = false;
-    list.hidden = false;
+    list.hidden = options.place !== undefined;
+    for (const p of parts.values()) p.row.hidden = false;
     status.hidden = true;
     status.textContent = '';
     renderAll();
@@ -287,7 +327,7 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
     if (faults !== undefined && confirmed !== undefined) {
       accept(faults);
       const time = confirmed.autoOffInMs === undefined ? '' : `; it turns off on its own in ${formatTimeLeft(confirmed.autoOffInMs)}`;
-      announce(doc, confirmed.enabled ? `${name} is on${time}.` : `${name} is off.`);
+      announce(doc, confirmed.enabled ? `${spoken(name)} is on${time}.` : `${spoken(name)} is off.`);
       if (confirmed.enabled === enabled) options.onSwitched?.(name, enabled);
       return;
     }
@@ -295,7 +335,7 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
     p.error.textContent = message;
     p.error.hidden = false;
     render(name);
-    announce(doc, `${name} could not be switched ${enabled ? 'on' : 'off'}. ${message}`);
+    announce(doc, `${spoken(name)} could not be switched ${enabled ? 'on' : 'off'}. ${message}`);
   }
 
   tick();
@@ -305,6 +345,10 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
   return {
     setShapes(next) {
       shapes = next;
+      renderAll();
+    },
+    setLabels(next) {
+      labels = next;
       renderAll();
     },
     async settled() {

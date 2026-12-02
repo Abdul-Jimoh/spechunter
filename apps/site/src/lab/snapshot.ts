@@ -10,6 +10,9 @@ export const REQUIREMENTS_PATH = '/site-api/v1/requirements';
 
 export type CheckShape = 'latency' | 'error-rate' | 'sequence';
 export type LabStatus = 'alive' | 'violated' | 'waiting';
+/** `checkState` in `src/site/lab.ts`. */
+export type CheckState = 'healthy' | 'breaking' | 'broken' | 'recovering' | 'waiting';
+export const CHECK_STATES: readonly CheckState[] = ['healthy', 'breaking', 'broken', 'recovering', 'waiting'];
 
 export type ThresholdView =
   | { shape: 'latency'; maxMs: number; text: string }
@@ -47,11 +50,28 @@ export interface LabCheck {
   openedAt?: number;
   headline?: TelemetryString;
   series: (number | null)[];
+  state: CheckState;
+  /** The fault the Fault_Map says breaks this check, with the words on its switch. */
+  fault?: { name: string; switchLabel: string };
+  faultOn: boolean;
+  faultOnSince: number | null;
+  caughtAfterMs: number | null;
+  medianTimeToOpenMs: number | null;
+}
+
+export interface LabSummary {
+  healthy: number;
+  breaking: number;
+  broken: number;
+  recovering: number;
+  watched: number;
 }
 
 export interface SiteEventView {
   kind: 'violation-opened' | 'violation-closed' | 'fault-on' | 'fault-off' | 'fault-auto-off' | 'hunt-started';
   at: number;
+  /** A plain sentence the hunt server built from the Fault_Map and store numbers, never from telemetry. */
+  text: string;
   faultName?: string;
   violationId?: number;
   specName?: string;
@@ -75,6 +95,7 @@ export interface LabSnapshot {
   takenAt: number;
   specs: string[];
   counts: LabCounts;
+  summary: LabSummary;
   checks: LabCheck[];
   events: SiteEventView[];
   spanIndicator: { receiving: boolean; lastSpanAt?: number };
@@ -88,8 +109,16 @@ export interface RequirementRef {
   requirementText: string;
 }
 
+export interface UnobservableGroup {
+  reason: string;
+  count: number;
+  items: RequirementRef[];
+}
+
 export interface RequirementLists {
   unobservable: (RequirementRef & { reason: string })[];
+  /** Unobservable requirements by Unobservable_Reason, largest group first. */
+  unobservableGroups: UnobservableGroup[];
   unbound: (RequirementRef & { missingBindings: string[] })[];
 }
 
@@ -130,7 +159,11 @@ function isThreshold(v: unknown): v is ThresholdView {
   }
 }
 
-function isCheck(v: unknown): v is LabCheck {
+const nullableNum = (v: unknown): boolean => v === null || isNum(v);
+
+type WireCheck = Omit<LabCheck, 'state' | 'faultOn' | 'faultOnSince' | 'caughtAfterMs' | 'medianTimeToOpenMs'> & Obj;
+
+function isWireCheck(v: unknown): v is WireCheck {
   return (
     isObj(v) &&
     isStr(v.checkId) &&
@@ -149,12 +182,50 @@ function isCheck(v: unknown): v is LabCheck {
     (v.openedAt === undefined || isNum(v.openedAt)) &&
     (v.headline === undefined || isTelemetryString(v.headline)) &&
     Array.isArray(v.series) &&
-    v.series.every((x) => x === null || isNum(x))
+    v.series.every((x) => x === null || isNum(x)) &&
+    (v.state === undefined || CHECK_STATES.includes(v.state as CheckState)) &&
+    (v.fault === undefined || (isObj(v.fault) && isStr(v.fault.name) && isStr(v.fault.switchLabel))) &&
+    (v.faultOn === undefined || typeof v.faultOn === 'boolean') &&
+    [v.faultOnSince, v.caughtAfterMs, v.medianTimeToOpenMs].every((x) => x === undefined || nullableNum(x))
   );
 }
 
+/** A server from before the fault fields gives no state; it is read from the status alone. */
+const STATE_OF_STATUS: Record<LabStatus, CheckState> = { alive: 'healthy', violated: 'broken', waiting: 'waiting' };
+
+function readCheck(v: WireCheck): LabCheck {
+  const fault = v.fault as LabCheck['fault'];
+  const num = (x: unknown): number | null => (isNum(x) ? x : null);
+  const check: LabCheck = {
+    ...(v as unknown as LabCheck),
+    state: (v.state as CheckState | undefined) ?? STATE_OF_STATUS[v.status],
+    faultOn: v.faultOn === true,
+    faultOnSince: num(v.faultOnSince),
+    caughtAfterMs: num(v.caughtAfterMs),
+    medianTimeToOpenMs: num(v.medianTimeToOpenMs),
+  };
+  if (fault === undefined) delete check.fault;
+  else check.fault = { name: fault.name, switchLabel: fault.switchLabel };
+  return check;
+}
+
+const SUMMARY_KEYS = ['healthy', 'breaking', 'broken', 'recovering', 'watched'] as const;
+
+function summaryOf(checks: readonly LabCheck[]): LabSummary {
+  const count = (state: CheckState): number => checks.filter((c) => c.state === state).length;
+  return {
+    healthy: count('healthy'),
+    breaking: count('breaking'),
+    broken: count('broken'),
+    recovering: count('recovering'),
+    watched: checks.length,
+  };
+}
+
+const EVENT_KINDS: readonly string[] = ['violation-opened', 'violation-closed', 'fault-on', 'fault-off', 'fault-auto-off', 'hunt-started'];
+
 function isEvent(v: unknown): v is SiteEventView {
-  return isObj(v) && isStr(v.kind) && isNum(v.at);
+  return isObj(v) && isStr(v.kind) && EVENT_KINDS.includes(v.kind) && isNum(v.at) && isStr(v.text);
 }
 
 const optNum = (v: unknown): boolean => v === undefined || isNum(v);
@@ -176,7 +247,10 @@ export function parseLabSnapshot(body: unknown): LabSnapshot | undefined {
   if (!isObj(body)) return undefined;
   const { counts, checks, events, spanIndicator, specs } = body;
   if (!isNum(body.takenAt) || !isObj(counts) || !COUNT_KEYS.every((k) => isNum(counts[k]))) return undefined;
-  if (!Array.isArray(checks) || !checks.every(isCheck)) return undefined;
+  if (!Array.isArray(checks) || !checks.every(isWireCheck)) return undefined;
+  const read = checks.map(readCheck);
+  const summary = body.summary;
+  if (summary !== undefined && !(isObj(summary) && SUMMARY_KEYS.every((k) => isNum(summary[k])))) return undefined;
   if (!Array.isArray(specs) || !specs.every(isStr)) return undefined;
   if (!isObj(spanIndicator) || typeof spanIndicator.receiving !== 'boolean') return undefined;
   if (spanIndicator.lastSpanAt !== undefined && !isNum(spanIndicator.lastSpanAt)) return undefined;
@@ -184,7 +258,8 @@ export function parseLabSnapshot(body: unknown): LabSnapshot | undefined {
     takenAt: body.takenAt,
     specs,
     counts: counts as unknown as LabCounts,
-    checks,
+    summary: summary === undefined ? summaryOf(read) : (summary as unknown as LabSummary),
+    checks: read,
     events: Array.isArray(events) ? events.filter(isEvent) : [],
     spanIndicator: spanIndicator as LabSnapshot['spanIndicator'],
     timeToOpen: Array.isArray(body.timeToOpen) ? body.timeToOpen.filter(isTimeToOpen) : [],
@@ -196,6 +271,18 @@ function isRef(v: unknown): v is Obj & RequirementRef {
   return isObj(v) && isStr(v.requirementText) && optStr(v.specName) && optStr(v.criterion);
 }
 
+function groupsOf(unobservable: RequirementLists['unobservable']): UnobservableGroup[] {
+  const groups = new Map<string, RequirementRef[]>();
+  for (const { reason, ...ref } of unobservable) groups.set(reason, [...(groups.get(reason) ?? []), ref]);
+  return [...groups]
+    .map(([reason, items]) => ({ reason, count: items.length, items }))
+    .sort((a, b) => b.count - a.count || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0));
+}
+
+function isGroup(v: unknown): v is UnobservableGroup {
+  return isObj(v) && isStr(v.reason) && isNum(v.count) && Array.isArray(v.items) && v.items.every(isRef);
+}
+
 export function parseRequirementLists(body: unknown): RequirementLists | undefined {
   if (!isObj(body) || !Array.isArray(body.unobservable) || !Array.isArray(body.unbound)) return undefined;
   const unobservable = body.unobservable.filter((u): u is RequirementLists['unobservable'][number] => isRef(u) && isStr(u.reason));
@@ -204,7 +291,10 @@ export function parseRequirementLists(body: unknown): RequirementLists | undefin
       isRef(u) && Array.isArray(u.missingBindings) && u.missingBindings.every(isStr),
   );
   if (unobservable.length !== body.unobservable.length || unbound.length !== body.unbound.length) return undefined;
-  return { unobservable, unbound };
+  const groups = body.unobservableGroups;
+  if (groups !== undefined && !(Array.isArray(groups) && groups.every(isGroup))) return undefined;
+  // A server from before the groups sends the flat list only.
+  return { unobservable, unobservableGroups: groups === undefined ? groupsOf(unobservable) : groups, unbound };
 }
 
 /** The Violation_Id as a link segment, or undefined when it is not a positive integer (interface 10.5). */

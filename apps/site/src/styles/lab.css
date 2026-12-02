@@ -1,15 +1,13 @@
-/* The Lab, after var/design-ref/LabLight.dc.html. */
+/* The Lab, after var/design-ref/LabLight.dc.html. Home imports this file for .state and .chart. */
 .site-main__inner:has(.lab-hero) {
   display: flex;
   flex-direction: column;
-  gap: 56px;
+  gap: 48px;
 }
 .lab-hero {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 32px;
+  flex-direction: column;
+  gap: 24px;
 }
 .lab-hero__title {
   display: flex;
@@ -19,38 +17,47 @@
 .lab-hero__title .pill {
   align-self: flex-start;
 }
-.lab-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px 40px;
-  margin: 0;
+.lab-hero .page-title {
+  font-size: clamp(40px, 5vw, 64px);
 }
-.lab-count {
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 6px;
-}
-.lab-count__value {
+/* One sentence or two, one font and one colour (the status line of the design review). */
+.lab-headline {
   margin: 0;
+  max-width: 30ch;
   font-family: var(--font-display);
   font-weight: 700;
-  letter-spacing: -0.045em;
-  font-size: 56px;
-  line-height: 1;
+  letter-spacing: -0.035em;
+  font-size: clamp(30px, 4vw, 48px);
+  line-height: 1.08;
+  color: var(--ink);
 }
-.lab-count--violated .lab-count__value {
-  color: var(--accent);
+.lab-headline:empty {
+  display: none;
 }
-.lab-count--unobservable .lab-count__value {
-  color: var(--muted-3);
+.lab-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: lab-step;
 }
-.lab-count__label {
-  font-size: 15px;
-  color: var(--muted);
+.lab-step {
+  counter-increment: lab-step;
+  font-size: 17px;
+  color: var(--ink);
 }
+.lab-step::before {
+  content: counter(lab-step) '  ';
+  white-space: pre;
+}
+
 .lab-status:empty,
 .lab-notices:empty,
-.lab-lists:empty {
+.lab-lists:empty,
+.lab-counts-slot:empty,
+.lab-events-slot:empty {
   display: none;
 }
 .lab-status {
@@ -82,151 +89,154 @@
   font-family: var(--font-body);
   font-weight: 600;
 }
-.lab-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.lab-filters-slot[hidden],
-.lab-board[hidden] {
-  display: none;
-}
 .lab-note {
   margin: 0;
   color: var(--muted);
 }
 
-/* Violated cards take the left of the first row beside the events; other cards sit two to a row. */
+.lab-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-cards[hidden] {
+  display: none;
+}
+.lab-cards .untrusted-label,
+.lab-events .untrusted-label {
+  margin: 0;
+}
+.lab-cards__switches:empty {
+  display: none;
+}
+/* Three equal cards in one row; stacked on narrow screens. */
 .lab-board {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
-  align-items: start;
 }
 .check-card {
-  grid-column: span 6;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 32px;
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  background: var(--card);
-  min-width: 0;
-}
-.check-card--violated {
-  grid-column: 1 / 9;
-  gap: 24px;
-  padding: 36px;
-  border: 1.5px solid var(--accent);
-}
-.lab-events {
-  grid-column: 9 / 13;
-  grid-row: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+  gap: 14px;
   padding: 28px;
   border: 1px solid var(--line);
   border-radius: 24px;
   background: var(--card);
   min-width: 0;
 }
-.lab-board--calm .lab-events {
-  grid-column: 1 / -1;
-  grid-row: auto;
-  order: 1;
+.check-card--broken,
+.check-card--recovering {
+  border: 1.5px solid var(--accent);
 }
-.check-card__head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px 16px;
-}
-.check-card__meta {
-  font-family: var(--font-mono);
-  font-size: 14px;
-  color: var(--muted-2);
-  overflow-wrap: anywhere;
-}
-.state {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 6px 10px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-.state--violated {
-  background: var(--accent-tint);
-  color: var(--accent-text);
-}
-.state--alive {
-  background: var(--alive-tint);
-  color: var(--alive-dark);
-}
-.state--waiting {
-  background: var(--panel);
-  color: var(--muted);
+.check-card--breaking {
+  border: 1.5px solid var(--accent-soft-2);
 }
 .check-card__title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 700;
-  letter-spacing: -0.045em;
-  font-size: 34px;
+  letter-spacing: -0.04em;
+  font-size: 30px;
   line-height: 1.05;
   overflow-wrap: anywhere;
 }
-.check-card--violated .check-card__title {
-  font-size: clamp(32px, 4vw, 48px);
-  line-height: 1;
+.check-card__where {
+  margin: -6px 0 0;
+  font-size: 15px;
+  color: var(--muted);
 }
 .check-card__text {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
-.check-card--violated .check-card__text {
-  font-size: 16px;
+.check-card__switch[hidden],
+.check-card__where[hidden],
+.check-card__headline[hidden],
+.check-card__note[hidden],
+.check-card__autopsy[hidden] {
+  display: none;
 }
-.check-card .untrusted-label {
-  margin: 0 0 -10px;
+.check-card__switch-off {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.check-card__switch-off a {
+  color: inherit;
 }
 .check-card__evidence {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-}
-.check-card__foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-}
-.check-card--violated .check-card__foot {
-  border-top: 1px dashed var(--line-3);
-  padding-top: 20px;
-}
-.check-card__headline {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 18px;
-  overflow-wrap: anywhere;
+  gap: 8px;
+  margin-top: auto;
 }
 .check-card__latest {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.check-card__headline {
+  display: block;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-weight: 500;
   font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.check-card__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line-3);
+}
+.check-card__note {
+  font-size: 14px;
+  color: var(--muted);
+}
+.check-card__autopsy {
+  margin-left: auto;
+}
+
+.state {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.state--violated,
+.state--breaking {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+/* Ink on the accent (interface 23.11). */
+.state--broken {
+  background: var(--accent);
+  color: var(--ink);
+}
+.state--alive,
+.state--healthy {
+  background: var(--alive-tint);
+  color: var(--alive-dark);
+}
+.state--recovering {
+  background: var(--panel);
+  color: var(--ink);
+}
+.state--waiting {
+  background: var(--panel);
   color: var(--muted);
 }
 
-/* The chart keeps its viewBox ratio, so the threshold label is not stretched. */
+/* The chart keeps its viewBox ratio, so its labels are not stretched. */
 .chart {
   display: block;
   width: 100%;
@@ -234,23 +244,29 @@
   overflow: visible;
 }
 .chart__threshold {
-  stroke: var(--line-4);
+  stroke: var(--line-6);
   stroke-dasharray: 6 6;
 }
-.check-card--violated .chart__threshold {
-  stroke: var(--accent-soft-2);
-}
-.chart__threshold-label {
+.chart__threshold-label,
+.chart__axis-label,
+.chart__collecting {
   font-family: var(--font-mono);
   font-size: 13px;
   fill: var(--muted);
 }
-.check-card--violated .chart__threshold-label {
-  fill: var(--accent-text);
+/* A halo in the card colour keeps the label readable where a line passes behind it. */
+.chart__threshold-label {
+  paint-order: stroke;
+  stroke: var(--card);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.chart__axis {
+  stroke: var(--line-2);
 }
 .chart__line {
   fill: none;
-  stroke-width: 2.2;
+  stroke-width: 2.4;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
@@ -262,79 +278,93 @@
   stroke-width: 3;
 }
 .chart__line--waiting {
-  stroke: var(--muted-3);
-}
-.chart__dot.chart__line--alive {
-  fill: var(--alive);
-}
-.chart__dot.chart__line--violated {
-  fill: var(--accent);
-}
-.chart__dot.chart__line--waiting {
-  fill: var(--muted-3);
+  stroke: var(--muted-2);
 }
 
-.lab-events__title {
+.lab-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0;
+}
+.lab-count {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+}
+.lab-count__value {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 700;
-  letter-spacing: -0.045em;
-  font-size: 26px;
+  letter-spacing: -0.03em;
+  font-size: 28px;
+  line-height: 1;
 }
-.lab-events__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.lab-event {
-  display: flex;
-  gap: 14px;
-  padding: 14px 0;
-  border-top: 1px solid var(--panel-3);
-}
-.lab-event__time {
-  flex: none;
-  width: 74px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--muted-2);
-}
-.lab-event__text {
-  font-size: 15px;
-  line-height: 1.45;
-}
-.lab-events__empty {
-  margin: 0;
+.lab-count__label {
+  font-size: 14px;
   color: var(--muted);
 }
 
-.lab-lists {
-  display: flex;
-  flex-direction: column;
-  gap: 56px;
-}
-.lab-veil {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-.lab-veil__head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 16px;
-}
 .lab-section-title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: -0.045em;
-  font-size: 40px;
+  font-size: 36px;
+}
+.lab-events {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-events__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1.5px solid var(--ink);
+}
+.lab-event {
+  display: flex;
+  gap: 18px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line-2);
+}
+.lab-event__time {
+  flex: none;
+  min-width: 74px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--muted);
+}
+.lab-event__text {
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.lab-veil {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .lab-veil__lede {
   margin: 0;
+  font-size: 17px;
   color: var(--muted);
+}
+.lab-veil__body {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  margin-top: 16px;
+}
+.lab-veil__body[hidden] {
+  display: none;
+}
+.veil-group__title {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 18px;
 }
 .req-list {
   margin: 0;
@@ -344,60 +374,61 @@
 }
 .req-row {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) minmax(0, 320px);
+  grid-template-columns: 110px minmax(0, 1fr);
   gap: 24px;
-  padding: 20px 0;
+  padding: 16px 0;
   border-bottom: 1px solid var(--line-2);
 }
-.req-row__id {
+.req-row__id,
+.req-row__body {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
-.req-row__criterion {
-  font-family: var(--font-mono);
-  color: var(--muted-2);
-}
+.req-row__criterion,
 .req-row__spec {
   font-family: var(--font-mono);
+  color: var(--muted);
+}
+.req-row__spec {
   font-size: 12px;
-  color: var(--muted-2);
   overflow-wrap: anywhere;
 }
 .req-row__text {
   font-family: var(--font-mono);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 .req-row__note {
+  font-size: 14px;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 900px) {
-  .check-card,
-  .check-card--violated,
-  .lab-events {
-    grid-column: 1 / -1;
-    grid-row: auto;
+@media (max-width: 1100px) {
+  .check-card {
+    padding: 22px;
+  }
+  .check-card__title {
+    font-size: 26px;
+  }
+}
+@media (max-width: 767px) {
+  .lab-board {
+    grid-template-columns: minmax(0, 1fr);
   }
   .req-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+    gap: 6px;
   }
-}
-@media (max-width: 640px) {
-  .check-card,
-  .check-card--violated,
-  .lab-events {
-    padding: 22px;
+  .lab-steps {
+    flex-direction: column;
   }
-  .lab-count__value {
-    font-size: 40px;
-  }
-  /* The chart scales with its card, so its label needs more user units to stay readable. */
-  .chart__threshold-label {
-    font-size: 26px;
+  /* The chart scales with its card, so its labels need more user units to stay readable. */
+  .chart__threshold-label,
+  .chart__axis-label,
+  .chart__collecting {
+    font-size: 16px;
   }
 }

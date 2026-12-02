@@ -7,9 +7,9 @@
  */
 import type { SiteFacts } from '../facts/types.js';
 import { renderSeriesChart } from '../lab/chart.js';
-import { DOCS_WATCHABLE, stateLabel } from '../lab/render.js';
+import { DOCS_WATCHABLE, stateBadge } from '../lab/render.js';
 import { LAB_PATH, parseLabSnapshot, violationIdSegment, type LabCheck, type LabSnapshot } from '../lab/snapshot.js';
-import { shapeKey, shapeText, startFaultSwitches, type FaultShape, type FaultSwitches } from '../render/fault-switch.js';
+import { faultLabels, shapeKey, shapeText, startFaultSwitches, type FaultShape, type FaultSwitches } from '../render/fault-switch.js';
 import { telemetryText, untrustedLabel } from '../render/text.js';
 import type { SiteConfig } from '../shell/config.js';
 
@@ -340,7 +340,7 @@ function previewCard(doc: Document, check: LabCheck, takenAt: number): HTMLEleme
   card.dataset.status = check.status;
   const head = el(doc, 'div', 'home-card__head');
   const meta = [check.criterion, SHAPE_SHORT[check.shape]].filter((p): p is string => p !== undefined).join(' · ');
-  head.append(el(doc, 'span', 'home-card__meta', meta), el(doc, 'span', `state state--${check.status}`, stateLabel(check, takenAt)));
+  head.append(el(doc, 'span', 'home-card__meta', meta), el(doc, 'span', `state state--${check.state}`, stateBadge(check, takenAt).badge));
   card.append(head, el(doc, 'h3', 'home-card__title', check.title), renderSeriesChart(doc, check));
   if (check.status === 'violated') {
     card.append(telemetryText(doc, 'p', check.headline ?? 'Violation open'));
@@ -619,6 +619,7 @@ export function startHome(doc: Document, options: HomeOptions): HomeHandle {
         if (c.specName !== undefined && c.criterion !== undefined) shapes.set(shapeKey(c.specName, c.criterion), c.shape);
       }
       switches.setShapes(shapes);
+      switches.setLabels(faultLabels(snapshot));
     }
   }
 

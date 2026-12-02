@@ -208,7 +208,7 @@ describe('the Autopsy_Page', () => {
     expect(document.querySelectorAll('h1')).toHaveLength(1);
     expect(text('h1')).toBe('Violation 2 · demo-shop 6.2');
     expect(text('.autopsy-figure__value')).toBe('100%');
-    expect(text('.autopsy-figure__caption')).toBe('of calls failed · ceiling below 5% over 30 seconds');
+    expect(text('.autopsy-figure__caption')).toBe('of calls failed · ceiling 5%');
     expect(text('.autopsy-hero__headline')).toBe('20 of 20 payment.charge calls failed in 30 s');
     expect(text('.autopsy-hero__reason-text')).toBe(DETAIL.violation.reason);
     expect(text('.autopsy-hero__requirement')).toBe(DETAIL.check.requirementText);

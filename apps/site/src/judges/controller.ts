@@ -7,6 +7,7 @@ import { LAB_PATH, parseLabSnapshot, violationIdSegment, type CheckShape, type L
 import {
   FAULT_NAMES,
   shapeKey,
+  faultLabels,
   startFaultSwitches,
   type FaultName,
   type FaultSwitches,
@@ -294,6 +295,7 @@ export function startJudges(doc: Document, options: JudgesOptions): JudgesHandle
         if (c.specName !== undefined && c.criterion !== undefined) shapes.set(shapeKey(c.specName, c.criterion), c.shape);
       }
       switches.setShapes(shapes);
+      switches.setLabels(faultLabels(snapshot));
     }
     findVisitorViolation(snapshot);
   }

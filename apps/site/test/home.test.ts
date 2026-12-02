@@ -67,6 +67,11 @@ function labCheck(spec: string, criterion: string, shape: LabCheck['shape'], ove
           ? { shape, ceilingPercent: 5, windowMs: 30000, minRequestCount: 20, text: 'below 5% over 30 seconds' }
           : { shape, windowMs: 30000, text: '30 seconds' },
     status: 'alive',
+    state: 'healthy',
+    faultOn: false,
+    faultOnSince: null,
+    caughtAfterMs: null,
+    medianTimeToOpenMs: null,
     series: [1, null, 2],
     ...over,
   };

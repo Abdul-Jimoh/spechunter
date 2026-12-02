@@ -51,6 +51,11 @@ function labCheck(criterion: string, shape: LabCheck['shape'], over: Partial<Lab
           ? { shape, ceilingPercent: 5, windowMs: 30000, minRequestCount: 10, text: 'below 5%' }
           : { shape, windowMs: 30000, text: '30 seconds' },
     status: 'alive',
+    state: 'healthy',
+    faultOn: false,
+    faultOnSince: null,
+    caughtAfterMs: null,
+    medianTimeToOpenMs: null,
     series: [],
     ...over,
   };

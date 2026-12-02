@@ -249,7 +249,8 @@ a:hover {
   gap: 12px;
 }
 .fault-switches__list[hidden],
-.fault-switches__status[hidden] {
+.fault-switches__status[hidden],
+.fault-switch[hidden] {
   display: none;
 }
 .fault-switches__status {

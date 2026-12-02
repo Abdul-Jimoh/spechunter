@@ -1,41 +1,45 @@
 /**
  * The Lab's poll loop and page state (interface 4.1, 4.10, 4.13). It polls the Lab_Snapshot every 1500 ms with one
  * request in flight, reads the requirement lists until they arrive, and keeps the last snapshot on screen, marked
- * out of date, when a poll fails. Parts whose data did not change keep their DOM nodes, so focus survives a poll.
+ * out of date, when a poll fails. Cards keep their DOM nodes across polls, so focus survives a poll, and a breaking
+ * card's seconds tick once a second between polls.
  */
+import { isFaultName, startFaultSwitches, type FaultLabel, type FaultName, type FaultSwitches } from '../render/fault-switch.js';
 import { announce } from '../shell/live.js';
 import { setSpanIndicator } from '../shell/span-indicator.js';
 import {
-  filterCounts,
+  CARDS_CAPTION_ID,
+  createCheckCard,
   formatClock,
-  renderCheckCard,
   renderCounts,
   renderEvents,
-  renderFilters,
   renderNotice,
-  renderUnbound,
-  renderUnobservable,
-  showsCard,
-  stateLabel,
-  updateFilters,
-  type LabFilter,
+  renderSteps,
+  renderVeil,
+  stateSentence,
+  statusLine,
+  telemetryCaption,
+  type CardView,
+  type Veil,
 } from './render.js';
 import {
   LAB_PATH,
   parseLabSnapshot,
   parseRequirementLists,
   REQUIREMENTS_PATH,
-  type LabCheck,
+  type CheckState,
   type LabSnapshot,
-  type LabStatus,
   type RequirementLists,
 } from './snapshot.js';
 
 export const POLL_INTERVAL_MS = 1500;
 export const REQUEST_TIMEOUT_MS = 5000;
+export const TICK_MS = 1000;
 
 export interface LabOptions {
   fetchFn?: typeof fetch;
+  /** Default `Date.now`. */
+  now?: () => number;
 }
 
 export interface LabHandle {
@@ -46,12 +50,14 @@ export interface LabHandle {
 
 interface Parts {
   pill: HTMLElement;
-  counts: HTMLElement;
+  headline: HTMLElement;
   status: HTMLElement;
   notices: HTMLElement;
-  filters: HTMLElement;
+  cards: HTMLElement;
+  switchStatus: HTMLElement;
   board: HTMLElement;
-  empty: HTMLElement;
+  counts: HTMLElement;
+  events: HTMLElement;
   lists: HTMLElement;
 }
 
@@ -74,28 +80,24 @@ function mount(doc: Document): Parts {
   const pill = part(doc, 'span', 'pill');
   pill.textContent = 'Connecting';
   title.append(pill, h1);
-  const counts = part(doc, 'div', 'lab-hero__counts');
-  hero.append(title, counts);
+  const headline = part(doc, 'p', 'lab-headline');
+  headline.dataset.labHeadline = '';
+  hero.append(title, headline, renderSteps(doc));
 
   const status = part(doc, 'div', 'lab-status');
   status.dataset.labStatus = '';
   const notices = part(doc, 'div', 'lab-notices');
-  const filters = part(doc, 'div', 'lab-filters-slot');
+  const cards = part(doc, 'section', 'lab-cards');
+  cards.setAttribute('aria-label', 'Watched requirements');
+  const switchStatus = part(doc, 'div', 'lab-cards__switches');
   const board = part(doc, 'div', 'lab-board');
-  const empty = part(doc, 'p', 'lab-note');
-  empty.hidden = true;
+  cards.append(telemetryCaption(doc, CARDS_CAPTION_ID), switchStatus, board);
+  cards.hidden = true;
+  const counts = part(doc, 'div', 'lab-counts-slot');
+  const events = part(doc, 'div', 'lab-events-slot');
   const lists = part(doc, 'div', 'lab-lists');
-  inner.replaceChildren(hero, status, notices, filters, board, empty, lists);
-  return { pill, counts, status, notices, filters, board, empty, lists };
-}
-
-const SHOWN: Record<LabStatus, string> = { alive: 'alive', violated: 'violated', waiting: 'waiting' };
-
-function changeMessage(check: LabCheck, from: LabStatus): string {
-  const name = check.criterion ?? check.title;
-  if (check.status === 'violated') return `${name} is violated`;
-  if (from === 'violated') return `${name} is no longer violated; it is ${SHOWN[check.status]}`;
-  return `${name} is ${SHOWN[check.status]}`;
+  inner.replaceChildren(hero, status, notices, cards, counts, events, lists);
+  return { pill, headline, status, notices, cards, switchStatus, board, counts, events, lists };
 }
 
 function sameChildren(parent: HTMLElement, next: readonly Element[]): boolean {
@@ -105,20 +107,24 @@ function sameChildren(parent: HTMLElement, next: readonly Element[]): boolean {
 
 export function startLab(doc: Document = document, options: LabOptions = {}): LabHandle {
   const fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
+  const now = options.now ?? Date.now;
   const parts = mount(doc);
 
   let snapshot: LabSnapshot | undefined;
+  /** The page's clock when `snapshot` arrived, so the hunt server's time can be estimated between polls. */
+  let receivedAt = 0;
   let lists: RequirementLists | undefined;
-  let filter: LabFilter = 'all';
-  let showAll = false;
+  let veil: { key: string; view: Veil } | undefined;
+  let veilOpen = false;
   let failedSince: number | undefined;
   let inFlight: Promise<void> | undefined;
-  const statuses = new Map<string, LabStatus>();
-  const cards = new Map<string, { key: string; el: HTMLElement }>();
-  let events: { key: string; el: HTMLElement } | undefined;
+  let switches: FaultSwitches | undefined;
+  const states = new Map<string, CheckState>();
+  const cards = new Map<string, CardView>();
+  let eventsKey = '';
   let countsKey = '';
-  let listsKey = '';
-  let filterGroup: HTMLElement | undefined;
+
+  const serverNow = (): number => (snapshot === undefined ? now() : snapshot.takenAt + (now() - receivedAt));
 
   function showStatus(): void {
     const { status } = parts;
@@ -137,76 +143,76 @@ export function startLab(doc: Document = document, options: LabOptions = {}): La
     status.textContent = '';
   }
 
-  function selectFilter(next: LabFilter): void {
-    filter = next;
-    if (next === 'unobservable') showAll = true;
-    render();
+  /** One switch per card that has a fault, started with the first snapshot that has Public_Demo on. */
+  function startSwitches(snap: LabSnapshot): void {
+    if (switches !== undefined || !snap.publicDemo) return;
+    const slots = new Map<FaultName, HTMLElement>();
+    const labels = new Map<string, FaultLabel>();
+    for (const check of snap.checks) {
+      const name = check.fault?.name;
+      if (!isFaultName(name) || slots.has(name)) continue;
+      const card = cards.get(check.checkId);
+      if (card === undefined) continue;
+      slots.set(name, card.switchSlot);
+      labels.set(name, { switchLabel: check.fault!.switchLabel, title: check.title });
+    }
+    if (slots.size === 0) return;
+    switches = startFaultSwitches(doc, parts.switchStatus, {
+      fetchFn,
+      now,
+      names: [...slots.keys()],
+      place: (name, row) => slots.get(name)?.replaceChildren(row),
+      showMeta: false,
+    });
+    switches.setLabels(labels);
   }
 
-  function renderBoard(snap: LabSnapshot, justViolated: ReadonlySet<string>): void {
-    const visible = snap.checks.filter((c) => showsCard(filter, c));
+  function renderBoard(snap: LabSnapshot, justBroken: ReadonlySet<string>): void {
+    const ctx = { serverNow: serverNow(), publicDemo: snap.publicDemo };
     const ids = new Set(snap.checks.map((c) => c.checkId));
     for (const id of cards.keys()) if (!ids.has(id)) cards.delete(id);
-    const cardFor = (check: LabCheck): HTMLElement => {
-      const key = JSON.stringify(check) + stateLabel(check, snap.takenAt);
-      const cached = cards.get(check.checkId);
-      if (cached !== undefined && cached.key === key && !justViolated.has(check.checkId)) return cached.el;
-      const el = renderCheckCard(doc, check, snap.takenAt);
-      // Hook for the one-time jolt of interface 22.6, added with the motion task.
-      if (justViolated.has(check.checkId)) el.dataset.justViolated = 'true';
-      cards.set(check.checkId, { key, el });
-      return el;
-    };
-    const eventsKey = JSON.stringify(snap.events);
-    if (events?.key !== eventsKey) events = { key: eventsKey, el: renderEvents(doc, snap.events) };
-
-    const violated = visible.filter((c) => c.status === 'violated').map(cardFor);
-    const others = visible.filter((c) => c.status !== 'violated').map(cardFor);
-    const next = [...violated, events.el, ...others];
-    parts.board.classList.toggle('lab-board--calm', violated.length === 0);
-    parts.board.hidden = filter === 'unobservable';
+    const next = snap.checks.map((check) => {
+      let card = cards.get(check.checkId);
+      if (card === undefined) {
+        card = createCheckCard(doc, check, ctx);
+        cards.set(check.checkId, card);
+      } else card.update(check, ctx);
+      // Hook for the one-time jolt of interface 22.6, kept while the card stays broken.
+      if (justBroken.has(check.checkId)) card.el.dataset.justViolated = 'true';
+      else if (check.state !== 'broken') delete card.el.dataset.justViolated;
+      return card.el;
+    });
+    parts.cards.hidden = snap.checks.length === 0;
     if (!sameChildren(parts.board, next)) parts.board.replaceChildren(...next);
-
-    const noneShown = filter !== 'unobservable' && visible.length === 0 && snap.checks.length > 0;
-    parts.empty.hidden = !noneShown;
-    parts.empty.textContent = noneShown ? (filter === 'violated' ? 'No check is violated right now.' : 'No check is alive right now.') : '';
+    startSwitches(snap);
   }
 
   function renderLists(): void {
-    const key = JSON.stringify([lists, showAll, filter === 'unobservable']);
-    if (key === listsKey) return;
-    listsKey = key;
-    if (lists === undefined) {
-      parts.lists.replaceChildren();
-      return;
-    }
-    const veil = renderUnobservable(doc, lists, showAll, () => {
-      showAll = true;
-      render();
+    if (lists === undefined) return;
+    const key = JSON.stringify(lists);
+    if (veil?.key === key) return;
+    const view = renderVeil(doc, lists, veilOpen, () => {
+      veilOpen = !veilOpen;
+      veil?.view.setExpanded(veilOpen);
     });
-    const unbound = renderUnbound(doc, lists);
-    parts.lists.replaceChildren(...(unbound === undefined ? [veil] : [veil, unbound]));
+    veil = { key, view };
+    parts.lists.replaceChildren(view.el);
   }
 
-  function render(justViolated: ReadonlySet<string> = new Set()): void {
+  function render(justBroken: ReadonlySet<string> = new Set()): void {
     showStatus();
     const snap = snapshot;
     doc.querySelector<HTMLElement>('[data-fault-link]')?.toggleAttribute('hidden', snap?.publicDemo !== true);
     if (snap === undefined) {
       parts.pill.textContent = failedSince === undefined ? 'Connecting' : 'Not connected';
-      parts.board.hidden = true;
-      parts.filters.hidden = true;
+      parts.headline.textContent = '';
       return;
     }
     const specs = snap.specs.length === 0 ? '' : ` · ${snap.specs.join(', ')} ${snap.specs.length === 1 ? 'spec' : 'specs'}`;
     parts.pill.textContent = `${failedSince === undefined ? 'Live' : 'Out of date'}${specs}`;
+    const line = statusLine(snap);
+    if (parts.headline.textContent !== line) parts.headline.textContent = line;
     setSpanIndicator(doc, snap.spanIndicator.receiving);
-
-    const ck = JSON.stringify(snap.counts);
-    if (ck !== countsKey) {
-      countsKey = ck;
-      parts.counts.replaceChildren(renderCounts(doc, snap.counts));
-    }
 
     const notices: HTMLElement[] = [];
     if (snap.checks.length === 0) notices.push(renderNotice(doc, 'no-checks'));
@@ -217,38 +223,43 @@ export function startLab(doc: Document = document, options: LabOptions = {}): La
       parts.notices.replaceChildren(...notices);
     }
 
-    parts.filters.hidden = false;
-    const counts = filterCounts(snap);
-    if (filterGroup === undefined) {
-      filterGroup = renderFilters(doc, counts, filter, selectFilter);
-      parts.filters.replaceChildren(filterGroup);
-    } else updateFilters(filterGroup, counts, filter);
-
-    renderBoard(snap, justViolated);
+    renderBoard(snap, justBroken);
+    const ck = JSON.stringify([snap.counts, snap.summary]);
+    if (ck !== countsKey) {
+      countsKey = ck;
+      parts.counts.replaceChildren(renderCounts(doc, snap));
+    }
+    // The day of each event's time is read against the snapshot's time.
+    const ek = JSON.stringify([snap.events, new Date(snap.takenAt).toDateString()]);
+    if (ek !== eventsKey) {
+      eventsKey = ek;
+      parts.events.replaceChildren(renderEvents(doc, snap.events, snap.takenAt));
+    }
     renderLists();
   }
 
   function accept(next: LabSnapshot): void {
     const messages: string[] = [];
-    const justViolated = new Set<string>();
+    const justBroken = new Set<string>();
     for (const check of next.checks) {
-      const before = statuses.get(check.checkId);
-      if (before !== undefined && before !== check.status) {
-        messages.push(changeMessage(check, before));
-        if (check.status === 'violated') justViolated.add(check.checkId);
+      const before = states.get(check.checkId);
+      if (before !== undefined && before !== check.state) {
+        messages.push(stateSentence(check, before));
+        if (check.state === 'broken') justBroken.add(check.checkId);
       }
-      statuses.set(check.checkId, check.status);
+      states.set(check.checkId, check.state);
     }
     if (failedSince !== undefined && snapshot !== undefined) messages.unshift('The Lab is up to date again.');
     snapshot = next;
+    receivedAt = now();
     failedSince = undefined;
-    render(justViolated);
-    if (messages.length > 0) announce(doc, messages.join('. '));
+    render(justBroken);
+    if (messages.length > 0) announce(doc, messages.join(' '));
   }
 
   function fail(): void {
     const first = failedSince === undefined;
-    if (first) failedSince = Date.now();
+    if (first) failedSince = now();
     render();
     if (first) {
       announce(
@@ -296,8 +307,18 @@ export function startLab(doc: Document = document, options: LabOptions = {}): La
   render();
   tick();
   const interval = setInterval(tick, POLL_INTERVAL_MS);
+  const seconds = setInterval(() => {
+    const t = serverNow();
+    for (const card of cards.values()) card.tick(t);
+  }, TICK_MS);
   return {
-    settled: () => inFlight ?? Promise.resolve(),
-    stop: () => clearInterval(interval),
+    async settled() {
+      await Promise.allSettled([inFlight, switches?.settled()]);
+    },
+    stop: () => {
+      clearInterval(interval);
+      clearInterval(seconds);
+      switches?.stop();
+    },
   };
 }
