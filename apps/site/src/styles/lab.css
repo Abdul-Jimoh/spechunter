@@ -243,8 +243,9 @@
   height: auto;
   overflow: visible;
 }
+/* --muted-3, not the reference's lighter line: the threshold carries meaning, so it needs 3:1 on the card (23.2). */
 .chart__threshold {
-  stroke: var(--line-6);
+  stroke: var(--muted-3);
   stroke-dasharray: 6 6;
 }
 .chart__threshold-label,

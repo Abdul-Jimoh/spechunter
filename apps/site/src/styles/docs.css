@@ -205,9 +205,18 @@
   padding: 1px 6px;
   border-radius: 6px;
   background: var(--panel);
-  color: var(--ink);
+  /* The sentence's own colour, so the line stays one Text_Run (interface 21.5); --ink-2 on --panel passes AA. */
+  color: inherit;
   font-family: var(--font-body);
   font-size: 0.95em;
+}
+/* Links in the prose keep the sentence's colour (21.5) and show with the underline only. */
+.docs-article a:not([class]),
+.docs-article a:not([class]):hover {
+  color: inherit;
+}
+.docs-article a:not([class]):hover {
+  text-decoration-thickness: 2px;
 }
 .docs-article pre {
   margin: 0 0 14px;

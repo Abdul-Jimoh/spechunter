@@ -12,7 +12,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 40px 0 120px;
+  padding: 150px 0 120px;
 }
 .home-hero__title {
   margin: 0;
@@ -83,8 +83,9 @@
   width: 268px;
   height: 64px;
 }
+/* The limit line carries meaning, so --muted-3 for 3:1 on the card (23.2). */
 .home-hero__beat-limit {
-  stroke: var(--line-4);
+  stroke: var(--muted-3);
   stroke-dasharray: 4 4;
 }
 .home-hero__beat-line {

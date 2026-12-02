@@ -380,23 +380,6 @@ a:hover {
     transition: none;
   }
 }
-.tab {
-  min-height: 40px;
-  padding: 0 16px;
-  border-radius: 999px;
-  border: 1.5px solid var(--line-3);
-  background: transparent;
-  font-family: var(--font-display);
-  font-weight: 500;
-  font-size: 15px;
-  color: var(--ink);
-  cursor: pointer;
-}
-.tab[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
-}
 .link-button {
   align-self: flex-start;
   padding: 0;

@@ -58,14 +58,16 @@
   line-height: 1.55;
   color: var(--ink-2);
 }
+/* The body fills the card and only its button drops to the bottom, so a step's list sits right under its text. */
 .judges-step__body {
-  margin-top: auto;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 .judges-step__body .btn {
   align-self: flex-start;
+  margin-top: auto;
 }
 .judges-off {
   margin: 0;
@@ -97,10 +99,11 @@
   padding: 0;
   list-style: none;
 }
+/* One part per line: the name (mono), the figure (ink) and the samples (muted) are separate Text_Runs (21.5). */
 .judges-waits__item {
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px 8px;
+  flex-direction: column;
+  gap: 2px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
   font-size: 15px;
@@ -116,9 +119,6 @@
 .judges-waits__samples,
 .judges-waits__text {
   color: var(--muted);
-}
-.judges-waits__text {
-  flex-basis: 100%;
 }
 .judges-kiro {
   display: flex;

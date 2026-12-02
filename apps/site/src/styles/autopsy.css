@@ -318,11 +318,13 @@
   min-width: 9ch;
   white-space: nowrap;
   font-family: var(--font-mono);
-  color: var(--muted-2);
+  /* --muted, not --muted-2: the selected row sits on the panel (interface 23.12). */
+  color: var(--muted);
 }
 
+/* Basis of a whole 32-character trace id, so a long note wraps to its own line instead of breaking the id. */
 .trace-row__id {
-  flex: 1;
+  flex: 1 1 33ch;
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: 15px;
