@@ -118,6 +118,24 @@ a:hover {
   padding: 0;
   list-style: none;
 }
+.menu-button {
+  display: none;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 16px;
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 16px;
+  cursor: pointer;
+}
+.site-header[data-menu='open'] .menu-button {
+  background: var(--ink);
+  color: var(--bg);
+}
 .navlink {
   display: inline-block;
   padding: 10px;
@@ -382,5 +400,29 @@ a:hover {
   .site-main {
     padding-left: 16px;
     padding-right: 16px;
+  }
+}
+/* Below 768 px the navigation sits behind the Menu button (src/shell/menu.ts). */
+@media (max-width: 767.98px) {
+  .menu-button:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+  }
+  .site-nav {
+    flex-basis: 100%;
+    order: 10;
+  }
+  .site-header[data-menu='closed'] .site-nav {
+    display: none;
+  }
+  .site-header[data-menu='open'] .site-nav {
+    padding-bottom: 12px;
+  }
+  .site-nav__list {
+    flex-direction: column;
+  }
+  
+  .navlink {
+    display: block;
   }
 }

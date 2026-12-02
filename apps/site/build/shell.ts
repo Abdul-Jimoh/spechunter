@@ -36,7 +36,9 @@ export function shellHtml(current: PageId): string {
     '<div class="site-header__inner">',
     `<a class="brand" href="/"${current === 'home' ? ' aria-current="page"' : ''}>${MARK}<span class="brand__name">spechunter</span></a>`,
     ...(current === 'docs' ? ['<span class="docs-tag">docs</span>'] : []),
-    '<nav class="site-nav" aria-label="Main">',
+    // Shown by src/shell/menu.ts; below 768 px it opens and closes the navigation.
+    '<button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav" data-menu-button hidden>Menu</button>',
+    '<nav class="site-nav" id="site-nav" aria-label="Main">',
     `<ul class="site-nav__list" data-site-links>${links}</ul>`,
     '</nav>',
     ...(current === 'docs'

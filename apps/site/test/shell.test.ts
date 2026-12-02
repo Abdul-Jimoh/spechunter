@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { injectShell, pageOfEntry, SHELL_MARKER, shellHtml } from '../build/shell.js';
 import { CONFIG_PATH, loadSiteConfig, parseSiteConfig, showSiteLinks } from '../src/shell/config.js';
 import { announce } from '../src/shell/live.js';
+import { startMenu } from '../src/shell/menu.js';
 import { setSpanIndicator } from '../src/shell/span-indicator.js';
 import { startShell } from '../src/shell/start.js';
 
@@ -69,6 +70,38 @@ describe('shared header', () => {
   });
 });
 
+describe('Menu button', () => {
+  beforeEach(() => mountShell('lab'));
+  const button = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>('[data-menu-button]') as HTMLButtonElement;
+  const header = (): HTMLElement => document.querySelector<HTMLElement>('.site-header') as HTMLElement;
+  it('is a hidden button controlling the navigation until the script starts it', () => {
+    expect(button().tagName).toBe('BUTTON');
+    expect(button().textContent).toBe('Menu');
+    expect(button().getAttribute('aria-controls')).toBe(document.querySelector('nav')?.id);
+    expect(button().hidden).toBe(true);
+    expect(header().dataset.menu).toBeUndefined();
+    startMenu(document);
+    expect(button().hidden).toBe(false);
+    expect(header().dataset.menu).toBe('closed');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+  });
+  it('opens on click, closes on Escape with focus back on the button, and closes on a link click', () => {
+    startMenu(document);
+    button().click();
+    expect(header().dataset.menu).toBe('open');
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(header().dataset.menu).toBe('closed');
+    expect(document.activeElement).toBe(button());
+    button().click();
+    document.querySelector<HTMLAnchorElement>('nav a')?.addEventListener('click', (e) => e.preventDefault());
+    document.querySelector<HTMLAnchorElement>('nav a')?.click();
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+    button().click();
+    button().click();
+    expect(header().dataset.menu).toBe('closed');
+  });
+});
 describe('shell injection', () => {
   it('maps each HTML entry to its page and fails without exactly one marker', () => {
     expect(pageOfEntry('index.html')).toBe('home');
