@@ -25,7 +25,13 @@ export type SiteLoad = {
   files: readonly string[];
 };
 
-export type FaultMap = Readonly<Record<string, { spec: string; criterion: string }>>;
+/**
+ * One Fault_Map entry: the criterion the fault breaks, the requirement's plain name (`title`) and the words on
+ * the fault's switch (`switchLabel`).
+ */
+export type FaultMapEntry = { spec: string; criterion: string; title: string; switchLabel: string };
+
+export type FaultMap = Readonly<Record<string, FaultMapEntry>>;
 
 export interface LabDeps {
   reader: HuntReader;

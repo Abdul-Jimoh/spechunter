@@ -18,9 +18,9 @@ const T1 = '0123456789abcdef'.repeat(2);
 const T2 = 'fedcba9876543210'.repeat(2);
 const T3 = '0f1e2d3c4b5a6978'.repeat(2);
 const FAULT_MAP: FaultMap = {
-  'slow-db': { spec: 'demo-shop', criterion: '6.1' },
-  'payment-failure': { spec: 'demo-shop', criterion: '6.2' },
-  'skip-email': { spec: 'demo-shop', criterion: '6.3' },
+  'slow-db': { spec: 'demo-shop', criterion: '6.1', title: 'Product page speed', switchLabel: 'Slow down the database' },
+  'payment-failure': { spec: 'demo-shop', criterion: '6.2', title: 'Card payments', switchLabel: 'Make payments fail' },
+  'skip-email': { spec: 'demo-shop', criterion: '6.3', title: 'Order confirmation email', switchLabel: 'Stop sending emails' },
 };
 
 const meta = (id: string, criterion: string, line: number) => ({

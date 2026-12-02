@@ -148,7 +148,7 @@ function labDeps(over: Partial<LabDeps> = {}): LabDeps {
     load,
     cwd: '/repo',
     publicDemo: false,
-    faultMap: { 'payment-failure': { spec: 'demo-shop', criterion: '6.2' } },
+    faultMap: { 'payment-failure': { spec: 'demo-shop', criterion: '6.2', title: 'Card payments', switchLabel: 'Make payments fail' } },
     ...over,
   };
 }

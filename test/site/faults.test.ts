@@ -6,9 +6,11 @@ import {
   createFaultProxy,
   createToggleLimiter,
   FAULT_HOLD_MS,
+  FAULT_LABEL_MAX_LENGTH,
   FAULT_NAMES,
   FAULT_STATE_CACHE_MS,
   GLOBAL_TOGGLE_LIMIT,
+  parseFaultMap,
   SHOP_TIMEOUT_MS,
   TOGGLE_LIMIT,
   type FaultName,
@@ -24,9 +26,9 @@ import { openHuntStore, type HuntStore } from '../../src/store/store.js';
 
 const TOKEN = 'shop-admin-token-7f3a9c';
 const FAULT_MAP: FaultMap = {
-  'slow-db': { spec: 'demo-shop', criterion: '6.1' },
-  'payment-failure': { spec: 'demo-shop', criterion: '6.2' },
-  'skip-email': { spec: 'demo-shop', criterion: '6.3' },
+  'slow-db': { spec: 'demo-shop', criterion: '6.1', title: 'Product page speed', switchLabel: 'Slow down the database' },
+  'payment-failure': { spec: 'demo-shop', criterion: '6.2', title: 'Card payments', switchLabel: 'Make payments fail' },
+  'skip-email': { spec: 'demo-shop', criterion: '6.3', title: 'Order confirmation email', switchLabel: 'Stop sending emails' },
 };
 const HOST = 'demo.example:4318';
 const T0 = 1_700_000_000_000;
@@ -191,6 +193,32 @@ describe('Fault_Proxy constants', () => {
     expect(SHOP_TIMEOUT_MS).toBe(5_000);
     expect(TOGGLE_LIMIT).toBe(6);
     expect(GLOBAL_TOGGLE_LIMIT).toBe(60);
+  });
+});
+
+describe('parseFaultMap', () => {
+  const text = (over: Record<string, unknown> = {}): string =>
+    JSON.stringify({ ...FAULT_MAP, 'slow-db': { ...FAULT_MAP['slow-db'], ...over } });
+
+  it('reads each entry with its spec, criterion, title and switch label', () => {
+    expect(parseFaultMap(JSON.stringify(FAULT_MAP))).toEqual(FAULT_MAP);
+  });
+
+  it('refuses a missing, empty, blank or over-long title or switch label', () => {
+    const tooLong = 'x'.repeat(FAULT_LABEL_MAX_LENGTH + 1);
+    for (const bad of [undefined, '', '   ', 7, tooLong]) {
+      expect(() => parseFaultMap(text({ title: bad }))).toThrow(/slow-db needs a title and a switchLabel/);
+      expect(() => parseFaultMap(text({ switchLabel: bad }))).toThrow(/slow-db needs a title and a switchLabel/);
+    }
+    expect(parseFaultMap(text({ title: 'x'.repeat(FAULT_LABEL_MAX_LENGTH) }))['slow-db']!.title).toHaveLength(
+      FAULT_LABEL_MAX_LENGTH,
+    );
+  });
+
+  it('refuses a missing spec or criterion and a set of names other than the Fault_Names', () => {
+    expect(() => parseFaultMap(text({ spec: '' }))).toThrow(/needs a spec and a criterion/);
+    const { 'skip-email': _, ...two } = FAULT_MAP;
+    expect(() => parseFaultMap(JSON.stringify(two))).toThrow(/must name exactly/);
   });
 });
 

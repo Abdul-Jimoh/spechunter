@@ -51,6 +51,17 @@ describe('The demo shop hunts its own spec', () => {
     }
   });
 
+  it('gives each fault in the Fault_Map its requirement title and switch label', () => {
+    const faultMap = loadFaultMap(join(repoRoot, FAULT_MAP_FILE));
+    expect(
+      Object.fromEntries(Object.entries(faultMap).map(([name, e]) => [name, [e.criterion, e.title, e.switchLabel]])),
+    ).toEqual({
+      'slow-db': ['6.1', 'Product page speed', 'Slow down the database'],
+      'payment-failure': ['6.2', 'Card payments', 'Make payments fail'],
+      'skip-email': ['6.3', 'Order confirmation email', 'Stop sending emails'],
+    });
+  });
+
   it('reports every other criterion as unobservable, with none unbound and no compile errors', () => {
     expect(compiled.unbound).toEqual([]);
     expect(compiled.errors).toEqual([]);

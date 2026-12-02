@@ -6,7 +6,7 @@ import { evidenceJson, type EvidenceValue } from '../evidence/literal.js';
 import type { Logger } from '../logger.js';
 import type { FaultEventKind } from '../store/reader.js';
 import type { HuntStore } from '../store/store.js';
-import type { FaultMap } from './lab.js';
+import type { FaultMap, FaultMapEntry } from './lab.js';
 import { SITE_API_PREFIX } from './listener.js';
 import { clientAddress, createRateLimiter, type RateLimiter } from './ratelimit.js';
 
@@ -39,7 +39,17 @@ export function isFaultsPath(path: string): boolean {
   return path === FAULTS_PATH || path.startsWith(`${FAULTS_PATH}/`);
 }
 
-/** Reads and checks the Fault_Map: exactly the Fault_Names, each with a Spec_Name and a Criterion_Number. */
+/** Longest `title` or `switchLabel` a Fault_Map entry may hold. */
+export const FAULT_LABEL_MAX_LENGTH = 60;
+
+function isLabel(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '' && value.length <= FAULT_LABEL_MAX_LENGTH;
+}
+
+/**
+ * Reads and checks the Fault_Map: exactly the Fault_Names, each with a Spec_Name, a Criterion_Number, a `title`
+ * and a `switchLabel` (non-empty, at most FAULT_LABEL_MAX_LENGTH characters).
+ */
 export function parseFaultMap(text: string): FaultMap {
   const value: unknown = JSON.parse(text);
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('fault map must be an object');
@@ -48,13 +58,18 @@ export function parseFaultMap(text: string): FaultMap {
   if (names.join(',') !== [...FAULT_NAMES].sort().join(',')) {
     throw new Error(`fault map must name exactly ${FAULT_NAMES.join(', ')}`);
   }
-  const map: Record<string, { spec: string; criterion: string }> = {};
+  const map: Record<string, FaultMapEntry> = {};
   for (const [name, entry] of entries) {
-    const { spec, criterion } = (entry ?? {}) as { spec?: unknown; criterion?: unknown };
+    const { spec, criterion, title, switchLabel } = (entry ?? {}) as Record<string, unknown>;
     if (typeof spec !== 'string' || spec === '' || typeof criterion !== 'string' || criterion === '') {
       throw new Error(`fault map entry ${name} needs a spec and a criterion`);
     }
-    map[name] = { spec, criterion };
+    if (!isLabel(title) || !isLabel(switchLabel)) {
+      throw new Error(
+        `fault map entry ${name} needs a title and a switchLabel of 1 to ${FAULT_LABEL_MAX_LENGTH} characters`,
+      );
+    }
+    map[name] = { spec, criterion, title, switchLabel };
   }
   return map;
 }
