@@ -136,11 +136,30 @@ function requirementRef(req: Requirement, cwd: string): RequirementRef {
   };
 }
 
+type UnobservableGroup = { reason: string; count: number; items: RequirementRef[] };
+
+/** Unobservable requirements grouped by Unobservable_Reason, largest group first, then by reason. */
+export function unobservableGroups(
+  unobservable: readonly { requirement: Requirement; reason: string }[],
+  cwd: string,
+): UnobservableGroup[] {
+  const groups = new Map<string, RequirementRef[]>();
+  for (const u of unobservable) {
+    const items = groups.get(u.reason) ?? [];
+    items.push(requirementRef(u.requirement, cwd));
+    groups.set(u.reason, items);
+  }
+  return [...groups]
+    .map(([reason, items]) => ({ reason, count: items.length, items }))
+    .sort((a, b) => b.count - a.count || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0));
+}
+
 function requirementsBody(deps: SiteViewsDeps): string {
   const { compiled, counts } = deps.load;
   return evidenceJson({
     counts: { ...counts, checks: deps.heldChecks().length },
     unobservable: compiled.unobservable.map((u) => ({ ...requirementRef(u.requirement, deps.cwd), reason: u.reason })),
+    unobservableGroups: unobservableGroups(compiled.unobservable, deps.cwd),
     unbound: compiled.unbound.map((u) => ({
       ...requirementRef(u.requirement, deps.cwd),
       missingBindings: u.missingBindings,

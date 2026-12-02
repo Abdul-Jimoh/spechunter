@@ -18,6 +18,7 @@ import {
   createSiteViewsListener,
   handleSiteRequest,
   type SiteAnswer,
+  unobservableGroups,
   type SiteResponse,
   type SiteViewsDeps,
 } from '../../src/site/views.js';
@@ -419,6 +420,24 @@ describe('GET /site-api/v1/requirements', () => {
     ]);
     expect(r.unbound[0]).toMatchObject({ criterion: '7.2', missingBindings: ['refund'] });
     expect(r.counts).toMatchObject({ checks: 3, parseErrors: 2 });
+    expect(r.unobservableGroups).toEqual([
+      {
+        reason: 'no observable response',
+        count: 1,
+        items: [{ specName: 'demo-shop', specPath: SPEC_FILE, criterion: '7.1', lineNumber: 40, requirementText: 'THE shop SHALL feel pleasant' }],
+      },
+    ]);
+  });
+
+  it('groups unobservable requirements by reason, largest group first, ties by reason', () => {
+    const u = (n: string, reason: string) => ({ requirement: requirement(n, n, `THE shop SHALL ${n}`), reason });
+    const groups = unobservableGroups([u('1.1', 'b'), u('1.2', 'c'), u('1.3', 'c'), u('1.4', 'a'), u('1.5', 'c')], '/repo');
+    expect(groups.map((g) => [g.reason, g.count, g.items.map((i) => i.criterion)])).toEqual([
+      ['c', 3, ['1.2', '1.3', '1.5']],
+      ['a', 1, ['1.4']],
+      ['b', 1, ['1.1']],
+    ]);
+    expect(unobservableGroups([], '/repo')).toEqual([]);
   });
 });
 
