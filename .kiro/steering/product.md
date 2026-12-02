@@ -16,7 +16,8 @@ live checks over OpenTelemetry traces, shows which are alive or violated, and wr
 2. **Compile.** Parses EARS requirements, decides which are observable from spans and attributes, and compiles each
    into a check. Requirements that cannot be observed are listed as unobservable, not hidden.
 3. **Hunt.** Evaluates incoming spans against checks over rolling windows. Each violation keeps the traces that caused it.
-4. **Haunt dashboard.** Every requirement shown as alive or violated, with history and evidence.
+4. **Site.** The Lab shows every check as alive or violated, with recent measurements and events; each violation has
+   an Autopsy page with its evidence traces.
 5. **Bugfix spec.** For a violation, writes a Kiro bugfix spec (requirement, evidence, suspected area).
 
 ## Check shapes in scope
@@ -57,4 +58,9 @@ Update this section as phases land.
   read a violation and a trace, and write a bugfix spec.
 - **Landed: Kiro automation.** A hook recompiles a requirements file and runs the parser and compiler tests when the
   Kiro agent saves it, and the `/docs-refresh` command updates the public docs on request.
-- **Not built yet:** the GitHub connection and the dashboard.
+- **Landed: the Site.** With `SPECHUNTER_SITE=1` the hunt server serves a website on its own port, built from
+  `apps/site/`, with five pages: Home; The Lab, a live view of every check with its measurements, events and,
+  under `SPECHUNTER_PUBLIC_DEMO=1`, the demo shop's fault switches (each turns itself off after 2 minutes); Autopsy,
+  one violation with its evidence traces as a waterfall and its bugfix spec as a download; For judges; and Docs,
+  rendered from `docs/guide/`. It runs locally for now; hosting comes next.
+- **Not built yet:** the GitHub connection.
