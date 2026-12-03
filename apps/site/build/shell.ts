@@ -35,15 +35,18 @@ export function shellHtml(current: PageId): string {
     '<header class="site-header">',
     '<div class="site-header__inner">',
     `<a class="brand" href="/"${current === 'home' ? ' aria-current="page"' : ''}>${MARK}<span class="brand__name">spechunter</span></a>`,
+    // Shown by src/shell/menu.ts; below 768 px it opens and closes the Menu panel.
+    '<button class="menu-button" type="button" aria-expanded="false" aria-controls="site-menu" data-menu-button hidden>Menu</button>',
+    // Everything after the brand lives in the Menu panel. From 768 px the panel is `display: contents`, so its
+    // children lay out in the header row as if the panel were not there.
+    '<div class="site-menu" id="site-menu" data-menu-panel data-lenis-prevent>',
     ...(current === 'docs' ? ['<span class="docs-tag">docs</span>'] : []),
-    // Shown by src/shell/menu.ts; below 768 px it opens and closes the navigation.
-    '<button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav" data-menu-button hidden>Menu</button>',
     '<nav class="site-nav" id="site-nav" aria-label="Main">',
     `<ul class="site-nav__list" data-site-links>${links}</ul>`,
     // The Lab shows this link to the fault switches when its snapshot says Public_Demo is on. It sits in the
     // navigation so that below 768 px it folds into the Menu with the other links.
     ...(current === 'lab'
-      ? ['<a class="btn btn--ink site-nav__fault-link" href="/judges" data-fault-link hidden>Fault switches</a>']
+      ? ['<a class="btn btn--ink site-nav__fault-link site-menu__cta" href="/judges" data-fault-link hidden>Fault switches</a>']
       : []),
     '</nav>',
     ...(current === 'docs'
@@ -64,8 +67,9 @@ export function shellHtml(current: PageId): string {
         ]
       : []),
     ...(current === 'home'
-      ? ['<a class="btn btn--panel" href="/lab">Open the live lab<span class="live-dot" aria-hidden="true"></span></a>']
+      ? ['<a class="btn btn--panel site-menu__cta" href="/lab">Open the live lab<span class="live-dot" aria-hidden="true"></span></a>']
       : []),
+    '</div>',
     '</div>',
     '</header>',
     '<div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-live-region></div>',

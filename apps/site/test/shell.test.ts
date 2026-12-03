@@ -75,6 +75,30 @@ describe('shared header', () => {
     }
   });
 
+  it('keeps only the brand and the Menu button outside the Menu panel, which holds every other header item', () => {
+    const outside = (): string[] =>
+      Array.from(document.querySelector('.site-header__inner')?.children ?? []).map((e) => e.className.split(' ')[0] ?? '');
+    const inPanel = (selector: string): boolean => document.querySelector(selector)?.closest('#site-menu') != null;
+    for (const page of ['home', 'lab', 'autopsy', 'judges', 'docs'] as const) {
+      mountShell(page);
+      expect(outside(), page).toEqual(['brand', 'menu-button', 'site-menu']);
+      expect(inPanel('nav'), page).toBe(true);
+      expect(document.querySelectorAll('[data-span-indicator]').length, page).toBe(page === 'autopsy' || page === 'docs' ? 0 : 1);
+    }
+    mountShell('home');
+    expect(inPanel('[data-span-indicator]')).toBe(true);
+    const cta = document.querySelector('#site-menu a[href="/lab"].site-menu__cta');
+    expect(cta?.textContent).toBe('Open the live lab');
+    expect(cta?.closest('nav')).toBeNull();
+    mountShell('lab');
+    expect(inPanel('[data-span-indicator]')).toBe(true);
+    expect(document.querySelector('[data-fault-link]')?.classList.contains('site-menu__cta')).toBe(true);
+    mountShell('docs');
+    expect(inPanel('.docs-tag')).toBe(true);
+    expect(inPanel('[data-docs-search]')).toBe(true);
+    expect(inPanel('[data-docs-results]')).toBe(true);
+  });
+
   it('announces through the live region', () => {
     announce(document, 'Copied');
     expect(document.querySelector('[data-live-region]')?.textContent).toBe('Copied');
@@ -88,7 +112,8 @@ describe('Menu button', () => {
   it('is a hidden button controlling the navigation until the script starts it', () => {
     expect(button().tagName).toBe('BUTTON');
     expect(button().textContent).toBe('Menu');
-    expect(button().getAttribute('aria-controls')).toBe(document.querySelector('nav')?.id);
+    expect(button().getAttribute('aria-controls')).toBe('site-menu');
+    expect(document.getElementById('site-menu')?.hasAttribute('data-menu-panel')).toBe(true);
     expect(button().hidden).toBe(true);
     expect(header().dataset.menu).toBeUndefined();
     startMenu(document);
@@ -96,21 +121,43 @@ describe('Menu button', () => {
     expect(header().dataset.menu).toBe('closed');
     expect(button().getAttribute('aria-expanded')).toBe('false');
   });
-  it('opens on click, closes on Escape with focus back on the button, and closes on a link click', () => {
+  it('opens on click with focus on the first link, closes on Escape with focus back on the button, and closes on a link click', () => {
     startMenu(document);
     button().click();
     expect(header().dataset.menu).toBe('open');
     expect(button().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(document.querySelector('#site-menu a[href]'));
+    expect(document.activeElement?.textContent).toBe('The Lab');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(header().dataset.menu).toBe('closed');
     expect(document.activeElement).toBe(button());
     button().click();
-    document.querySelector<HTMLAnchorElement>('nav a')?.addEventListener('click', (e) => e.preventDefault());
+    // jsdom cannot navigate, so the test stops the default action itself, after the menu has seen the click.
+    let navigated = false;
+    document.addEventListener('click', (e) => {
+      navigated = !e.defaultPrevented;
+      e.preventDefault();
+    }, { once: true });
     document.querySelector<HTMLAnchorElement>('nav a')?.click();
     expect(button().getAttribute('aria-expanded')).toBe('false');
+    expect(navigated).toBe(true);
     button().click();
     button().click();
     expect(header().dataset.menu).toBe('closed');
+  });
+  it('closes when focus leaves the header, and stays open while it moves inside the panel', () => {
+    mountShell('home');
+    startMenu(document);
+    button().click();
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('#site-menu a[href]'));
+    links[1]?.focus();
+    expect(header().dataset.menu).toBe('open');
+    const main = document.getElementById('main') as HTMLElement;
+    main.tabIndex = -1;
+    links.at(-1)?.focus();
+    main.focus();
+    expect(header().dataset.menu).toBe('closed');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
   });
 });
 describe('shell injection', () => {
