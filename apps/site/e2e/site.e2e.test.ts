@@ -63,11 +63,22 @@ async function setFaultOnShop(name: string, enabled: boolean): Promise<void> {
   });
 }
 
-/** Opens `path` and collects every console error and uncaught page error from then on. */
+/**
+ * Console errors and warnings the Site may show, each with its reason. Every other error or warning fails the test.
+ * It is empty: no page has one in a clean Chrome profile. An entry needs a third-party cause that cannot be fixed.
+ */
+const CONSOLE_ALLOW: readonly { pattern: RegExp; reason: string }[] = [];
+
+/** Opens `path` and collects every console error and warning and every uncaught page error from then on. */
 async function open(page: Page, path: string): Promise<string[]> {
   const errors: string[] = [];
   page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console: ${msg.text()}`);
+    const type = msg.type();
+    if (type !== 'error' && type !== 'warning') return;
+    const text = msg.text();
+    if (CONSOLE_ALLOW.some(({ pattern }) => pattern.test(text))) return;
+    const { url, lineNumber } = msg.location();
+    errors.push(`console.${type}: ${text} (${url}:${lineNumber})`);
   });
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
   const response = await page.goto(baseUrl + path, { waitUntil: 'networkidle' });
@@ -174,14 +185,14 @@ test.describe.serial('the Site, end to end', () => {
     if (tempDir !== undefined) rmSync(tempDir, { recursive: true, force: true });
   });
 
-  test('each Site_Page shows its h1 with no console error', async ({ page }) => {
+  test('each Site_Page shows its h1 with no console error or warning', async ({ page }) => {
     for (const path of PAGES) {
       const started = Date.now();
       const errors = await open(page, path);
       await expectH1(page, path);
       // Pages poll their views; give a late failure the time to show.
       await page.waitForTimeout(2500);
-      expect(errors, `${path} console errors`).toEqual([]);
+      expect(errors, `${path} console errors and warnings`).toEqual([]);
       page.removeAllListeners('console');
       page.removeAllListeners('pageerror');
       const heading = (await page.locator('h1').innerText()).replace(/\s+/g, ' ').trim();
@@ -189,18 +200,30 @@ test.describe.serial('the Site, end to end', () => {
     }
   });
 
-  test('no page scrolls sideways on an iPhone 13', async ({ browser }) => {
+  test('on an iPhone 13 no page scrolls sideways, logs to the console or shows more than the brand and Menu in its header', async ({
+    browser,
+  }) => {
     const context = await browser.newContext({ ...devices['iPhone 13'] });
     try {
       for (const path of PAGES) {
         const page = await context.newPage();
-        await open(page, path);
+        const errors = await open(page, path);
         await page.waitForTimeout(1500);
-        const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        const { scrollWidth, clientWidth, headerItems } = await page.evaluate(() => ({
           scrollWidth: document.documentElement.scrollWidth,
           clientWidth: document.documentElement.clientWidth,
+          headerItems: [...document.querySelectorAll('.site-header__inner > *')]
+            .filter((e) => e.getClientRects().length > 0)
+            .map((e) => e.classList[0]),
         }));
         expect(scrollWidth, `${path} scrollWidth ${scrollWidth} > clientWidth ${clientWidth}`).toBeLessThanOrEqual(clientWidth);
+        expect(headerItems, `${path} header items`).toEqual(['brand', 'menu-button']);
+        const menu = page.getByRole('button', { name: 'Menu' });
+        await menu.click();
+        await expect(page.locator('#site-menu .navlink').first(), `${path} first menu link`).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeFocused();
+        expect(errors, `${path} console errors and warnings at 390 px`).toEqual([]);
         await page.close();
       }
     } finally {
@@ -257,7 +280,15 @@ test.describe.serial('the Site, end to end', () => {
     await expect(toggle).toHaveAttribute('aria-busy', 'false', { timeout: UI_TIMEOUT_MS });
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     report('payment-failure switched off from For judges');
-    expect(errors, 'console errors during the fault walk-through').toEqual([]);
+    expect(errors, 'console errors and warnings during the fault walk-through').toEqual([]);
+  });
+
+  test('the Autopsy_Page of the violation shows no console error or warning', async ({ page }) => {
+    test.skip(autopsyPath === undefined, 'the fault walk-through found no autopsy');
+    const errors = await open(page, autopsyPath!);
+    await expectH1(page, autopsyPath!);
+    await page.waitForTimeout(2500);
+    expect(errors, `${autopsyPath} console errors and warnings`).toEqual([]);
   });
 
   test('no WCAG AA violation at 375 px and 1440 px', async ({ browser }) => {
