@@ -36,4 +36,6 @@ kill_timeout = 25
   initial_size = "1gb"
 
 [[vm]]
+  cpu_kind = "shared"
+  cpus = 2
   memory = "512mb"
