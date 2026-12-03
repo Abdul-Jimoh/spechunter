@@ -3,7 +3,7 @@ import type { Logger } from '../logger.js';
 import type { HuntStore, ViolationRecord } from '../store/store.js';
 import { evaluate } from './reference.js';
 import { nextViolationAction, type OpenViolationView } from './violations.js';
-import { affectedChecks, effectiveRetentionMs, selectWindowSpans, windowRange } from './window.js';
+import { affectedChecks, boundSpanNames, effectiveRetentionMs, selectWindowSpans, windowRange } from './window.js';
 
 export interface RunnerTimers {
   setInterval: typeof setInterval;
@@ -79,7 +79,8 @@ export function createRunner(options: RunnerOptions): HuntRunner {
     let openedViolationId: number | undefined;
     try {
       const t = now() - settleMs;
-      const loaded = store.spansByEndTime(windowRange(check, t, lookbackMs));
+      // The evaluator counts only spans matching a binding, so reading only the bound names changes no result.
+      const loaded = store.spansByNameAndEndTime(boundSpanNames(check), windowRange(check, t, lookbackMs));
       const traces = selectWindowSpans(check, t, lookbackMs, loaded, huntStartMs);
       const result = evaluate({ check, traces });
       const open = store.openViolation(check.id);

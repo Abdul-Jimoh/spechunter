@@ -80,6 +80,13 @@ export function effectiveRetentionMs(
   return Math.max(configuredMs, settleMs + lookbackMs + longestWindowMs(checks));
 }
 
+/** The span names a check binds; every span the series or the evaluator counts has one of them. */
+export function boundSpanNames(check: CompiledCheck): string[] {
+  return check.type === 'sequence'
+    ? [check.triggerEvent.spanName, check.responseEvent.spanName]
+    : [check.spanBinding.spanName];
+}
+
 export function affectedChecks(
   checks: readonly CompiledCheck[],
   spanNames: ReadonlySet<string>,

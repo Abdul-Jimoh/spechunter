@@ -66,23 +66,28 @@ describe('Hunt_Store span storage', () => {
 
   // Feature: telemetry-hunt, Property 9: For any stored spans and any range whose ends are drawn from the
   // spans' endTimes (and ±1 ms of them), with each end inclusive or exclusive, spansByEndTime(range)
-  // returns exactly the stored spans whose endTime lies in the range
+  // returns exactly the stored spans whose endTime lies in the range, and spansByNameAndEndTime(names, range)
+  // exactly those of them named one of `names`
   it('Property 9: range queries return exactly the spans in range', () => {
     // **Validates: Requirements 5.3**
     fc.assert(
       fc.property(
         rangeScenarioArb,
-        ({ spans, from, to, fromInclusive, toInclusive }) => {
+        fc.integer({ min: 0, max: 3 }),
+        ({ spans, from, to, fromInclusive, toInclusive }, nameCount) => {
           const inRange = (t: number): boolean =>
             (fromInclusive ? t >= from : t > from) && (toInclusive ? t <= to : t < to);
           const expected = spans.filter((s) => inRange(s.endTime)).sort(storeOrder);
 
-          const loaded = withStore((store) => {
+          const names = [...new Set(spans.map((s) => s.spanName))].slice(0, nameCount);
+          const range = { from, to, fromInclusive, toInclusive };
+          const [loaded, named] = withStore((store) => {
             store.insertSpans(spans);
-            return store.spansByEndTime({ from, to, fromInclusive, toInclusive });
+            return [store.spansByEndTime(range), store.spansByNameAndEndTime([...names, 'no such span'], range)];
           });
 
           expect(loaded).toStrictEqual(expected);
+          expect(named).toStrictEqual(expected.filter((s) => names.includes(s.spanName)));
         },
       ),
       { numRuns: 200 },

@@ -36,7 +36,7 @@ export type FaultMap = Readonly<Record<string, FaultMapEntry>>;
 
 export interface LabDeps {
   reader: HuntReader;
-  store: Pick<HuntStore, 'spansByEndTime'>;
+  store: Pick<HuntStore, 'spansByNameAndEndTime'>;
   heldChecks: () => readonly CompiledCheck[];
   load: SiteLoad;
   cwd: string;

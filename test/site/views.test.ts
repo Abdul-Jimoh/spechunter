@@ -269,7 +269,7 @@ describe('every endpoint', () => {
   });
 
   it('answers 503 "data unavailable" when the store fails, and logs the cause (3.9)', () => {
-    const failing = { reader: throwingReader, store: { spansByEndTime: () => { throw new Error('disk I/O error'); } } };
+    const failing = { reader: throwingReader, store: { spansByNameAndEndTime: () => { throw new Error('disk I/O error'); } } };
     const failingLab = cachedLabSnapshot(labDeps(failing), () => NOW);
     for (const url of ['/site-api/v1/lab', '/site-api/v1/violations', '/site-api/v1/violations/2', `/site-api/v1/violations/2/traces/${T1}`]) {
       const r = get(url, { ...failing, lab: failingLab });

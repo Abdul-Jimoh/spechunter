@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS spans (
   PRIMARY KEY (trace_id, span_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS spans_end_time ON spans (end_time);
+-- Added after version 3 without a version change: IF NOT EXISTS builds it once on an older file, and older code
+-- reads a file that has it unchanged. The Lab series and the runner read one check's span names through it.
+CREATE INDEX IF NOT EXISTS spans_by_name_end ON spans (span_name, end_time);
 
 CREATE TABLE IF NOT EXISTS checks (
   id         TEXT PRIMARY KEY,

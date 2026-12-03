@@ -51,6 +51,8 @@ export interface PruneCounts {
 export interface HuntStore {
   insertSpans(spans: TraceSpan[]): void;
   spansByEndTime(range: EndTimeRange): TraceSpan[];
+  /** The spans named one of `spanNames` with endTime in `range`, in the same order as `spansByEndTime`. */
+  spansByNameAndEndTime(spanNames: readonly string[], range: EndTimeRange): TraceSpan[];
   saveChecks(checks: CompiledCheck[]): void;
   applyEvaluation(
     checkId: string,
@@ -164,6 +166,19 @@ export function openHuntStore(path: string): HuntStore {
         fromOp + toOp,
         db.prepare(
           `SELECT * FROM spans WHERE end_time ${fromOp} ? AND end_time ${toOp} ?
+           ORDER BY end_time, trace_id, span_id`,
+        ),
+      );
+    }
+  }
+  const nameRangeQueries = new Map<string, StatementSync>();
+  for (const fromOp of ['>=', '>']) {
+    for (const toOp of ['<=', '<']) {
+      nameRangeQueries.set(
+        fromOp + toOp,
+        db.prepare(
+          `SELECT * FROM spans
+           WHERE span_name IN (SELECT value FROM json_each(?)) AND end_time ${fromOp} ? AND end_time ${toOp} ?
            ORDER BY end_time, trace_id, span_id`,
         ),
       );
@@ -305,6 +320,13 @@ export function openHuntStore(path: string): HuntStore {
         (range.fromInclusive ? '>=' : '>') + (range.toInclusive ? '<=' : '<'),
       )!;
       return (stmt.all(range.from, range.to) as Row[]).map(rowToSpan);
+    },
+
+    spansByNameAndEndTime(spanNames, range) {
+      const stmt = nameRangeQueries.get(
+        (range.fromInclusive ? '>=' : '>') + (range.toInclusive ? '<=' : '<'),
+      )!;
+      return (stmt.all(JSON.stringify([...new Set(spanNames)]), range.from, range.to) as Row[]).map(rowToSpan);
     },
 
     saveChecks(checks) {
