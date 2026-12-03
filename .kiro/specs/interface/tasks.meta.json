@@ -574,16 +574,6 @@
     ],
     "18. Checkpoint - hosting ready for the human": [
       {
-        "executionId": "6b0d9613-692c-4c28-a1eb-b48ae38e898e",
-        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
-        "timestamp": 1796254664632
-      },
-      {
-        "executionId": "6b0d9613-692c-4c28-a1eb-b48ae38e898e",
-        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
-        "timestamp": 1796254757662
-      },
-      {
         "executionId": "c83f4fa8-7d84-4ee1-a8f4-8e6f92b3f35b",
         "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
         "timestamp": 1796286194717
@@ -622,6 +612,16 @@
         "executionId": "37956b0e-52e6-4f4c-baf5-54c72801a2d3",
         "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
         "timestamp": 1796302799684
+      },
+      {
+        "executionId": "5fbcab31-b937-497a-a021-c676f6aa2c52",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796306949696
+      },
+      {
+        "executionId": "5fbcab31-b937-497a-a021-c676f6aa2c52",
+        "chatSessionId": "sess_3389a227-ff67-45a2-86ac-7dea5d685ee2",
+        "timestamp": 1796313701321
       }
     ]
   }
