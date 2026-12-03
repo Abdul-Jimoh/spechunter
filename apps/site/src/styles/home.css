@@ -694,6 +694,15 @@
   .home-hero__title {
     font-size: clamp(44px, 13vw, 64px);
   }
+  .home-hero__actions {
+    flex-direction: column;
+    align-self: stretch;
+    gap: 12px;
+  }
+  .home-hero__actions .btn {
+    justify-content: center;
+    width: 100%;
+  }
   /* Sized from the viewport alone so the wordmark fits a 320 px screen. */
   .home-footer__wordmark {
     gap: 8px;
