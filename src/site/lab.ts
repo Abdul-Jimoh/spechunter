@@ -45,6 +45,8 @@ export interface LabDeps {
   lastSpanTime?: () => number | undefined;
   /** Fault_Name to the criterion it breaks; without it the snapshot has no Time_To_Open figures. */
   faultMap?: FaultMap;
+  /** Hunt_Start; sequence triggers that started before it are left out of the Measurement_Series. */
+  huntStartMs?: number;
 }
 
 // Type aliases rather than interfaces, so the snapshot passes straight to evidenceJson.
@@ -306,7 +308,7 @@ function labCheck(check: CompiledCheck, deps: LabDeps, now: number, samples: Sam
     state,
     ...(openId !== undefined && { openViolationId: openId }),
     ...(open !== undefined && { openedAt: open.openedAt, headline: measurementHeadline(open.reason, check) }),
-    series: measurementSeries(check, deps.store, now),
+    series: measurementSeries(check, deps.store, now, deps.huntStartMs),
     ...(faultView !== undefined && { fault: faultView }),
     faultOn,
     faultOnSince: faultOn ? period.onAt : null,

@@ -385,6 +385,24 @@ describe('GET /site-api/v1/lab', () => {
     ]);
   });
 
+  it('leaves sequence triggers that started before Hunt_Start out of the series (telemetry-hunt 7.14)', () => {
+    const trigger: TraceSpan = {
+      traceId: 'ab'.repeat(16),
+      spanId: '00000000000000aa',
+      spanName: 'order.placed',
+      startTime: NOW - 120_100,
+      endTime: NOW - 120_000,
+      attributes: { 'order.id': 'o-pre-start' },
+    };
+    seeded.store.insertSpans([trigger]);
+    const unanswered = (huntStartMs?: number): number => {
+      const lab = buildLabSnapshot(labDeps(huntStartMs === undefined ? {} : { huntStartMs }), NOW);
+      const card = lab.checks.find((c: any) => c.spanName === 'order.placed')!;
+      return card.series.reduce((sum: number, v: number | null) => sum + (v ?? 0), 0);
+    };
+    expect(unanswered(trigger.startTime + 1)).toBe(unanswered() - 1);
+    expect(unanswered(trigger.startTime)).toBe(unanswered());
+  });
   it('says spans are not arriving when the last one is older than 30 s', () => {
     const lab = buildLabSnapshot(labDeps({ lastSpanTime: () => NOW - 30_001 }), NOW);
     expect(lab.spanIndicator).toEqual({ receiving: false, lastSpanAt: NOW - 30_001 });

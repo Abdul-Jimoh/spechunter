@@ -190,6 +190,7 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting beyond t
 3. WHEN a Chart_Bucket holds no bound span, THE Hunt_Server SHALL give that bucket no value, and THE Lab SHALL draw a gap for that bucket
 4. THE Lab SHALL draw each check's threshold as a line on its chart, labelled with the threshold text
 5. FOR ALL generated span sets and Held_Checks, each Measurement_Series value SHALL equal the value computed by a direct reference implementation over the same spans (measurement model property)
+6. WHEN the Hunt_Server computes the Measurement_Series of a sequence check, THE Hunt_Server SHALL leave out every span that matches the trigger binding and has a startTime earlier than Hunt_Start, the Hunt_Server's clock reading at start-up, as the Hunt_Runner does under telemetry-hunt criterion 7.14
 
 ### Requirement 6: Record and Show Events
 

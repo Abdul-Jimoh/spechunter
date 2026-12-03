@@ -163,6 +163,27 @@ describe('sequence series', () => {
     expect(series[59]).toBeNull();
     expect(series[58]).toBe(1);
   });
+  // Its response may have been exported while the hunt server was down (telemetry-hunt 7.14).
+  it('does not count an unanswered trigger that started before Hunt_Start', () => {
+    const trigger = span('order.place', end(40) - 100);
+    const huntStartMs = trigger.startTime + 1;
+    expect(seriesFromSpans(sequence, [trigger], NOW, huntStartMs)[40]).toBeNull();
+  });
+  it('still counts an unanswered trigger that started at or after Hunt_Start', () => {
+    const trigger = span('order.place', end(40) - 100);
+    expect(seriesFromSpans(sequence, [trigger], NOW, trigger.startTime)[40]).toBe(1);
+  });
+  it('reads Hunt_Start through measurementSeries', () => {
+    const store = openHuntStore(':memory:');
+    try {
+      const trigger = span('order.place', end(40) - 100);
+      store.insertSpans([trigger]);
+      expect(measurementSeries(sequence, store, NOW, trigger.startTime + 1)[40]).toBeNull();
+      expect(measurementSeries(sequence, store, NOW)[40]).toBe(1);
+    } finally {
+      store.close();
+    }
+  });
 });
 
 describe('measurementSeries', () => {

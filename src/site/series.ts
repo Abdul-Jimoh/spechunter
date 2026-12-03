@@ -34,11 +34,15 @@ function lookBehindMs(check: CompiledCheck): number {
   return check.type === 'latency' ? 0 : toMilliseconds(check.timeWindow);
 }
 
-/** One store query per check, then the series is computed in memory. */
+/**
+ * One store query per check, then the series is computed in memory. `huntStartMs` is Hunt_Start: as in the
+ * evaluator (telemetry-hunt 7.14), a sequence trigger that started before it is not counted.
+ */
 export function measurementSeries(
   check: CompiledCheck,
   store: Pick<HuntStore, 'spansByEndTime'>,
   now: number,
+  huntStartMs = -Infinity,
 ): MeasurementSeries {
   const spans = store.spansByEndTime({
     from: now - CHART_WINDOW_MS - lookBehindMs(check),
@@ -46,13 +50,14 @@ export function measurementSeries(
     fromInclusive: true,
     toInclusive: true,
   });
-  return seriesFromSpans(check, spans, now);
+  return seriesFromSpans(check, spans, now, huntStartMs);
 }
 
 export function seriesFromSpans(
   check: CompiledCheck,
   spans: readonly TraceSpan[],
   now: number,
+  huntStartMs = -Infinity,
 ): MeasurementSeries {
   switch (check.type) {
     case 'latency':
@@ -60,7 +65,7 @@ export function seriesFromSpans(
     case 'error-rate':
       return errorRateSeries(check, spans, now);
     case 'sequence':
-      return sequenceSeries(check, spans, now);
+      return sequenceSeries(check, spans, now, huntStartMs);
   }
 }
 
@@ -89,10 +94,17 @@ function errorRateSeries(
   });
 }
 
-function sequenceSeries(check: SequenceCheck, spans: readonly TraceSpan[], now: number): MeasurementSeries {
+function sequenceSeries(
+  check: SequenceCheck,
+  spans: readonly TraceSpan[],
+  now: number,
+  huntStartMs: number,
+): MeasurementSeries {
   const windowMs = toMilliseconds(check.timeWindow);
-  const relevant = spans.filter(
-    (span) => matchesBinding(span, check.triggerEvent) || matchesBinding(span, check.responseEvent),
+  const relevant = spans.filter((span) =>
+    matchesBinding(span, check.triggerEvent)
+      ? span.startTime >= huntStartMs
+      : matchesBinding(span, check.responseEvent),
   );
   // The evaluator's own pairing decides which triggers went unanswered.
   const unanswered = new Set(evaluateSequence(check, relevant).evidence?.violatingSpans ?? []);
