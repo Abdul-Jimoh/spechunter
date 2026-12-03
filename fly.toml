@@ -13,8 +13,8 @@ kill_timeout = 25
 
 [env]
   # Unset: no GitHub or video link on the Site. Set them to https URLs to show the links.
-  # SPECHUNTER_SITE_GITHUB_URL = "https://github.com/..."
-  # SPECHUNTER_SITE_VIDEO_URL = "https://..."
+  SPECHUNTER_SITE_GITHUB_URL = "https://github.com/Abdul-Jimoh/spechunter"
+  SPECHUNTER_SITE_VIDEO_URL = "https://youtu.be/3uFXnbnwrAQ"
 
 [http_service]
   internal_port = 4318

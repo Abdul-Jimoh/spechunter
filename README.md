@@ -15,7 +15,7 @@ export SHOP_ADMIN_TOKEN="$(openssl rand -hex 32)" SPECHUNTER_API_TOKEN="$(openss
 SPECHUNTER_PUBLIC_DEMO=1 npm run demo     # then open http://127.0.0.1:4318/
 ```
 
-Demo video (2:41): VIDEO_URL
+Demo video (2:41): <https://youtu.be/3uFXnbnwrAQ>
 
 ![SpecHunter home page](docs/images/home.png)
 
