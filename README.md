@@ -192,12 +192,12 @@ no token. To point the MCP server at the hosted demo, follow the "Hosted hunt se
 Fly bills for the resources used, with no platform fee. From [Fly.io's pricing page](https://docs.fly.io/about/pricing),
 checked on 2026-12-03, with prices for its cheapest regions (`iad`, `ewr`); other regions cost a little more:
 
-- one `shared-cpu-1x` machine with 512 MB of RAM, running all the time: $3.69 per 30 days;
+- one `shared-cpu-2x` machine with 512 MB of RAM, running all the time: about $4.39 per 30 days;
 - one 1 GB volume: $0.15 per month, billed while it exists, even with the machine stopped;
 - outbound data: $0.02 per GB in North America and Europe; inbound data and the shared IPv4 address are free, and so
   is building the image on Fly's builder.
 
-That is about $3.84 a month plus outbound data. A personal organization on Fly's Free plan gets $5 of usage a month
+That is about $4.54 a month plus outbound data, a total the maintainer checked against the pricing page. A personal organization on Fly's Free plan gets $5 of usage a month
 once a card is added, which covers this setup at these prices. Fly can change its prices; check the pricing page
 before deploying.
 
