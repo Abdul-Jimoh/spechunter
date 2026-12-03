@@ -5,6 +5,7 @@
  * binding file, the hunt server's event sentences and computed figures are the Site's own data and are written
  * with `textContent`.
  */
+import { requirementRef } from '../render/fault-switch.js';
 import { setText, untrustedLabel } from '../render/text.js';
 import { formatMeasurement, latestValue, renderSeriesChart, thresholdLabel } from './chart.js';
 import {
@@ -142,9 +143,7 @@ export function stateSentence(check: LabCheck, from: CheckState): string {
 
 /** "Requirement 6.2 in the shop's spec". */
 export function whereLine(check: Pick<LabCheck, 'criterion' | 'specName'>): string {
-  const spec = check.specName === undefined ? undefined : check.specName === 'demo-shop' ? "the shop's spec" : `the ${check.specName} spec`;
-  if (check.criterion === undefined) return spec === undefined ? '' : `In ${spec}`;
-  return spec === undefined ? `Requirement ${check.criterion}` : `Requirement ${check.criterion} in ${spec}`;
+  return requirementRef(check.specName, check.criterion);
 }
 
 const BADGE: Record<CheckState, string> = {

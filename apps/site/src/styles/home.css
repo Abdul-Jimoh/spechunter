@@ -472,9 +472,15 @@
   gap: 16px;
 }
 .home-break .fault-switches__status,
-.home-break .fault-switch__meta,
 .home-break .fault-switch__state {
   color: var(--line-7);
+}
+.home-break .fault-switch__meta {
+  color: var(--panel-2);
+}
+/* --muted-3 on --dark passes AA for small text. */
+.home-break .fault-switch__ref {
+  color: var(--muted-3);
 }
 .home-break .fault-switch__button {
   min-height: 80px;

@@ -81,7 +81,7 @@ export interface FaultSwitchOptions {
    * status line stays in `container`, and each placed switch is hidden until the first state arrives.
    */
   place?: (name: FaultName, row: HTMLElement) => void;
-  /** False leaves out the "Breaks ..." line under each switch; default true. */
+  /** False leaves out the "Breaks ..." line and the requirement reference under each switch; default true. */
   showMeta?: boolean;
 }
 
@@ -92,8 +92,6 @@ export interface FaultLabel {
 }
 
 export interface FaultSwitches {
-  /** Shapes keyed by `<spec> <criterion>`, from the Lab_Snapshot's Held_Checks. */
-  setShapes(shapes: ReadonlyMap<string, FaultShape>): void;
   /** Switch labels and requirement titles by Fault_Name, from the Lab_Snapshot; a switch without one shows its name. */
   setLabels(labels: ReadonlyMap<string, FaultLabel>): void;
   /** Resolves when every request in flight has been handled. */
@@ -110,13 +108,19 @@ export function faultLabels(snapshot: { checks: readonly { title: string; fault?
   return labels;
 }
 
-export const shapeKey = (spec: string, criterion: string): string => `${spec} ${criterion}`;
+/** Where a requirement lives, in words: "Requirement 6.2 in the shop's spec". */
+export function requirementRef(spec: string | undefined, criterion: string | undefined): string {
+  const where = spec === undefined ? undefined : spec === 'demo-shop' ? "the shop's spec" : `the ${spec} spec`;
+  if (criterion === undefined) return where === undefined ? '' : `In ${where}`;
+  return where === undefined ? `Requirement ${criterion}` : `Requirement ${criterion} in ${where}`;
+}
 
 interface SwitchParts {
   row: HTMLElement;
   button: HTMLButtonElement;
   label: HTMLElement;
   meta: HTMLElement;
+  ref: HTMLElement;
   state: HTMLElement;
   error: HTMLElement;
 }
@@ -141,14 +145,17 @@ function buildSwitch(doc: Document, name: FaultName): SwitchParts {
   track.append(el(doc, 'span', 'fault-switch__knob'));
   button.append(label, track);
   const meta = el(doc, 'p', 'fault-switch__meta');
+  const ref = el(doc, 'p', 'fault-switch__ref');
+  meta.hidden = true;
+  ref.hidden = true;
   const state = el(doc, 'p', 'fault-switch__state');
   const error = el(doc, 'p', 'fault-switch__error');
   error.hidden = true;
-  const ids = ['meta', 'state', 'error'].map((part) => `fault-${name}-${part}`);
-  [meta.id, state.id, error.id] = ids as [string, string, string];
+  const ids = ['meta', 'ref', 'state', 'error'].map((part) => `fault-${name}-${part}`);
+  [meta.id, ref.id, state.id, error.id] = ids as [string, string, string, string];
   button.setAttribute('aria-describedby', ids.join(' '));
-  row.append(button, meta, state, error);
-  return { row, button, label, meta, state, error };
+  row.append(button, meta, ref, state, error);
+  return { row, button, label, meta, ref, state, error };
 }
 
 function failureMessage(status: number | undefined, retry: number | undefined): string {
@@ -174,7 +181,6 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
   const reported = new Map<FaultName, { view: FaultView; at: number }>();
   const busy = new Set<FaultName>();
   const inFlight = new Set<Promise<void>>();
-  let shapes: ReadonlyMap<string, FaultShape> = new Map();
   let labels: ReadonlyMap<string, FaultLabel> = new Map();
   const names = options.names ?? FAULT_NAMES;
   const showMeta = options.showMeta ?? true;
@@ -214,15 +220,14 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
     if (last === undefined) return;
     const { view, at } = last;
     if (!busy.has(name)) showChecked(name, view.enabled);
-    const shape = view.spec !== undefined && view.criterion !== undefined ? shapes.get(shapeKey(view.spec, view.criterion)) : undefined;
-    const where = view.criterion === undefined ? undefined : `${view.spec === undefined ? '' : `${view.spec} `}${view.criterion}`;
+    // The plain title comes first; the spec reference follows once, on its own muted line.
     const title = labels.get(name)?.title;
-    const breaks = [
-      title !== undefined ? `Breaks ${title}${where === undefined ? '' : ` (${where})`}` : where === undefined ? undefined : `Breaks ${where}`,
-      shape === undefined ? undefined : shapeText(shape),
-    ].filter((s): s is string => s !== undefined);
-    p.meta.textContent = showMeta ? breaks.join(' · ') : '';
-    p.meta.hidden = !showMeta || breaks.length === 0;
+    const breaks = showMeta && title !== undefined ? `Breaks ${title}` : '';
+    const ref = showMeta ? requirementRef(view.spec, view.criterion) : '';
+    if (p.meta.textContent !== breaks) p.meta.textContent = breaks;
+    p.meta.hidden = breaks === '';
+    if (p.ref.textContent !== ref) p.ref.textContent = ref;
+    p.ref.hidden = ref === '';
     if (busy.has(name)) {
       p.state.textContent = p.button.getAttribute('aria-checked') === 'true' ? 'Turning on…' : 'Turning off…';
     } else if (view.enabled) {
@@ -343,10 +348,6 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
   const countdown = setInterval(renderAll, 1000);
 
   return {
-    setShapes(next) {
-      shapes = next;
-      renderAll();
-    },
     setLabels(next) {
       labels = next;
       renderAll();

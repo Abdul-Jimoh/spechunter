@@ -315,6 +315,11 @@ describe('The Lab page', () => {
     expect(switches.map((s) => s.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
     expect(switches.every((s) => s.tagName === 'BUTTON')).toBe(true);
     expect(card('c-errors').querySelector('.fault-switch__meta')!.hasAttribute('hidden')).toBe(true);
+    // The card names its requirement once; the switch inside it does not repeat the reference or a spec id.
+    for (const id of ['c-latency', 'c-errors', 'c-email']) {
+      expect(card(id).textContent!.match(/Requirement 6\.\d/g) ?? []).toHaveLength(1);
+      expect(card(id).querySelector('.fault-switch')!.textContent).not.toMatch(/Requirement|demo-shop 6\./);
+    }
   });
 
   it('shows each state badge with its note, and the autopsy button on a broken card', () => {

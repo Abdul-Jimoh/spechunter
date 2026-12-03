@@ -6,7 +6,6 @@ import type { SiteFacts } from '../facts/types.js';
 import { LAB_PATH, parseLabSnapshot, violationIdSegment, type CheckShape, type LabSnapshot } from '../lab/snapshot.js';
 import {
   FAULT_NAMES,
-  shapeKey,
   faultLabels,
   startFaultSwitches,
   type FaultName,
@@ -83,7 +82,8 @@ export function renderWaits(doc: Document, snapshot: LabSnapshot | undefined): H
     item.dataset.fault = name;
     const figure = snapshot?.timeToOpen.find((t) => t.faultName === name);
     const check = figure === undefined || snapshot === undefined ? undefined : checkFor(snapshot, figure.spec, figure.criterion);
-    item.append(el(doc, 'span', 'judges-waits__name', name));
+    const title = snapshot?.checks.find((c) => c.fault?.name === name)?.title;
+    item.append(el(doc, 'span', 'judges-waits__name', title ?? name));
     if (figure !== undefined && figure.sampleCount > 0 && figure.medianMs !== undefined) {
       const samples = `${figure.sampleCount} ${figure.sampleCount === 1 ? 'sample' : 'samples'}`;
       item.append(
@@ -291,14 +291,7 @@ export function startJudges(doc: Document, options: JudgesOptions): JudgesHandle
       waitsKey = key;
       waitsSlot.replaceChildren(renderWaits(doc, snapshot));
     }
-    if (switches !== undefined) {
-      const shapes = new Map<string, CheckShape>();
-      for (const c of snapshot.checks) {
-        if (c.specName !== undefined && c.criterion !== undefined) shapes.set(shapeKey(c.specName, c.criterion), c.shape);
-      }
-      switches.setShapes(shapes);
-      switches.setLabels(faultLabels(snapshot));
-    }
+    switches?.setLabels(faultLabels(snapshot));
     findVisitorViolation(snapshot);
   }
 

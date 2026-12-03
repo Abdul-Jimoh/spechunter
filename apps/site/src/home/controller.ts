@@ -9,7 +9,7 @@ import type { SiteFacts } from '../facts/types.js';
 import { renderSeriesChart } from '../lab/chart.js';
 import { DOCS_WATCHABLE, stateBadge } from '../lab/render.js';
 import { LAB_PATH, parseLabSnapshot, violationIdSegment, type LabCheck, type LabSnapshot } from '../lab/snapshot.js';
-import { faultLabels, shapeKey, shapeText, startFaultSwitches, type FaultShape, type FaultSwitches } from '../render/fault-switch.js';
+import { faultLabels, shapeText, startFaultSwitches, type FaultSwitches } from '../render/fault-switch.js';
 import { telemetryText, untrustedLabel } from '../render/text.js';
 import type { SiteConfig } from '../shell/config.js';
 import { announce } from '../shell/live.js';
@@ -651,14 +651,7 @@ export function startHome(doc: Document, options: HomeOptions): HomeHandle {
   function accept(snapshot: LabSnapshot): void {
     render(snapshot);
     setSpanIndicator(doc, snapshot.spanIndicator.receiving);
-    if (switches !== undefined) {
-      const shapes = new Map<string, FaultShape>();
-      for (const c of snapshot.checks) {
-        if (c.specName !== undefined && c.criterion !== undefined) shapes.set(shapeKey(c.specName, c.criterion), c.shape);
-      }
-      switches.setShapes(shapes);
-      switches.setLabels(faultLabels(snapshot));
-    }
+    switches?.setLabels(faultLabels(snapshot));
   }
 
   let inFlight: Promise<void> | undefined;

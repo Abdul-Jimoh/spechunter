@@ -3,7 +3,6 @@ import { shellHtml } from '../build/shell.js';
 import {
   FAULT_POLL_MS,
   FAULTS_PATH,
-  shapeKey,
   startFaultSwitches,
   type FaultSwitches,
 } from '../src/render/fault-switch.js';
@@ -76,7 +75,7 @@ afterEach(() => {
 });
 
 describe('fault switches', () => {
-  it('renders one role="switch" button per Fault_Name with aria-checked and the name, criterion and shape', async () => {
+  it('renders one role="switch" button per Fault_Name with aria-checked, the plain title and the spec reference', async () => {
     shop['slow-db'] = true;
     await start();
     const switches = document.querySelectorAll('[role="switch"]');
@@ -85,13 +84,33 @@ describe('fault switches', () => {
     expect(button('slow-db').textContent).toContain('slow-db');
     expect(button('slow-db').getAttribute('aria-checked')).toBe('true');
     expect(button('payment-failure').getAttribute('aria-checked')).toBe('false');
-    handle!.setShapes(new Map([[shapeKey('demo-shop', '6.2'), 'error-rate']]));
-    expect(row('payment-failure').querySelector('.fault-switch__meta')!.textContent).toBe('Breaks demo-shop 6.2 · error rate');
+    // Before the titles arrive only the reference shows; no spec id stands in for the plain name.
+    expect(row('payment-failure').querySelector<HTMLElement>('.fault-switch__meta')!.hidden).toBe(true);
+    expect(row('payment-failure').querySelector('.fault-switch__ref')!.textContent).toBe("Requirement 6.2 in the shop's spec");
+    handle!.setLabels(new Map([['payment-failure', { switchLabel: 'Make payments fail', title: 'Card payments' }]]));
+    expect(row('payment-failure').querySelector('.fault-switch__meta')!.textContent).toBe('Breaks Card payments');
     expect(row('slow-db').querySelector('.fault-switch__state')!.textContent).toBe('On · turns off on its own in 2 min 00 s');
     await vi.advanceTimersByTimeAsync(1000);
     expect(row('slow-db').querySelector('.fault-switch__state')!.textContent).toMatch(/1 min 5[89] s/);
   });
 
+  it('keeps spec ids out of the main text and names the requirement at most once per switch', async () => {
+    await start();
+    handle!.setLabels(
+      new Map([
+        ['slow-db', { switchLabel: 'Slow down the database', title: 'Product page speed' }],
+        ['payment-failure', { switchLabel: 'Make payments fail', title: 'Card payments' }],
+        ['skip-email', { switchLabel: 'Stop sending emails', title: 'Order confirmation email' }],
+      ]),
+    );
+    const metas = ['slow-db', 'payment-failure', 'skip-email'].map((n) => row(n).querySelector('.fault-switch__meta')!.textContent);
+    expect(metas).toEqual(['Breaks Product page speed', 'Breaks Card payments', 'Breaks Order confirmation email']);
+    for (const name of ['slow-db', 'payment-failure', 'skip-email']) {
+      const main = [...row(name).querySelectorAll('button, p:not(.fault-switch__ref)')].map((e) => e.textContent ?? '');
+      for (const line of main) expect(line).not.toMatch(/demo-shop 6\.|error rate|latency|sequence/);
+      expect(row(name).textContent!.match(/Requirement 6\.\d/g)).toHaveLength(1);
+    }
+  });
   it('sends one POST and announces the result when a switch is pressed', async () => {
     await start();
     button('payment-failure').click();

@@ -356,6 +356,7 @@ a:hover {
   opacity: 0.6;
 }
 .fault-switch__meta,
+.fault-switch__ref,
 .fault-switch__state,
 .fault-switch__error {
   margin: 0;
@@ -363,8 +364,13 @@ a:hover {
   font-size: 14px;
   color: var(--muted);
 }
+/* The plain name of what the switch breaks leads; the spec reference under it is a small muted line. */
 .fault-switch__meta {
-  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.fault-switch__ref {
   font-size: 13px;
 }
 .fault-switch__error {
@@ -372,6 +378,7 @@ a:hover {
   font-weight: 500;
 }
 .fault-switch__meta[hidden],
+.fault-switch__ref[hidden],
 .fault-switch__error[hidden] {
   display: none;
 }

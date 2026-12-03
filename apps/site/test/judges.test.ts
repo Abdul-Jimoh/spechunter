@@ -83,7 +83,11 @@ function lab(): unknown {
     takenAt: Date.now(),
     specs: ['demo-shop'],
     counts: { requirements: 3, checks: 3, alive: 3, violated: 0, waiting: 0, unobservable: 0, unbound: 0, parseErrors: 0, compileErrors: 0 },
-    checks: [labCheck('6.1', 'latency'), paymentCheck, labCheck('6.3', 'sequence')],
+    checks: [
+      labCheck('6.1', 'latency', { title: 'Product page speed', fault: { name: 'slow-db', switchLabel: 'Slow down the database' } }),
+      paymentCheck,
+      labCheck('6.3', 'sequence', { title: 'Order confirmation email', fault: { name: 'skip-email', switchLabel: 'Stop sending emails' } }),
+    ],
     events: [],
     spanIndicator: { receiving: true, lastSpanAt: Date.now() },
     timeToOpen,
@@ -116,7 +120,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   mount();
   shop = { 'slow-db': false, 'payment-failure': false, 'skip-email': false };
-  paymentCheck = labCheck('6.2', 'error-rate');
+  paymentCheck = labCheck('6.2', 'error-rate', { title: 'Card payments', fault: { name: 'payment-failure', switchLabel: 'Make payments fail' } });
   timeToOpen = [ttoEmpty('slow-db', '6.1'), ttoEmpty('payment-failure', '6.2'), ttoEmpty('skip-email', '6.3')];
   fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
     if (path === LAB_PATH) return json(lab());
@@ -161,15 +165,16 @@ describe('For judges page', () => {
     expect(first.querySelectorAll('[role="switch"]')).toHaveLength(3);
     expect(first.textContent).toContain(DIRECT_FAULTS_NOTE);
     expect(main().textContent).not.toContain(SWITCHES_OFF_STATEMENT);
-    expect(first.querySelector('[data-fault="payment-failure"] .fault-switch__meta')!.textContent).toBe(
-      'Breaks demo-shop 6.2 · error rate',
-    );
+    const payment = first.querySelector('[data-fault="payment-failure"]')!;
+    expect(payment.querySelector('.fault-switch__meta')!.textContent).toBe('Breaks Card payments');
+    expect(payment.querySelector('.fault-switch__ref')!.textContent).toBe("Requirement 6.2 in the shop's spec");
+    expect(payment.textContent).not.toContain('demo-shop 6.');
   });
 
   it('shows no Time_To_Open figure without samples and describes the wait instead', async () => {
     timeToOpen[1] = { ...ttoEmpty('payment-failure', '6.2'), sampleCount: 7, medianMs: 15_234, newestSampleCount: 7, newestMedianMs: 15_234 };
     await start({ publicDemo: false });
-    expect(wait('payment-failure').textContent).toBe('payment-failuremedian 15.2 s to redover 7 samples on this server');
+    expect(wait('payment-failure').textContent).toBe('Card paymentsmedian 15.2 s to redover 7 samples on this server');
     for (const name of ['slow-db', 'skip-email']) {
       expect(wait(name).querySelector('.judges-waits__figure')).toBeNull();
       expect(wait(name).textContent).not.toMatch(/\d+(\.\d+)? s\b/);
