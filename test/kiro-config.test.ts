@@ -221,10 +221,11 @@ describe('MCP_Config', () => {
     expect(server.args).toEqual(['dist/mcp/main.js']);
   });
 
-  it('passes the two variables as ${...} references and holds no token value', () => {
+  it('passes the two secrets as ${...} references, the repo dir as ".", and holds no token value', () => {
     expect(mcpConfig.mcpServers['spechunter']!.env).toEqual({
       SPECHUNTER_URL: '${SPECHUNTER_URL}',
       SPECHUNTER_API_TOKEN: '${SPECHUNTER_API_TOKEN}',
+      SPECHUNTER_REPO_DIR: '.',
     });
     // Every string in the file is a key, a fixed value or a ${...} reference; nothing else could be a secret.
     const strings = [...mcpConfigText.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((match) => match[1]);
@@ -240,6 +241,8 @@ describe('MCP_Config', () => {
       'SPECHUNTER_API_TOKEN',
       '${SPECHUNTER_URL}',
       '${SPECHUNTER_API_TOKEN}',
+      'SPECHUNTER_REPO_DIR',
+      '.',
       'autoApprove',
       ...READ_TOOLS,
     ]);

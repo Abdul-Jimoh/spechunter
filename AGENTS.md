@@ -81,7 +81,7 @@ Ctrl-C stops all three processes. `demo/shop/README.md` covers the shop, its swi
 | Live demo at https://spechunter.fly.dev | `curl -fsS https://spechunter.fly.dev/site-api/v1/config` | `{"publicDemo":true}` |
 | The hook runs `npm run checks -- <path>` then `npm run test:spec` on a save by the Kiro agent | `test/kiro-config.test.ts` ("Recompile_Hook file", "Recompile_Hook command") | passes in `npm test` |
 | A save by hand in the editor does not fire the hook | checked by hand with Kiro 1.5.49 on 2026-11-30, recorded in the README; no automated test | none |
-| `mcp.json` registers one `spechunter` server on `node dist/mcp/main.js`, holds only `${...}` references, auto-approves the four read tools and not `write_bugfix_spec` | `test/kiro-config.test.ts` ("MCP_Config") | passes in `npm test` |
+| `mcp.json` registers one `spechunter` server on `node dist/mcp/main.js`, holds its secrets only as `${...}` references (and `SPECHUNTER_REPO_DIR` as `.`), auto-approves the four read tools and not `write_bugfix_spec` | `test/kiro-config.test.ts` ("MCP_Config") | passes in `npm test` |
 | The MCP server has five tools: `list_checks`, `list_violations`, `get_violation`, `get_trace`, `write_bugfix_spec` | `test/mcp/tools.test.ts` ("lists the five tools ..."), `test/mcp/main.e2e.test.ts` | passes |
 | An unset or unexpanded token makes every tool answer with an error naming "Mcp Approved Env Vars" | `test/mcp/tools.test.ts` (14.6), `test/mcp/main.e2e.test.ts` | passes |
 | `write_bugfix_spec` writes `bugfix.md` and `.config.kiro` and never into SpecHunter's own `.kiro/specs` | `test/mcp/tools.test.ts` ("refuses SpecHunter's own root ..."), `test/bugfix/write-files.test.ts`, `demo/shop/e2e/bugfix.e2e.test.ts` | passes |

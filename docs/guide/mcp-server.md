@@ -10,8 +10,8 @@ runs on stdio and reads a running hunt server through the Hunt API.
 3. Set `SPECHUNTER_URL` and `SPECHUNTER_API_TOKEN` in the environment Kiro starts from.
 4. Add both names to the Kiro setting "Mcp Approved Env Vars".
 
-`.kiro/settings/mcp.json` registers the server as `spechunter`. It holds only the references `${SPECHUNTER_URL}` and
-`${SPECHUNTER_API_TOKEN}`, so no token is committed. Kiro expands a reference only for an approved variable. An
+`.kiro/settings/mcp.json` registers the server as `spechunter`. It holds the secrets only as the references
+`${SPECHUNTER_URL}` and `${SPECHUNTER_API_TOKEN}`, so no token is committed, and sets `SPECHUNTER_REPO_DIR` to `.`. Kiro expands a reference only for an approved variable. An
 unapproved one reaches the server as literal `${...}` text, and every tool call answers with an error that says so.
 
 ## Tools
@@ -25,8 +25,8 @@ unapproved one reaches the server as literal `${...}` text, and every tool call 
 | `write_bugfix_spec` | `violationId`, `overwrite` | Kiro asks first |
 
 `write_bugfix_spec` writes `bugfix.md` and `.config.kiro` under `SPECHUNTER_BUGFIX_DIR` (default `var/bugfix-specs`).
-It never writes into SpecHunter's own `.kiro/specs`. Set `SPECHUNTER_REPO_DIR` to the checkout of the monitored code
-to fill the spec's Suspected Area.
+It never writes into SpecHunter's own `.kiro/specs`. `SPECHUNTER_REPO_DIR` is the checkout of the monitored code
+searched to fill the spec's Suspected Area; `mcp.json` sets it to `.`, the server's working directory.
 
 ## From the command line
 
