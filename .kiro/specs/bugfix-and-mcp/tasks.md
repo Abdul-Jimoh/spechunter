@@ -178,7 +178,7 @@ Every task or sub-task that produces tested work ends with one focused local com
 
   - [x] 7.3 Check whether a hand save fires the hook (manual, STOP for the human)
     - STOP. The executing agent does not perform, simulate or skip this check, and does not mark this task done itself. It sends the human these steps and waits for the reply:
-      1. Open this repository (`/Users/abdulqadir/Developer/spechunter`) in Kiro and note the Kiro version (Help, About).
+      1. Open this repository in Kiro and note the Kiro version (Help, About).
       2. Open `.kiro/specs/demo-shop/requirements.md` in the editor, add one trailing space to any line, and save with Cmd-S.
       3. Look for the Recompile_Hook run: a hook notification or the hook output showing the Checks_CLI compile summary for `demo-shop`, followed by the `npm run test:spec` result.
       4. Remove the space and save again, so the file is unchanged.

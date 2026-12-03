@@ -1,30 +1,96 @@
 # SpecHunter
 
-SpecHunter checks, in production, the requirements a team wrote in Kiro specs. This README is a placeholder; a full
-one comes later.
+**Your Kiro specs, still watching production.** SpecHunter turns the requirements a team wrote in Kiro specs into
+live checks on the OpenTelemetry traces their app already sends. When production breaks one, it keeps the evidence
+and hands Kiro a bugfix spec.
 
-Live demo, no login: <https://spechunter.fly.dev>
+**Try it, no login:** <https://spechunter.fly.dev/judges>. Flip "Make payments fail", watch Card payments go from
+Healthy to Broken in a few seconds, then open the autopsy. The switch turns itself off after two minutes.
+
+**Run it locally (Node.js 22.13+):**
+
+```sh
+npm ci
+export SHOP_ADMIN_TOKEN="$(openssl rand -hex 32)" SPECHUNTER_API_TOKEN="$(openssl rand -hex 32)"
+SPECHUNTER_PUBLIC_DEMO=1 npm run demo     # then open http://127.0.0.1:4318/
+```
+
+Demo video (2:41): VIDEO_URL
 
 ![SpecHunter home page](docs/images/home.png)
 
-The Home page.
+## The problem
+
+In NeuBird AI's 2026 survey of about 1,000 SRE and DevOps engineers, roughly 4 in 10 production incidents were found
+by customers before the engineering team knew
+([source](https://neubird.ai/resources/state-of-production-reliability-and-ai-adoption); a vendor survey).
+
+Teams that build with Kiro already write down what "working" means, as EARS requirements in `.kiro/specs`:
+"THE payment gateway SHALL keep the failure rate of payment gateway calls below 5% over any 30-second window". Kiro
+turns those into code and tests before release. After release, nothing checks them against production.
+
+## Why this approach
+
+The requirements already state the promise, and OpenTelemetry traces already record what production did. SpecHunter
+connects the two, so there is no second set of alert rules to write and keep in sync with the spec. It is for teams
+who write Kiro specs and run services instrumented with OpenTelemetry.
+
+## What it does
 
 ![The Lab with the Card payments check broken](docs/images/lab.png)
 
-The Lab, a few seconds after the "Make payments fail" switch went on: Card payments is broken.
+1. **Compiles the spec.** It parses every EARS requirement in `.kiro/specs/**/requirements.md` and turns each one it
+   can observe into one of three checks: a latency limit, an error-rate ceiling, or "event B must follow event A
+   within T". A small bindings file maps the spec's words ("the payment gateway") to span names (`payment.charge`).
+2. **Watches traces.** The app sends OTLP/HTTP to the hunt server (one environment variable,
+   `OTEL_EXPORTER_OTLP_ENDPOINT`), which evaluates every check over sliding windows.
+3. **Shows every requirement.** The Lab lists each watched requirement as Healthy, Breaking, Broken or Recovering.
+   Requirements it cannot observe are listed with the reason, not hidden.
+4. **Keeps an autopsy.** Each violation stores its measurement, the evidence traces with the failing span in each,
+   and a Suspected Area: the places in the code that name that span.
+5. **Hands the bug back to Kiro.** A bugfix spec (`bugfix.md` with Evidence and Suspected Area) is written from the
+   violation, from the site, from `npm run bugfix -- <id>`, or from inside Kiro through the MCP tool
+   `write_bugfix_spec`. Kiro opens it as a bugfix spec and carries it into design and tasks.
 
 ![Autopsy page of violation 3, demo-shop criterion 6.2](docs/images/autopsy.png)
 
-The Autopsy of the violation that switch opened, with its evidence traces and the Kiro bugfix spec download.
+The demo shop is a real instrumented app (product page, checkout, card payments, confirmation email) with a catalog
+of 50 products from Open Prices, live traffic, and three fault switches. Its own Kiro spec is what SpecHunter hunts.
+
+## How it was built with Kiro
+
+- **Specs:** five Kiro specs, one per phase (`ears-compiler`, `telemetry-hunt`, `demo-shop`, `bugfix-and-mcp`,
+  `interface`), with 651 EARS acceptance criteria and 295 tasks in total. SpecHunter compiles its own demo-shop spec,
+  so the specs are both the plan and the input.
+- **Hooks:** `.kiro/hooks/recompile-on-save.json` recompiles the checks and runs the spec tests whenever the agent
+  saves a `requirements.md`, so a requirement that stops compiling is caught as it is written.
+- **Steering:** `product.md`, `tech.md` and `structure.md` hold what is built, the stack and commands, and the
+  layout; `docs-refresh.md` (manual inclusion) brings the public docs back in line with the code.
+- **MCP:** `.kiro/settings/mcp.json` registers SpecHunter's own MCP server with five tools, so Kiro can list checks
+  and violations, read traces, and write a bugfix spec without leaving the chat.
+- **Property-based tests:** 54 property-test files (fast-check) cover the parser, compiler, evaluator windows and
+  violations, the bugfix writer's determinism, the API and the site, for example that every check fires on traces that
+  break it and stays quiet on traces that do not.
+
+## Results
+
+- `npm test`: 147 test files, 1,507 tests, all passing (four type-checks run first).
+- Time from switching a fault on to the requirement opening as violated, three end-to-end runs
+  (`npm run test:e2e:demo`): payment failures 13 to 16 s, slow database 13 to 15 s, skipped confirmation email 41 to
+  45 s. The email check is slower because a missing event can only be called missing once its deadline has passed.
+- Limits: only 3 of the demo shop's 79 requirements can be checked from traces (the other 76 are listed with the
+  reason); three check shapes; a single server with SQLite; someone has to write the bindings file.
+
+## More
 
 ![For judges page](docs/images/judges.png)
-
-The For judges page, with the fault switches and the three steps to try.
 
 - What it does and what is built so far: [`.kiro/steering/product.md`](.kiro/steering/product.md)
 - Stack, commands and environment variables: [`.kiro/steering/tech.md`](.kiro/steering/tech.md)
 - Repository layout: [`.kiro/steering/structure.md`](.kiro/steering/structure.md)
+- Every claim mapped to its file, test or command: [`AGENTS.md`](AGENTS.md)
 - Running the demo shop and toggling its faults: [`demo/shop/README.md`](demo/shop/README.md)
+- The guide (quickstart, bindings file, sending traces, security model): [`docs/guide/`](docs/guide/)
 
 ## Kiro automation
 
