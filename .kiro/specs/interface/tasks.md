@@ -247,7 +247,7 @@ The four security property tests (Properties 1 to 4) and the unit tests of the S
   - Commit: "Hosting: README Deploy section"
   - _Requirements: 26.15_
 
-- [-] 18. Checkpoint - hosting ready for the human
+- [x] 18. Checkpoint - hosting ready for the human
   - Run `npm test`; all tests pass
   - STOP. Give the human the exact `fly` commands from the README Deploy section, the list of Fly_Secrets to generate and set, and a one-line note of what each step does and costs. Do not run any `fly` command
   - Ask the human whether to push to the private `origin` as a backup (no cost). Push only on a yes
