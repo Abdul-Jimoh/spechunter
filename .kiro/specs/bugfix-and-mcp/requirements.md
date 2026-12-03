@@ -275,10 +275,13 @@ Note on the fixture test: the comparison test of 10.5 is the last Bugfix_Writer 
 3. WHERE a Repo_Dir is set, WHEN the search finds no file, THE Bugfix_Writer SHALL state that the suspected area is unknown because no file under the Repo_Dir names any of the Search_Terms
 4. WHERE no Repo_Dir is set, THE Bugfix_Writer SHALL state that the suspected area is unknown because no source directory was configured
 5. WHEN the Area_Search runs, THE Area_Search SHALL skip `node_modules`, `dist`, `.git` and `var` folders, skip files larger than 1 MiB and binary files, follow no symbolic link out of the Repo_Dir, and stop after 20 files
-6. THE Area_Search SHALL list files in path order, so that the same Repo_Dir contents give the same list
+6. THE Area_Search SHALL skip every file or folder named `.claude` or `CLAUDE.md` or whose name starts with `.env`, and SHALL list files so that the same Repo_Dir contents give the same list: in a git checkout, only the files git tracks, those under a folder named `src` first and then the rest, each group in path order; outside a git checkout, every file the directory walk reaches, in path order
 7. WHEN a span binding of the violated check has a Route_Binding, THE Bugfix_Writer SHALL list the Route_Binding and its Route_Segment, when the Route_Binding has one, in the Suspected Area section beside the bound span names
 8. WHEN the Area_Search searches a file, THE Area_Search SHALL match each Search_Term as a literal, case-sensitive string, so that the characters `:`, `{`, `*` and `/` in a Route_Binding match only themselves
 9. IF the `http.route` attribute filter of a span binding has the empty string as its value, THEN THE Bugfix_Writer SHALL treat the binding as having no route filter, so that its Route_Binding is the path of a `<HTTP method> <path>` bound span name when the span name has that form
+
+
+Note on criterion 6: this criterion was reworded to match the Area_Search as built. It used to say only that files are listed in path order. In a git checkout the search now reads only the files git tracks, so git-ignored files are never read, and lists files under a `src` folder first, because the 20-file cap would otherwise fill up with specs and tests. The private names `.claude`, `CLAUDE.md` and `.env*` are skipped even when git tracks them. Outside a git checkout the directory walk of criterion 5 is used, in path order.
 
 ### Requirement 13: Run the Bugfix Writer
 
