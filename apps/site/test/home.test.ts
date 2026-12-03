@@ -321,6 +321,16 @@ describe('Home page', () => {
   });
 });
 
+describe('Home exporter setting', () => {
+  it('keeps the setting on one line from 768px up and lets it wrap below', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/styles/home.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const wide = /(?:^|\})\s*\.home-step__code--env\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(wide).toMatch(/white-space\s*:\s*nowrap/);
+    expect(wide).toMatch(/overflow-x\s*:\s*auto/);
+    const narrow = /@media\s*\(max-width:\s*767px\)\s*\{\s*\.home-step__code--env\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(narrow).toMatch(/white-space\s*:\s*normal/);
+  });
+});
 describe('Home hero spacing', () => {
   // The human's review decision, which wins over the design reference's 150px: both hero buttons stay on the first
   // screen, without scrolling, at 1440x900 and 1280x720. Measured with the top padding at 40px.

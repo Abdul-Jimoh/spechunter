@@ -255,6 +255,7 @@
   border: 1px solid var(--line);
 }
 .home-step__panel--dark {
+  container-type: inline-size;
   padding: 28px;
   background: var(--dark);
   color: var(--panel-2);
@@ -284,6 +285,30 @@
   line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* One line from 768 px up. The 47-character line is about 33.6 em wide, so 2.9cqi fits the card; below 13 px the
+   box scrolls inside itself instead. */
+.home-step__code--env {
+  font-size: clamp(13px, 2.9cqi, 17px);
+  white-space: nowrap;
+  overflow-wrap: normal;
+  overflow-x: auto;
+}
+/* Chrome breaks at <wbr> even under nowrap; removing it from layout takes the break point away. */
+.home-step__code--env wbr {
+  display: none;
+}
+@media (max-width: 767px) {
+  .home-step__code--env {
+    /* "OTEL_EXPORTER_OTLP_ENDPOINT=" is about 16.8 em, so 5.8cqi keeps it whole and the line breaks at "=" and "//". */
+    font-size: clamp(12px, 5.8cqi, 17px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    overflow-x: visible;
+  }
+  .home-step__code--env wbr {
+    display: inline;
+  }
 }
 .home-step__wait {
   margin: 0;

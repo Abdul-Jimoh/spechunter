@@ -282,7 +282,12 @@ export function renderCheckPanel(doc: Document, panel: HTMLElement, snapshot: La
 
 /** Step three's panel: the exporter setting with a Copy button, and the ingest token note. */
 function renderExporterPanel(doc: Document, panel: HTMLElement, clipboard: Pick<Clipboard, 'writeText'> | undefined): void {
-  const env = el(doc, 'pre', 'home-step__code', EXPORTER_SETTING);
+  const env = el(doc, 'pre', 'home-step__code home-step__code--env');
+  // <wbr> after "=" and "//" gives a narrow screen those break points without changing the copied text.
+  for (const [i, part] of EXPORTER_SETTING.split(/(?<==|\/\/)/).entries()) {
+    if (i > 0) env.append(doc.createElement('wbr'));
+    env.append(part);
+  }
   env.tabIndex = 0;
   env.setAttribute('aria-label', 'Exporter setting that sends traces to your SpecHunter server');
   const copy = el(doc, 'button', 'btn btn--light home-step__copy-button', 'Copy');
