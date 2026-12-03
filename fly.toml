@@ -1,8 +1,8 @@
 # The hosted demo on one always-on Fly machine. Edit the two placeholders before the first deploy.
 # The tokens are Fly secrets (fly secrets set), never entries here.
 
-app = "REPLACE-WITH-APP-NAME"
-primary_region = "REPLACE-WITH-REGION"
+app = "spechunter"
+primary_region = "iad"
 
 # The launcher stops traffic, shop and hunt server in turn with up to 6 s each.
 kill_signal = "SIGTERM"
