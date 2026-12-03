@@ -120,7 +120,8 @@ export function createRunner(options: RunnerOptions): HuntRunner {
     try {
       const retention = effectiveRetentionMs(retentionMs, settleMs, lookbackMs, checks);
       const counts = store.prune(now(), retention);
-      log.info(`pruned ${counts.spans} spans and ${counts.results} check results`);
+      const vacuum = counts.vacuum === 'full' ? '; switched the file to incremental auto-vacuum' : '';
+      log.info(`pruned ${counts.spans} spans and ${counts.results} check results${vacuum}`);
     } catch (error) {
       log.error(`prune: ${errorMessage(error)}`);
     }

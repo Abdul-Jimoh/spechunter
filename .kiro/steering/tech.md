@@ -160,6 +160,8 @@ Environment variables read by `npm run hunt`:
 | `SPECHUNTER_INGEST_TOKEN` | bearer token required on ingest; unset or empty means no auth | unset |
 | `SPECHUNTER_LOOKBACK_MS` | how far back evaluation windows reach, positive integer ms | `300000` |
 | `SPECHUNTER_SETTLE_MS` | delay before a moment is evaluated, so late spans can arrive; integer ms, 0 allowed | `10000` |
+| `SPECHUNTER_RETENTION_MS` | how long spans and check results are kept, positive integer ms; the evidence traces of open violations and of the 50 newest violations are kept longer | `86400000` (24 h) |
+| `SPECHUNTER_PRUNE_INTERVAL_MS` | time between prunes, integer ms from 1 to 2147483647; each prune also returns freed pages to the file system | `600000` (10 min) |
 | `SPECHUNTER_API_TOKEN` | bearer token for the Hunt API; unset or empty disables the API (503) | unset |
 | `SPECHUNTER_BUGFIX_ON_OPEN` | `1` writes a bugfix spec for each violation as it opens, read from the store; any other value is off | off |
 | `SPECHUNTER_BUGFIX_DIR` | where `SPECHUNTER_BUGFIX_ON_OPEN` writes bugfix specs, as `<dir>/.kiro/specs/<folder>/` | `var/bugfix-specs` |

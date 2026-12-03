@@ -14,6 +14,8 @@ Every variable SpecHunter, the demo shop and the traffic generator read, by prog
 | `SPECHUNTER_INGEST_TOKEN` | bearer token required on `POST /v1/traces`; unset or empty means no token | unset |
 | `SPECHUNTER_LOOKBACK_MS` | how far back evaluation windows reach, positive integer ms | `300000` |
 | `SPECHUNTER_SETTLE_MS` | delay before a moment is evaluated, integer ms, 0 allowed | `10000` |
+| `SPECHUNTER_RETENTION_MS` | how long spans and check results are kept, positive integer ms; the evidence traces of open violations and of the 50 newest violations are kept longer | `86400000` (24 h) |
+| `SPECHUNTER_PRUNE_INTERVAL_MS` | time between prunes, integer ms from 1 to 2147483647; each prune also returns freed pages to the file system | `600000` (10 min) |
 | `SPECHUNTER_API_TOKEN` | bearer token for the Hunt API; unset or empty disables it (503) | unset |
 | `SPECHUNTER_BUGFIX_ON_OPEN` | `1` writes a bugfix spec for each violation as it opens | off |
 | `SPECHUNTER_BUGFIX_DIR` | where those specs go, as `<dir>/.kiro/specs/<folder>/` | `var/bugfix-specs` |

@@ -41,6 +41,13 @@ export interface ViolationRecord {
   evidenceSpanKeys: SpanKey[];
 }
 
+export interface PruneCounts {
+  spans: number;
+  results: number;
+  /** `full` when this prune switched the file to incremental auto-vacuum with one VACUUM. */
+  vacuum: 'incremental' | 'full';
+}
+
 export interface HuntStore {
   insertSpans(spans: TraceSpan[]): void;
   spansByEndTime(range: EndTimeRange): TraceSpan[];
@@ -55,7 +62,11 @@ export interface HuntStore {
   latestStatus(checkId: string): 'pass' | 'violation' | undefined;
   history(checkId: string): CheckResultRecord[];
   violations(checkId: string): ViolationRecord[];
-  prune(now: number, retentionMs: number): { spans: number; results: number };
+  /**
+   * Deletes old spans and Check_Results, keeping every span of a Kept_Violation's evidence traces, then returns the
+   * freed pages to the file system and truncates the write-ahead log.
+   */
+  prune(now: number, retentionMs: number): PruneCounts;
   /**
    * Records one Site_Event at `at` (Unix ms) and deletes the oldest ones past SITE_EVENT_LIMIT, in one
    * transaction. Returns the new event's id.
@@ -86,6 +97,15 @@ function loadSqlite(): SqliteModule {
 
 type Row = Record<string, unknown>;
 
+/**
+ * A prune keeps the evidence traces of every Open_Violation and of this many newest Violations (telemetry-hunt
+ * 6.1); older closed Violations keep their rows, and their pruned spans show as missing.
+ */
+export const EVIDENCE_KEEP_COUNT = 50;
+
+/** SQLite's `PRAGMA auto_vacuum` value for INCREMENTAL. */
+const AUTO_VACUUM_INCREMENTAL = 2;
+
 /** The Hunt_Store keeps at most this many Site_Events (interface 6.7). */
 export const SITE_EVENT_LIMIT = 1000;
 
@@ -113,6 +133,8 @@ function migrate(db: DatabaseSync): void {
 export function openHuntStore(path: string): HuntStore {
   const { DatabaseSync: Database } = loadSqlite();
   const db: DatabaseSync = new Database(path);
+  // Takes effect only while the file has no tables yet; an older file is switched by its first prune.
+  db.exec('PRAGMA auto_vacuum = INCREMENTAL');
   for (const pragma of PRAGMAS) db.exec(pragma);
   db.exec('BEGIN');
   try {
@@ -187,10 +209,18 @@ export function openHuntStore(path: string): HuntStore {
     `SELECT check_id, evaluation_time, status FROM check_results
      WHERE check_id = ? ORDER BY evaluation_time, id`,
   );
+  // The NOT IN list is built once per statement from the violation_traces primary key, and the range uses
+  // spans_end_time, so the cost follows the rows deleted rather than the table size.
   const pruneSpans = db.prepare(
     `DELETE FROM spans WHERE end_time < ?
-       AND trace_id NOT IN (SELECT trace_id FROM violation_traces)`,
+       AND trace_id NOT IN (
+         SELECT t.trace_id FROM violation_traces t
+         WHERE t.violation_id IN (
+           SELECT id FROM violations WHERE closed_at IS NULL
+           UNION
+           SELECT id FROM (SELECT id FROM violations ORDER BY id DESC LIMIT ${EVIDENCE_KEEP_COUNT})))`,
   );
+  const selectAutoVacuum = db.prepare('PRAGMA auto_vacuum');
   const pruneResults = db.prepare('DELETE FROM check_results WHERE evaluation_time < ?');
   const insertSiteEvent = db.prepare('INSERT INTO site_events (kind, at, data) VALUES (?, ?, ?)');
   // Ids only grow because only the oldest rows are deleted, so id order is recording order.
@@ -230,6 +260,22 @@ export function openHuntStore(path: string): HuntStore {
     };
     if (row.closed_at !== null) record.closedAt = row.closed_at as number;
     return record;
+  }
+
+  // A file created before auto_vacuum was set needs one VACUUM to switch; it runs after a prune so it copies only
+  // what is kept. Each later prune frees its pages with incremental_vacuum, and the TRUNCATE checkpoint keeps the
+  // -wal file from holding on to the size of the largest prune.
+  function reclaim(): PruneCounts['vacuum'] {
+    let vacuum: PruneCounts['vacuum'] = 'incremental';
+    if (Number((selectAutoVacuum.get() as Row).auto_vacuum) === AUTO_VACUUM_INCREMENTAL) {
+      db.exec('PRAGMA incremental_vacuum');
+    } else {
+      db.exec('PRAGMA auto_vacuum = INCREMENTAL');
+      db.exec('VACUUM');
+      vacuum = 'full';
+    }
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    return vacuum;
   }
 
   const reader = createHuntReader(db);
@@ -322,7 +368,7 @@ export function openHuntStore(path: string): HuntStore {
         spans = Number(pruneSpans.run(cutoff).changes);
         results = Number(pruneResults.run(cutoff).changes);
       });
-      return { spans, results };
+      return { spans, results, vacuum: reclaim() };
     },
 
     recordSiteEvent(kind, at, data) {

@@ -288,7 +288,7 @@ interface HuntStore {
   latestStatus(checkId: string): 'pass' | 'violation' | undefined;
   history(checkId: string): CheckResultRecord[];               // ascending evaluationTime, then insertion
   violations(checkId: string): ViolationRecord[];              // ascending openedAt
-  prune(now: number, retentionMs: number): { spans: number; results: number };
+  prune(now: number, retentionMs: number): { spans: number; results: number; vacuum: 'incremental' | 'full' };
   close(): void;
 }
 
@@ -299,7 +299,8 @@ function defaultDbPath(env: NodeJS.ProcessEnv): string;        // SPECHUNTER_DB_
 - **Duplicate spans (5.2, 5.11)**: the primary key is `(trace_id, span_id)` and inserts use `INSERT OR IGNORE`, so the first stored copy is kept and later copies are dropped.
 - **Range query (5.3)**: one `SELECT` with `>=`/`>` and `<=`/`<` chosen from the range flags, over an index on `end_time`.
 - **Status (5.6)**: `ORDER BY evaluation_time DESC, id DESC LIMIT 1`. Two results with the same Evaluation_Time resolve to the one recorded last.
-- **Prune (6.1–6.3)**: `DELETE FROM spans WHERE end_time < :cutoff AND trace_id NOT IN (SELECT trace_id FROM violation_traces)` and `DELETE FROM check_results WHERE evaluation_time < :cutoff`, with `cutoff = now − retentionMs`. Violations and their evidence rows are never deleted. Because every evidence span's traceId is in its Violation's Evidence_Trace_IDs, the same rule keeps every evidence span (8.4).
+- **Prune (6.1–6.3)**: `DELETE FROM spans WHERE end_time < :cutoff AND trace_id NOT IN (<evidence trace ids of the Kept_Violations>)` and `DELETE FROM check_results WHERE evaluation_time < :cutoff`, with `cutoff = now − retentionMs`. The Kept_Violations are the open ones plus the 50 with the highest ids (`EVIDENCE_KEEP_COUNT`), read from the `violation_traces` primary key, and the range uses `spans_end_time`, so a prune costs about the rows it deletes. Evidence is referenced by Span_Key, not copied: skipping the kept traces costs one small id list per prune, while copying would store every evidence span twice. Violations and their evidence rows are never deleted. Because every evidence span's traceId is in its Violation's Evidence_Trace_IDs, the same rule keeps every evidence span of a Kept_Violation (8.4); an older closed Violation's pruned spans are reported as missing.
+- **Reclaim (6.6, 6.7)**: a new file gets `PRAGMA auto_vacuum = INCREMENTAL` before its tables exist. After each prune the store runs `PRAGMA incremental_vacuum` and `PRAGMA wal_checkpoint(TRUNCATE)`. A file made before this setting needs one `VACUUM` to switch, which the first prune runs after its deletes, so it copies only the kept rows.
 - Opening the file sets `PRAGMA journal_mode = WAL` and `PRAGMA busy_timeout = 2000`, and creates the tables if missing. A `schema_version` row (1) lets a later phase migrate.
 - `saveChecks` upserts and does not delete checks that are no longer compiled, so the history of a removed check stays readable.
 
@@ -369,7 +370,7 @@ interface RunnerOptions {
   lookbackMs?: number;                    // default 300_000
   tickIntervalMs?: number;                // default 10_000
   retentionMs?: number;                   // default 86_400_000
-  pruneIntervalMs?: number;               // fixed 600_000; option exists for tests
+  pruneIntervalMs?: number;               // default 600_000; SPECHUNTER_PRUNE_INTERVAL_MS
   schedule?: (fn: () => void) => void;    // default setImmediate
   timers?: { setInterval: typeof setInterval; clearInterval: typeof clearInterval };
   log?: Logger;
@@ -399,7 +400,7 @@ If the store throws in step 2 or 5, the runner logs the check id and error and m
 
 **setChecks (7.1)** replaces the held list and its id map and calls `store.saveChecks`. Ids already in `dirty` that are no longer held are skipped by the drain.
 
-**Prune (6.4, 6.5)** runs every 10 minutes: `store.prune(now(), effectiveRetentionMs(retentionMs, settleMs, lookbackMs, checks))`. The counts are logged.
+**Prune (6.4, 6.5)** runs every Prune_Interval (10 minutes unless configured): `store.prune(now(), effectiveRetentionMs(retentionMs, settleMs, lookbackMs, checks))`. The counts are logged.
 
 **Late spans (5.12, 7.11).** The Hunt_Store keeps every stored span until a prune deletes it, including a Late_Span (one whose endTime is already before the start of a check's current Evaluation_Window). The runner never evaluates past spans: at each evaluation T only grows (it tracks the clock), so a window's lower bound only moves forward in time. A span whose endTime already sits below the current window's start can never fall inside a later window, so it is left out of every later evaluation of that check. No code deletes or re-feeds it; it simply ages out at the next prune.
 
@@ -508,8 +509,8 @@ Extending a violation is `INSERT OR IGNORE` into `violation_traces` and `violati
 | Settle_Delay | 10 seconds | `RunnerOptions.settleMs`, `SPECHUNTER_SETTLE_MS` |
 | Lookback | 5 minutes | `RunnerOptions.lookbackMs`, `SPECHUNTER_LOOKBACK_MS` |
 | Tick_Interval | 10 seconds | `RunnerOptions.tickIntervalMs` |
-| Retention_Period | 24 hours, raised to Settle_Delay + Lookback + longest window when shorter | `RunnerOptions.retentionMs` |
-| Prune interval | 10 minutes | fixed (6.4) |
+| Retention_Period | 24 hours, raised to Settle_Delay + Lookback + longest window when shorter | `RunnerOptions.retentionMs`, `SPECHUNTER_RETENTION_MS` |
+| Prune_Interval | 10 minutes | `RunnerOptions.pruneIntervalMs`, `SPECHUNTER_PRUNE_INTERVAL_MS` |
 | Port | 4318 | `SPECHUNTER_PORT` |
 | Database | `./spechunter.db` | `SPECHUNTER_DB_PATH` |
 
@@ -608,7 +609,7 @@ Reflection: Requirements 4.1 and 4.2 are folded into Property 1 (a request that 
 
 ### Property 10: Prune removes only old, uncited records
 
-*For any* stored spans, Check_Results and Violations, prune time T and retention R, after `prune(T, R)` the remaining spans are exactly those with endTime ≥ T − R or whose traceId is in some Violation's Evidence_Trace_IDs, the remaining Check_Results are exactly those with Evaluation_Time ≥ T − R, and every Violation and its evidence is unchanged
+*For any* stored spans, Check_Results and Violations, prune time T and retention R, after `prune(T, R)` the remaining spans are exactly those with endTime ≥ T − R or whose traceId is in some Kept_Violation's Evidence_Trace_IDs, the remaining Check_Results are exactly those with Evaluation_Time ≥ T − R, and every Violation and its evidence is unchanged
 
 **Validates: Requirements 6.1, 6.2, 6.3, 8.4**
 

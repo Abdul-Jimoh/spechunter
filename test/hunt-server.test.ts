@@ -97,6 +97,8 @@ describe('readConfig', () => {
       dbPath: 'spechunter.db',
       lookbackMs: 300_000,
       settleMs: 10_000,
+      retentionMs: 86_400_000,
+      pruneIntervalMs: 600_000,
       bugfixOnOpen: false,
       bugfixDir: 'var/bugfix-specs',
     });
@@ -166,6 +168,26 @@ describe('readConfig', () => {
   it.each(['-1', '1.5', '1e3', 'abc', '  5 '])('rejects settle delay %j naming the variable', (value) => {
     expect(expectConfigError(readConfig({ ...BASE_ENV, SPECHUNTER_SETTLE_MS: value }))).toContain(
       'SPECHUNTER_SETTLE_MS',
+    );
+  });
+
+  it('passes valid retention and prune interval values through (9.11, 9.12)', () => {
+    const result = expectConfig(
+      readConfig({ ...BASE_ENV, SPECHUNTER_RETENTION_MS: '900000', SPECHUNTER_PRUNE_INTERVAL_MS: '60000' }),
+    );
+    expect(result.retentionMs).toBe(900_000);
+    expect(result.pruneIntervalMs).toBe(60_000);
+  });
+
+  it.each(['-1', '1.5', '1e3', 'abc', '  5 ', '0', ''])('rejects retention %j naming the variable (9.13)', (value) => {
+    expect(expectConfigError(readConfig({ ...BASE_ENV, SPECHUNTER_RETENTION_MS: value }))).toContain(
+      'SPECHUNTER_RETENTION_MS',
+    );
+  });
+
+  it.each(['-1', '1.5', 'abc', '0', '', '2147483648'])('rejects prune interval %j naming the variable (9.13)', (value) => {
+    expect(expectConfigError(readConfig({ ...BASE_ENV, SPECHUNTER_PRUNE_INTERVAL_MS: value }))).toContain(
+      'SPECHUNTER_PRUNE_INTERVAL_MS',
     );
   });
 });

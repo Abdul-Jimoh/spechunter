@@ -14,7 +14,14 @@ import { compileRequirements } from './checks/compiler.js';
 import type { BindingError, CompileResult, CompiledCheck } from './checks/types.js';
 import { parseRequirements } from './ears/parser.js';
 import type { Requirement } from './ears/types.js';
-import { createRunner, DEFAULT_LOOKBACK_MS, DEFAULT_SETTLE_MS, type HuntRunner } from './evaluator/runner.js';
+import {
+  createRunner,
+  DEFAULT_LOOKBACK_MS,
+  DEFAULT_PRUNE_INTERVAL_MS,
+  DEFAULT_RETENTION_MS,
+  DEFAULT_SETTLE_MS,
+  type HuntRunner,
+} from './evaluator/runner.js';
 import type { Logger } from './logger.js';
 import { createReceiver } from './otlp/receiver.js';
 import { readSiteConfig, siteConfigLine, type SiteConfig } from './site/config.js';
@@ -37,6 +44,10 @@ export interface HuntServerConfig {
   apiToken?: string;
   lookbackMs: number;
   settleMs: number;
+  /** Retention_Period, from `SPECHUNTER_RETENTION_MS`; unset means the runner's default. */
+  retentionMs?: number;
+  /** Prune_Interval, from `SPECHUNTER_PRUNE_INTERVAL_MS`; unset means the runner's default. */
+  pruneIntervalMs?: number;
   /** True only when `SPECHUNTER_BUGFIX_ON_OPEN` is exactly `1`. */
   bugfixOnOpen: boolean;
   bugfixDir: string;
@@ -58,6 +69,8 @@ export const DEFAULT_HOST = '127.0.0.1';
 export { DEFAULT_BUGFIX_DIR };
 
 const DIGITS = /^\d+$/;
+// setInterval treats a longer delay as 1 ms.
+const MAX_TIMER_MS = 2_147_483_647;
 
 function configError(message: string): ConfigError {
   return { type: 'config', message };
@@ -96,6 +109,26 @@ export function readConfig(env: NodeJS.ProcessEnv): HuntServerConfig | ConfigErr
     settleMs = Number(raw);
   }
 
+  let retentionMs = DEFAULT_RETENTION_MS;
+  if (env.SPECHUNTER_RETENTION_MS !== undefined) {
+    const raw = env.SPECHUNTER_RETENTION_MS;
+    if (!DIGITS.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) <= 0) {
+      return configError(`SPECHUNTER_RETENTION_MS must be a positive integer of milliseconds, got "${raw}"`);
+    }
+    retentionMs = Number(raw);
+  }
+
+  let pruneIntervalMs = DEFAULT_PRUNE_INTERVAL_MS;
+  if (env.SPECHUNTER_PRUNE_INTERVAL_MS !== undefined) {
+    const raw = env.SPECHUNTER_PRUNE_INTERVAL_MS;
+    if (!DIGITS.test(raw) || Number(raw) <= 0 || Number(raw) > MAX_TIMER_MS) {
+      return configError(
+        `SPECHUNTER_PRUNE_INTERVAL_MS must be an integer of milliseconds from 1 to ${MAX_TIMER_MS}, got "${raw}"`,
+      );
+    }
+    pruneIntervalMs = Number(raw);
+  }
+
   const config: HuntServerConfig = {
     specsDir: env.SPECHUNTER_SPECS_DIR || DEFAULT_SPECS_DIR,
     bindingsFile,
@@ -104,6 +137,8 @@ export function readConfig(env: NodeJS.ProcessEnv): HuntServerConfig | ConfigErr
     dbPath: defaultDbPath(env),
     lookbackMs,
     settleMs,
+    retentionMs,
+    pruneIntervalMs,
     bugfixOnOpen: env.SPECHUNTER_BUGFIX_ON_OPEN === '1',
     bugfixDir: env.SPECHUNTER_BUGFIX_DIR || DEFAULT_BUGFIX_DIR,
   };
@@ -319,6 +354,8 @@ export async function startHuntServer(
   log.info(
     `hunt config: specs ${config.specsDir}, bindings ${config.bindingsFile ?? '(not set)'}, db ${config.dbPath}, ` +
       `listen ${config.host}:${config.port}, lookback ${config.lookbackMs} ms, settle ${config.settleMs} ms, ` +
+      `retention ${config.retentionMs ?? DEFAULT_RETENTION_MS} ms, ` +
+      `prune every ${config.pruneIntervalMs ?? DEFAULT_PRUNE_INTERVAL_MS} ms, ` +
       `ingest token: ${config.ingestToken === undefined ? 'not set' : 'set'}, ` +
       `api token: ${config.apiToken === undefined ? 'not set' : 'set'}, ` +
       `bugfix on open: ${config.bugfixOnOpen ? `on, dir ${config.bugfixDir}, repo ${config.repoDir ?? '(not set)'}` : 'off'}`,
@@ -372,6 +409,8 @@ export async function startHuntServer(
     store,
     settleMs: config.settleMs,
     lookbackMs: config.lookbackMs,
+    ...(config.retentionMs !== undefined && { retentionMs: config.retentionMs }),
+    ...(config.pruneIntervalMs !== undefined && { pruneIntervalMs: config.pruneIntervalMs }),
     log,
     huntStartMs,
   };

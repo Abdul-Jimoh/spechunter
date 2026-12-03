@@ -585,6 +585,27 @@ describe('GET /site-api/v1/violations/<id>/bugfix.md and bugfix.zip', () => {
     expect(files[1]!.data.toString('utf8')).toBe(written['.config.kiro']);
   });
 
+  it('still serves the detail, evidence trace and bugfix spec after a prune removes every other old span (telemetry-hunt 6.1)', async () => {
+    const before = {
+      detail: get('/site-api/v1/violations/2').body,
+      trace: get(`/site-api/v1/violations/2/traces/${T1}`).body,
+      md: (await fetchSpec('/site-api/v1/violations/2/bugfix.md')).body,
+    };
+    // Every span ended before NOW, so a zero retention leaves only the evidence traces of Violations 1 and 2.
+    expect(seeded.store.prune(NOW, 0).spans).toBe(1);
+    expect(seeded.store.reader.traceExists(T2)).toBe(false);
+    expect(seeded.store.reader.traceExists(T3)).toBe(true);
+
+    expect(get('/site-api/v1/violations/2').body).toBe(before.detail);
+    expect(get(`/site-api/v1/violations/2/traces/${T1}`).body).toBe(before.trace);
+    const md = await fetchSpec('/site-api/v1/violations/2/bugfix.md', {}, '10.0.0.2');
+    expect(md.status).toBe(200);
+    expect(md.body).toBe(before.md);
+    const zip = await fetchSpec('/site-api/v1/violations/2/bugfix.zip', {}, '10.0.0.2');
+    expect(zip.status).toBe(200);
+    expect(readZip(zip.body as Buffer)[0]!.data.toString('utf8')).toBe(before.md);
+  });
+
   it('writes no file under the Bugfix_Dir or anywhere in the test folders (9.7)', async () => {
     const defaultFolder = resolve(DEFAULT_BUGFIX_DIR, '.kiro', 'specs', FOLDER);
     const existedBefore = existsSync(defaultFolder);

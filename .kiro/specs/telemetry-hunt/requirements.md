@@ -22,7 +22,9 @@ There is no separate streaming evaluator: the Reference_Evaluator defines check 
 - **Violation**: A stored record for one check holding the opening Evaluation_Time, the Reference_Evaluator's reason, the Evidence_Trace_IDs, the evidence Span_Keys and, once the check passes again, the closing Evaluation_Time
 - **Open_Violation**: A Violation with no closing Evaluation_Time
 - **Evidence_Trace_IDs**: The distinct traceIds of the violating spans in a Reference_Evaluator violation result
-- **Retention_Period**: How long the Hunt_Store keeps spans and Check_Results; 24 hours unless configured
+- **Retention_Period**: How long the Hunt_Store keeps spans and Check_Results; 24 hours (86400000 ms) unless configured with the environment variable `SPECHUNTER_RETENTION_MS`
+- **Prune_Interval**: The time between prunes; 10 minutes (600000 ms) unless configured with the environment variable `SPECHUNTER_PRUNE_INTERVAL_MS`
+- **Kept_Violation**: A Violation that is an Open_Violation or one of the 50 Violations with the highest ids
 - **Hunt_Runner**: The component that holds the compiled checks, chooses the spans for each evaluation, calls the Reference_Evaluator and records the outcome in the Hunt_Store
 - **Reference_Evaluator**: The existing pure function `evaluate()` in `src/evaluator/reference.ts`
 - **Compiled_Check**: A `CompiledCheck` from `src/checks/types.ts`, as returned by `compileRequirements`
@@ -132,11 +134,15 @@ Note on criterion 6: bugfix-and-mcp criterion 4.2 amended this criterion. It use
 
 #### Acceptance Criteria
 
-1. WHEN a prune runs at time T, THE Hunt_Store SHALL delete every span with endTime earlier than T − Retention_Period whose traceId is in no Violation's Evidence_Trace_IDs
+1. WHEN a prune runs at time T, THE Hunt_Store SHALL delete every span with endTime earlier than T − Retention_Period whose traceId is in no Kept_Violation's Evidence_Trace_IDs
 2. WHEN a prune runs at time T, THE Hunt_Store SHALL delete every Check_Result with Evaluation_Time earlier than T − Retention_Period
 3. WHEN a prune runs, THE Hunt_Store SHALL keep every Violation
-4. THE Hunt_Runner SHALL run a prune once every 10 minutes
+4. THE Hunt_Runner SHALL run a prune once every Prune_Interval
 5. IF the configured Retention_Period is shorter than the Settle_Delay plus the configured Lookback plus the longest time window of any held Compiled_Check, THEN THE Hunt_Runner SHALL prune with a Retention_Period equal to that sum
+6. WHEN a prune has deleted its records, THE Hunt_Store SHALL return the freed pages of the database file to the file system and truncate the write-ahead log
+7. IF the database file does not use incremental auto-vacuum when a prune runs, THEN THE Hunt_Store SHALL switch the file to incremental auto-vacuum with one full vacuum after the prune's deletes
+
+Note on criterion 1: it used to keep the spans of every Violation's evidence traces for ever, so a long-running hunt kept growing. Only Kept_Violations protect their traces now; an older closed Violation keeps its row and evidence Span_Keys, and its pruned spans are reported as missing.
 
 ### Requirement 7: Re-evaluate Checks with the Reference Evaluator
 
@@ -170,7 +176,7 @@ Note on criterion 14: this criterion was added by the fix "Hunt runner: ignore s
 1. WHEN the Reference_Evaluator returns a violation for a check with no Open_Violation, THE Hunt_Runner SHALL open a new Violation with the Evaluation_Time, the reason, the Evidence_Trace_IDs and the evidence Span_Keys
 2. WHEN the Reference_Evaluator returns a violation for a check with an Open_Violation, THE Hunt_Runner SHALL add the result's Evidence_Trace_IDs and evidence Span_Keys that the Open_Violation lacks to the Open_Violation and open no new Violation
 3. WHEN the Reference_Evaluator returns pass for a check with an Open_Violation, THE Hunt_Runner SHALL set the Open_Violation's closing Evaluation_Time to the Evaluation_Time
-4. WHEN the Hunt_Runner opens a Violation, THE Hunt_Store SHALL keep the spans cited by the Violation's evidence Span_Keys
+4. WHEN the Hunt_Runner opens a Violation, THE Hunt_Store SHALL keep the spans cited by the Violation's evidence Span_Keys while the Violation is a Kept_Violation
 5. FOR ALL sequences of evaluation statuses for one check, the number of Violations opened SHALL equal the number of changes from pass or no prior result to violation (one violation per incident property)
 6. FOR ALL sequences of evaluation statuses for one check, the check SHALL have at most one Open_Violation at any time (single open violation property)
 
@@ -190,5 +196,8 @@ Note on criterion 14: this criterion was added by the fix "Hunt runner: ignore s
 8. WHERE the environment variable `SPECHUNTER_SETTLE_MS` is set, THE Hunt_Server SHALL give the Hunt_Runner a Settle_Delay of that many milliseconds
 9. IF `SPECHUNTER_LOOKBACK_MS` is set to a value other than a positive integer written in decimal digits, THEN THE Hunt_Server SHALL exit with a non-zero code and a message naming `SPECHUNTER_LOOKBACK_MS`
 10. IF `SPECHUNTER_SETTLE_MS` is set to a value other than a non-negative integer written in decimal digits, THEN THE Hunt_Server SHALL exit with a non-zero code and a message naming `SPECHUNTER_SETTLE_MS`
+11. WHERE the environment variable `SPECHUNTER_RETENTION_MS` is set, THE Hunt_Server SHALL give the Hunt_Runner a Retention_Period of that many milliseconds
+12. WHERE the environment variable `SPECHUNTER_PRUNE_INTERVAL_MS` is set, THE Hunt_Server SHALL give the Hunt_Runner a Prune_Interval of that many milliseconds
+13. IF `SPECHUNTER_RETENTION_MS` is set to a value other than a positive integer written in decimal digits, or `SPECHUNTER_PRUNE_INTERVAL_MS` to a value other than an integer from 1 to 2147483647 written in decimal digits, THEN THE Hunt_Server SHALL exit with a non-zero code and a message naming the variable
 
 Note on the demo deployment: the demo shop runs with `SPECHUNTER_LOOKBACK_MS=50000` so that a fault switched off in the demo stops failing a latency check within a minute, the 50-second Lookback plus the 10-second Settle_Delay. A sequence check takes its time window longer than that, and error-rate checks clear after their own time window plus the Settle_Delay.

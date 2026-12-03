@@ -91,7 +91,7 @@ describe('Hunt_Store span storage', () => {
 
   // Feature: telemetry-hunt, Property 10: For any stored spans, Check_Results and Violations, prune time T
   // and retention R, after prune(T, R) the remaining spans are exactly those with endTime ≥ T − R or whose
-  // traceId is in some Violation's Evidence_Trace_IDs, the remaining Check_Results are exactly those with
+  // traceId is in some Kept_Violation's Evidence_Trace_IDs, the remaining Check_Results are exactly those with
   // Evaluation_Time ≥ T − R, and every Violation and its evidence is unchanged
   it('Property 10: prune removes only old, uncited records', () => {
     // **Validates: Requirements 6.1, 6.2, 6.3, 8.4**
