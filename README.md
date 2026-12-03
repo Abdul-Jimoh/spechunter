@@ -102,9 +102,12 @@ The hosted demo runs in one container on one always-on Fly.io machine. The conta
 `node demo/shop/dist/scripts/hosted.js`, all as the unprivileged `node` user:
 
 - the hunt server with the Site and the fault switches on, listening on `0.0.0.0:4318`, the only port Fly exposes;
+  it keeps 15 minutes of spans (plus the evidence traces of open violations and of the 50 newest) and prunes every
+  minute;
 - the demo shop on `127.0.0.1:3000`, reachable only inside the machine, exporting its traces to the hunt server
   with the ingest token;
-- the traffic generator, sending buyers and browsers to the shop.
+- the traffic generator, sending 60 buyers and 10 browsers a minute to the shop, the lowest rate that keeps at least
+  20 payment charges in every 30-second window.
 
 Both SQLite databases live on a 1 GB Fly volume mounted at `/data` (`/data/hunt.db` and `/data/shop.db`), so they
 survive a redeploy. The files are `Dockerfile`, `.dockerignore`, `fly.toml` and `deploy/entrypoint.sh`;

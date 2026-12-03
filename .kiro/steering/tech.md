@@ -266,9 +266,11 @@ command.
   `SPECHUNTER_INGEST_TOKEN`, `SHOP_ADMIN_TOKEN` or `SPECHUNTER_API_TOKEN` is unset or empty (naming the variables,
   never a value) or when it runs as root. Otherwise it creates `/data` if needed and starts the same three processes
   as `npm run demo`: the hunt server on `0.0.0.0:4318` with `SPECHUNTER_SITE=1`, `SPECHUNTER_PUBLIC_DEMO=1`,
-  `SPECHUNTER_TRUST_PROXY=1`, the ingest token and the database `/data/hunt.db`; the shop on `127.0.0.1:3000` with
+  `SPECHUNTER_TRUST_PROXY=1`, the ingest token, the database `/data/hunt.db`, `SPECHUNTER_RETENTION_MS=900000`
+  (15 minutes of spans) and `SPECHUNTER_PRUNE_INTERVAL_MS=60000`; the shop on `127.0.0.1:3000` with
   `/data/shop.db`, exporting to the hunt server with `OTEL_EXPORTER_OTLP_HEADERS` set to send the ingest token; and
-  the traffic generator. It passes `SPECHUNTER_SITE_GITHUB_URL` and `SPECHUNTER_SITE_VIDEO_URL` on when set, and
+  the traffic generator at `TRAFFIC_CHECKOUTS_PER_MINUTE=60` and `TRAFFIC_BROWSERS_PER_MINUTE=10`, the lowest rate
+  that keeps at least 20 payment charges in every 30 s window. It passes `SPECHUNTER_SITE_GITHUB_URL` and `SPECHUNTER_SITE_VIDEO_URL` on when set, and
   reads no other new variable.
 - `Dockerfile`: two stages on `node:22.23.5-bookworm-slim`. The build stage runs `npm ci`, `npm run build:site`,
   `npm run build -w demo/shop` and `npm prune --omit=dev`; the runtime stage copies `/app` and runs

@@ -22,6 +22,19 @@ export type FlySecret = (typeof FLY_SECRETS)[number];
 export const DATA_DIR = '/data';
 /** Every address of the machine, so Fly's proxy reaches the hunt server at fly.toml's internal_port. */
 export const PUBLIC_HOST = '0.0.0.0';
+/**
+ * Span retention on the one small machine (interface 26.16). The Lab chart shows 10 minutes, so 15 leaves a margin;
+ * violation evidence is kept past it by the store's own rule.
+ */
+export const HOSTED_RETENTION_MS = 900_000;
+export const HOSTED_PRUNE_INTERVAL_MS = 60_000;
+/**
+ * The lowest traffic that keeps every check judged (interface 26.17). The error-rate check needs 20 payment charges
+ * in any 30 s window: at 60 buyers a minute, a 30 s window always holds the slots whose start lies in a 22.45 s
+ * stretch (30 s less the 6.95 s spread of charge offsets and twice the 300 ms jitter), so at least 22 slots, of which
+ * at most ceil(22 × 3%) + 1 = 2 decline and record no charge. 50 a minute would guarantee only 16.
+ */
+export const HOSTED_TRAFFIC = { checkoutsPerMinute: 60, browsersPerMinute: 10 } as const;
 
 /** The Fly_Secrets that are unset or empty, in FLY_SECRETS order. */
 export function missingSecrets(env: Env): FlySecret[] {
@@ -63,6 +76,8 @@ export function buildHostedChildSpecs(env: Env, paths: DemoPaths, dataDir: strin
             SPECHUNTER_DB_PATH: join(dataDir, 'hunt.db'),
             SPECHUNTER_TRUST_PROXY: '1',
             SPECHUNTER_INGEST_TOKEN: ingestToken,
+            SPECHUNTER_RETENTION_MS: String(HOSTED_RETENTION_MS),
+            SPECHUNTER_PRUNE_INTERVAL_MS: String(HOSTED_PRUNE_INTERVAL_MS),
             ...optional(env, 'SPECHUNTER_SITE_GITHUB_URL'),
             ...optional(env, 'SPECHUNTER_SITE_VIDEO_URL'),
           },
@@ -80,7 +95,15 @@ export function buildHostedChildSpecs(env: Env, paths: DemoPaths, dataDir: strin
           },
         };
       case 'traffic':
-        return { ...spec, env: { ...spec.env, SHOP_URL: `http://${HOST}:${SHOP_PORT}` } };
+        return {
+          ...spec,
+          env: {
+            ...spec.env,
+            SHOP_URL: `http://${HOST}:${SHOP_PORT}`,
+            TRAFFIC_CHECKOUTS_PER_MINUTE: String(HOSTED_TRAFFIC.checkoutsPerMinute),
+            TRAFFIC_BROWSERS_PER_MINUTE: String(HOSTED_TRAFFIC.browsersPerMinute),
+          },
+        };
     }
   });
 }

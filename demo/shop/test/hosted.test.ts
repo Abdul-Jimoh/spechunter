@@ -8,8 +8,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isAuthorized, createReceiver } from '../../../src/otlp/receiver.js';
 import type { TraceSpan } from '../../../src/evaluator/types.js';
 import type { ChildSpec } from '../scripts/demo.js';
+import { chargeTimes, createRng, JITTER_SHARE } from '../src/traffic/schedule.js';
+import { DEFAULT_TRAFFIC_CONFIG } from '../src/traffic/session.js';
 import {
   FLY_SECRETS,
+  HOSTED_TRAFFIC,
   buildHostedChildSpecs,
   hostedStartupMessages,
   ingestHeadersValue,
@@ -77,6 +80,41 @@ describe('buildHostedChildSpecs', () => {
     expect(traffic.env.SHOP_URL).toBe('http://127.0.0.1:3000');
     for (const value of Object.values(traffic.env)) {
       for (const token of TOKENS) expect(value).not.toContain(token);
+    }
+  });
+
+  it('keeps 15 minutes of spans and prunes every minute on the hosted machine only (26.16)', () => {
+    const specs = buildHostedChildSpecs(parent, paths);
+    expect(byName(specs, 'hunt').env).toMatchObject({
+      SPECHUNTER_RETENTION_MS: '900000',
+      SPECHUNTER_PRUNE_INTERVAL_MS: '60000',
+    });
+    for (const name of ['shop', 'traffic']) expect(byName(specs, name).env).not.toHaveProperty('SPECHUNTER_RETENTION_MS');
+  });
+
+  it('runs 60 buyers and 10 browsers a minute (26.17)', () => {
+    const traffic = byName(buildHostedChildSpecs(parent, paths), 'traffic');
+    expect(traffic.env).toMatchObject({ TRAFFIC_CHECKOUTS_PER_MINUTE: '60', TRAFFIC_BROWSERS_PER_MINUTE: '10' });
+  });
+
+  it('keeps at least 20 planned charges in every 30 s window at the hosted traffic (26.17)', () => {
+    const config = { ...DEFAULT_TRAFFIC_CONFIG, ...HOSTED_TRAFFIC };
+    const intervalMs = 60_000 / config.checkoutsPerMinute;
+    // Charge offsets after a slot start lie in [300, 7250] ms (demo-shop design component 11).
+    const stretchMs = 30_000 - (7_250 - 300) - 2 * JITTER_SHARE * intervalMs;
+    const slots = Math.floor(stretchMs / intervalMs);
+    const guaranteed = slots - (Math.ceil(slots * config.declineShare) + 1);
+    expect(guaranteed).toBeGreaterThanOrEqual(20);
+    // And sampled: one hour of the real schedule for several seeds, every window that starts just after a charge.
+    for (const seed of [1, 2, 3, 2026, 0xdeadbeef]) {
+      const times = chargeTimes(createRng(seed), config, 0, 3_600_000).sort((a, b) => a - b);
+      let j = 0;
+      for (let i = 0; i < times.length; i++) {
+        const w = times[i]! + 1e-6;
+        if (w < 10_000 || w > 3_560_000) continue;
+        while (j < times.length && times[j]! < w + 30_000) j++;
+        expect(j - (i + 1)).toBeGreaterThanOrEqual(guaranteed);
+      }
     }
   });
 

@@ -523,6 +523,8 @@ Note on the Fault_Hold value: the end-to-end runs recorded so far (demo-shop and
 13. THE `.dockerignore` SHALL keep every Private_File, `var/`, `demo/shop/var/`, every `node_modules` folder, `dist/`, `.git` and every `*.db` file out of the build context, so the image holds none of them from the host
 14. THE repository SHALL hold `test/deploy-config.test.ts`, run by `npm test`, which checks the Deploy_Config against 26.1, 26.4, 26.5, 26.9, 26.10, 26.11, 26.12 and 26.13
 15. THE root `README.md` SHALL have a Deploy section that lists the exact `fly` commands to create the Fly_App and the Data_Volume, set the Fly_Secrets and deploy, and the Fly_Secrets with what each one does, without any secret value
+16. THE Hosted_Launcher SHALL start the Hunt_Server with `SPECHUNTER_RETENTION_MS=900000` and `SPECHUNTER_PRUNE_INTERVAL_MS=60000`, so that the Hunt_Store keeps 15 minutes of spans besides violation evidence and prunes every minute
+17. THE Hosted_Launcher SHALL start the traffic generator with `TRAFFIC_CHECKOUTS_PER_MINUTE=60` and `TRAFFIC_BROWSERS_PER_MINUTE=10`, so that every 30-second window holds at least 20 planned payment charges, leaving out declined checkouts
 
 ## Changes to other specs
 
