@@ -3,6 +3,24 @@
 SpecHunter checks, in production, the requirements a team wrote in Kiro specs. This README is a placeholder; a full
 one comes later.
 
+Live demo, no login: <https://spechunter.fly.dev>
+
+![SpecHunter home page](docs/images/home.png)
+
+The Home page.
+
+![The Lab with the Card payments check broken](docs/images/lab.png)
+
+The Lab, a few seconds after the "Make payments fail" switch went on: Card payments is broken.
+
+![Autopsy page of violation 3, demo-shop criterion 6.2](docs/images/autopsy.png)
+
+The Autopsy of the violation that switch opened, with its evidence traces and the Kiro bugfix spec download.
+
+![For judges page](docs/images/judges.png)
+
+The For judges page, with the fault switches and the three steps to try.
+
 - What it does and what is built so far: [`.kiro/steering/product.md`](.kiro/steering/product.md)
 - Stack, commands and environment variables: [`.kiro/steering/tech.md`](.kiro/steering/tech.md)
 - Repository layout: [`.kiro/steering/structure.md`](.kiro/steering/structure.md)
