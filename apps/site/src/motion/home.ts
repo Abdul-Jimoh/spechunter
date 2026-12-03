@@ -84,9 +84,15 @@ function wordmark(doc: Document): void {
   });
 }
 
+/** How far a covered step card shrinks, and how much ink is laid over it. */
+export const COVERED_SCALE = 0.95;
+export const COVERED_SHADE = 0.12;
+
 /**
- * Pins the how-it-works section and advances its steps with the scroll position (22.4). The steps are stacked in one
- * place only while pinned; the step in view takes pointer input, and focus moving into another step scrolls to it.
+ * Pins the how-it-works section and advances its steps with the scroll position (22.4). While pinned the step cards
+ * share one place: each later card slides up from below the screen and covers the one before, which shrinks and dims.
+ * The cards are opaque and later ones sit above earlier ones (home.css), so two steps' text never shows at once. The
+ * step in view takes pointer input, and focus moving into another step scrolls to it.
  */
 function pinSteps(win: Window, section: HTMLElement, lenis: Lenis | undefined): (() => void) | undefined {
   const steps = [...section.querySelectorAll<HTMLElement>('[data-step]')];
@@ -119,13 +125,14 @@ function pinSteps(win: Window, section: HTMLElement, lenis: Lenis | undefined): 
       onUpdate: (self) => setActive(Math.round(self.progress * last)),
     },
   });
-  // Each step holds for part of its scroll segment, so the crossfade is short and a step is read on its own.
+  // A card waiting its turn sits one screen below its place, so it is off screen until it slides in. Each step holds
+  // for part of its scroll segment, so it is read on its own.
+  const below = (): number => win.innerHeight;
   for (let i = 1; i <= last; i++) {
-    const at = i - 0.7;
-    tl.to(steps[i - 1]!, { opacity: 0, y: -24, duration: 0.4 }, at).fromTo(
-      steps[i]!,
-      { opacity: 0, y: 24 },
-      { opacity: 1, y: 0, duration: 0.4 },
+    const at = i - 0.85;
+    tl.fromTo(steps[i]!, { y: below }, { y: 0, duration: 0.7 }, at).to(
+      steps[i - 1]!,
+      { scale: COVERED_SCALE, '--home-step-shade': COVERED_SHADE, duration: 0.7 },
       at,
     );
   }
@@ -145,6 +152,8 @@ function pinSteps(win: Window, section: HTMLElement, lenis: Lenis | undefined): 
     section.removeEventListener('focusin', onFocus);
     section.classList.remove(PINNED_CLASS);
     for (const s of steps) delete s.dataset.active;
+    // Reverting leaves a no-op transform on a step the timeline has not rendered yet; in flow the steps carry none.
+    gsap.set(steps, { clearProps: 'all' });
   };
 }
 

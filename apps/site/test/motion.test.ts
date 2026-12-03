@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { gsap } from 'gsap';
 import Lenis from 'lenis';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { startHomeMotion } from '../src/motion/home.js';
+import { PINNED_CLASS, startHomeMotion } from '../src/motion/home.js';
 import { startLabJolt } from '../src/motion/jolt.js';
 import { REDUCED_MOTION_QUERY } from '../src/motion/reduced.js';
 import { SMOOTH_SCROLL_PAGES, startSmoothScroll, type MotionPage } from '../src/motion/smooth.js';
@@ -100,6 +100,43 @@ describe('Reduced_Motion (interface 22.8)', () => {
   });
 });
 
+describe('how-it-works stacking cards (interface 22.4)', () => {
+  it('starts each later step one screen below its place, fades nothing, and clears every style on stop', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query !== REDUCED_MOTION_QUERY && query.includes('min-width'),
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }));
+    homeMarkup();
+    const motion = startHomeMotion(document);
+    const how = document.querySelector<HTMLElement>('[data-motion="pin-steps"]')!;
+    const steps = [...how.querySelectorAll<HTMLElement>('[data-step]')];
+    expect(how.classList.contains(PINNED_CLASS)).toBe(true);
+    expect(steps[0]!.dataset.active).toBe('true');
+    expect(steps[0]!.style.transform).not.toContain(`${window.innerHeight}px`);
+    for (const s of steps.slice(1)) expect(s.style.transform).toContain(`${window.innerHeight}px`);
+    for (const s of steps) expect(s.style.opacity).toBe('');
+    motion?.stop();
+    expect(how.classList.contains(PINNED_CLASS)).toBe(false);
+    for (const s of steps) {
+      expect(s.style.transform).toBe('');
+      expect(s.style.getPropertyValue('--home-step-shade')).toBe('');
+    }
+  });
+  it('makes every step an opaque card, alternating card and panel, each later step above the one before', () => {
+    const css = readFileSync(join(process.cwd(), 'apps', 'site', 'src', 'styles', 'home.css'), 'utf8');
+    expect(css).toMatch(/\.home-step \{[^}]*background: var\(--card\);/);
+    expect(css).toMatch(/\.home-step:nth-child\(even\) \{\s*background: var\(--panel\);/);
+    for (const n of [1, 2, 3, 4]) {
+      expect(css).toMatch(new RegExp(`\\.home-how--pinned \\.home-step:nth-child\\(${n}\\) \\{\\s*z-index: ${n};`));
+    }
+  });
+});
 describe('Smooth_Scroll pages (interface 22.1, 22.2)', () => {
   it('starts Lenis on Home, For judges and Docs, and never on The Lab or Autopsy', () => {
     stubMatchMedia(false);

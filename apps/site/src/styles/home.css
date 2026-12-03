@@ -191,15 +191,33 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 64px;
+  gap: 24px;
 }
+/* Each step is an opaque card, so a card stacked on another while pinned hides it completely. Small text on the
+   panel colour stays --muted or darker (23.12). */
 .home-step {
+  position: relative;
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1.25fr);
   gap: 40px;
   align-items: start;
-  border-top: 1.5px dashed var(--line-6);
-  padding-top: 40px;
+  padding: 40px;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  background: var(--card);
+}
+.home-step:nth-child(even) {
+  background: var(--panel);
+}
+/* Dims a covered card while pinned; the motion script raises --home-step-shade, which is 0 otherwise. */
+.home-step::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+  opacity: var(--home-step-shade, 0);
+  pointer-events: none;
 }
 .home-step__number {
   font-family: var(--font-mono);
@@ -310,7 +328,8 @@
   overflow-wrap: anywhere;
   color: var(--ink-2);
 }
-/* Set by the motion script while the section is pinned (interface 22.4); without it the steps follow each other. */
+/* Set by the motion script while the section is pinned (interface 22.4); without it the steps follow each other.
+   The cards share one grid cell, so all are as tall as the tallest, and each later step sits above the one before. */
 .home-how--pinned {
   justify-content: center;
   min-height: 100vh;
@@ -323,6 +342,19 @@
 }
 .home-how--pinned .home-step {
   grid-area: 1 / 1;
+  transform-origin: 50% 0;
+}
+.home-how--pinned .home-step:nth-child(1) {
+  z-index: 1;
+}
+.home-how--pinned .home-step:nth-child(2) {
+  z-index: 2;
+}
+.home-how--pinned .home-step:nth-child(3) {
+  z-index: 3;
+}
+.home-how--pinned .home-step:nth-child(4) {
+  z-index: 4;
 }
 .home-how--pinned .home-step:not([data-active]) {
   pointer-events: none;
@@ -648,6 +680,7 @@
   .home-step {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
+    padding: 24px 20px;
   }
   .home-step__panel {
     grid-column: 1;
