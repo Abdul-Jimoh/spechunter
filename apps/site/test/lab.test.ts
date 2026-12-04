@@ -253,6 +253,8 @@ describe('The Lab page', () => {
       [CARDS_CAPTION_ID, UNTRUSTED_LABEL],
       [EVENTS_CAPTION_ID, UNTRUSTED_LABEL],
     ]);
+    // Hidden from sight, kept for screen readers (10.3).
+    for (const c of captions) expect(c.classList.contains('visually-hidden')).toBe(true);
     for (const c of document.querySelectorAll('.check-card')) {
       expect(c.querySelector('.untrusted-label')).toBeNull();
       const group = c.querySelector('[role="group"]')!;

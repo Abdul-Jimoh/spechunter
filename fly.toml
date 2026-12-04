@@ -1,4 +1,5 @@
-# The hosted demo on one always-on Fly machine. Edit the two placeholders before the first deploy.
+# The hosted demo, https://spechunter.fly.dev, on one always-on Fly machine. To deploy a copy of your own, change
+# app and primary_region. The GitHub and video links are set in [env] below; they are public URLs, not secrets.
 # The tokens are Fly secrets (fly secrets set), never entries here.
 
 app = "spechunter"
@@ -12,7 +13,7 @@ kill_timeout = 25
   dockerfile = "Dockerfile"
 
 [env]
-  # Unset: no GitHub or video link on the Site. Set them to https URLs to show the links.
+  # The links the Site shows; they must be https. Remove a line to hide its link.
   SPECHUNTER_SITE_GITHUB_URL = "https://github.com/Abdul-Jimoh/spechunter"
   SPECHUNTER_SITE_VIDEO_URL = "https://youtu.be/3uFXnbnwrAQ"
 

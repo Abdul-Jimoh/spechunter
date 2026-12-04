@@ -195,9 +195,6 @@
   line-height: 1;
 }
 
-.autopsy-hero__text .untrusted-label {
-  margin: 0;
-}
 
 .autopsy-hero__headline {
   margin: 0;
@@ -408,9 +405,6 @@
   color: var(--muted);
 }
 
-.waterfall .untrusted-label {
-  margin: 0;
-}
 
 .waterfall__rows {
   display: flex;
@@ -610,9 +604,6 @@
   border-top: 1px solid var(--dark-2);
 }
 
-.autopsy-spec .untrusted-label {
-  color: var(--line-7);
-}
 
 .autopsy-spec__text {
   max-height: 560px;

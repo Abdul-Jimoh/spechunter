@@ -102,10 +102,6 @@
 .lab-cards[hidden] {
   display: none;
 }
-.lab-cards .untrusted-label,
-.lab-events .untrusted-label {
-  margin: 0;
-}
 .lab-cards__switches:empty {
   display: none;
 }

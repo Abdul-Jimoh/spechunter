@@ -53,7 +53,7 @@ Telemetry values are contained twice over, and all rendering of them funnels thr
 
    The Site never assigns `innerHTML`, never builds an attribute, URL, style or script from a telemetry value, and never uses a telemetry value in a heading, title, link or file name (10.2, 10.5, 10.6). A lint/grep test asserts `innerHTML` is absent from the telemetry render path. The containment property (10.7) is tested against this function with hostile inputs in jsdom.
 
-   The Untrusted_Label is printed by the component that owns a group of telemetry values, directly above the group (10.3).
+   The Untrusted_Label is printed by the component that owns a group of telemetry values, directly above the group (10.3). It carries the `visually-hidden` class: sighted visitors see the telemetry styled apart (mono, `.telemetry`) without the repeated caption, and screen readers still hear it before each group and through `aria-describedby` on the Lab's card and event groups.
 
 ### Libraries and fonts
 
@@ -196,7 +196,7 @@ Time_To_Open and Caught_After are measured to the Violation's Recorded_Time, `op
 1. Build SpecHunter `dist/` first when the MCP_Tool_List needs the built server (24.2).
 2. `build/facts.ts` writes `Site_Facts` JSON: Kiro_Inventory (from `.kiro/specs/*/.config.kiro`, each spec folder's file names, `.kiro/hooks/*.json`, `.kiro/steering/*.md` front matter), MCP_Tool_List (connect an SDK `InMemoryTransport` client to the built MCP server and list tools — the SDK exports `InMemoryTransport`), check shapes (from the shapes SpecHunter's source exports, e.g. the `['latency','error-rate','sequence']` enum), Property_Suite_Count (count `**/*.property.test.ts` by name, excluding `node_modules`/`dist`), and the build date. No hand-written figure (16.5). Inputs are restricted to the paths of 16.6; a recording file reader test (19.5) asserts no Private_File is read and nothing resolves outside those paths. The inventory property (16.7) pins facts to generated trees.
 3. `build/docs.ts` renders each Docs_Page named in `docs/guide/manifest.json` to static HTML with raw HTML disabled (so HTML shows as text, 17.5), stable heading anchors (17.6), a sidebar, a per-page table of contents, a next-page link, and a browser Docs_Index (title + headings + body). Build fails on a manifest/file mismatch (17.9) or a dangling slug/anchor link (17.10).
-4. Vite builds the page entries and copies fonts into `dist/site-assets/`.
+4. Vite builds the page entries and copies fonts into `dist/site-assets/`. The shell plugin also writes each page's meta description and Open Graph tags after its `<title>` (`build/meta.ts`, 1.10), with absolute URLs on `https://spechunter.fly.dev`, and copies `docs/images/home.png` to `og-image.png` as the share image; `build/docs.ts` rewrites the same tags for each Docs_Page, describing it by its opening text cut at a word to 160 characters.
 
 The Docs test (run by `npm test`, 18.6/18.7) fails when a Docs_Page names a missing `npm run` script, an env var no source reads, a missing file path, or a Hunt_API/Site_Views route the code does not serve; and when an env var read by the documented sources is missing from the Environment variables page.
 

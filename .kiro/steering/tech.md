@@ -280,7 +280,8 @@ command.
   `setpriv`. The image has no `.git`, so the Suspected Area search walks `/app`.
 - `.dockerignore`: keeps `.git`, `node_modules`, `dist`, `var`, `demo/shop/var`, database files, `.env` files and
   every private markdown file out of the build context, with the same `!` exceptions as `.gitignore`.
-- `fly.toml`: `app` and `primary_region` placeholders, one HTTP service on `internal_port = 4318` with
+- `fly.toml`: `app = "spechunter"` and `primary_region = "iad"` (the hosted demo), the Site's GitHub and video links
+  in `[env]`, one HTTP service on `internal_port = 4318` with
   `auto_stop_machines = "off"` and `min_machines_running = 1`, a health check on `GET /site-api/v1/config`, the
   `spechunter_data` volume of 1 GB at `/data`, and 512 MB of memory. The three tokens are Fly secrets, never entries
   in it.

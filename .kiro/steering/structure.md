@@ -65,7 +65,8 @@ apps/
                     For judges, Docs
     vite.config.ts, tsconfig.json, tsconfig.test.json
     build/      build steps: facts.ts (Site facts from the repository and the built MCP tools), vite.ts (Vite config),
-                shell.ts (header, navigation and live region written into every page), docs.ts (Docs pages and
+                shell.ts (header, navigation and live region written into every page), meta.ts (each page's
+                description and Open Graph tags, and the og-image.png share image), docs.ts (Docs pages and
                 search index from docs/guide/), and their run-*.mjs entry points
     src/        browser code: one controller per page (home, lab, autopsy, judges, docs search), the shared shell
                 (config, live polling, menu, span indicator), renderers (text, waterfall, fault switch), motion

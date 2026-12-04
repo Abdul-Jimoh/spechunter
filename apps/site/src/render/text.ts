@@ -39,10 +39,13 @@ export function telemetryText(doc: Document, tag: keyof HTMLElementTagNameMap, v
   return el;
 }
 
-/** The Untrusted_Label, placed by the owner of a group of Telemetry_Values directly above the group (10.3). */
+/**
+ * The Untrusted_Label, placed by the owner of a group of Telemetry_Values directly above the group (10.3). It is
+ * visually hidden and read by screen readers, in document order and through the groups' `aria-describedby`.
+ */
 export function untrustedLabel(doc: Document): HTMLParagraphElement {
   const p = doc.createElement('p');
-  p.className = 'untrusted-label';
+  p.className = 'untrusted-label visually-hidden';
   p.textContent = UNTRUSTED_LABEL;
   return p;
 }

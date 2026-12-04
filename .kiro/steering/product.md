@@ -12,7 +12,8 @@ live checks over OpenTelemetry traces, shows which are alive or violated, and wr
 
 ## What it does
 
-1. **Connect.** Accepts OTLP/HTTP telemetry. Reads `.kiro/specs/**/requirements.md` from a GitHub repository.
+1. **Connect.** Accepts OTLP/HTTP telemetry. Reads `.kiro/specs/**/requirements.md` from the repository's
+   `.kiro/specs` directory on disk (`SPECHUNTER_SPECS_DIR`); reading them from GitHub is not built.
 2. **Compile.** Parses EARS requirements, decides which are observable from spans and attributes, and compiles each
    into a check. Requirements that cannot be observed are listed as unobservable, not hidden.
 3. **Hunt.** Evaluates incoming spans against checks over rolling windows. Each violation keeps the traces that caused it.
@@ -42,7 +43,8 @@ Update this section as phases land.
   the rest are listed as unobservable, unbound or as parse or compile errors.
 - **Landed: OTLP receiver, evaluator and store.** `npm run hunt` accepts OTLP/HTTP traces (JSON or protobuf,
   optionally gzipped), stores spans in SQLite, evaluates checks over rolling windows and records violations with
-  their evidence traces. Specs are read from a local directory for now; the GitHub connection is not built yet.
+  their evidence traces. Specs are read from the repository's `.kiro/specs` directory (`SPECHUNTER_SPECS_DIR`); the
+  GitHub connection is not built.
 - **Landed: demo shop.** `demo/shop` is a small web shop instrumented with OpenTelemetry, selling 50 products priced
   from Open Prices. It has three fault switches (`slow-db`, `payment-failure`, `skip-email`), one for each check
   shape, and a traffic generator. `npm run demo` starts the hunt server, shop and traffic together. An end-to-end
@@ -58,12 +60,13 @@ Update this section as phases land.
   read a violation and a trace, and write a bugfix spec.
 - **Landed: Kiro automation.** A hook recompiles a requirements file and runs the parser and compiler tests when the
   Kiro agent saves it, and the `/docs-refresh` command updates the public docs on request.
-- **Landed: the Site.** With `SPECHUNTER_SITE=1` the hunt server serves a website on its own port, built from
+- **Landed: the Site.** With `SPECHUNTER_SITE=1` the hunt server serves a website on port 4318, the same port as
+  OTLP ingest and the Hunt API, built from
   `apps/site/`, with five pages: Home; The Lab, a live view of every check with its measurements, events and,
   under `SPECHUNTER_PUBLIC_DEMO=1`, the demo shop's fault switches (each turns itself off after 2 minutes); Autopsy,
   one violation with its evidence traces as a waterfall and its bugfix spec as a download; For judges; and Docs,
   rendered from `docs/guide/`.
-- **Hosting config ready, not yet deployed.** A `Dockerfile`, `fly.toml` and a hosted launcher run the hunt server,
-  shop and traffic generator in one container on one always-on Fly.io machine, with the databases on a 1 GB
-  volume. The root README's Deploy section lists the commands; the human runs the deploy.
+- **Deployed: the hosted demo.** https://spechunter.fly.dev runs from a `Dockerfile`, `fly.toml` and a hosted
+  launcher: the hunt server, shop and traffic generator in one container on one always-on Fly.io machine, with the
+  databases on a 1 GB volume. The root README's Deploy section lists the commands; the human runs each deploy.
 - **Not built yet:** the GitHub connection.

@@ -194,7 +194,8 @@ Docker install is not needed to deploy.
 
 ### Commands
 
-Edit the two placeholders in `fly.toml` first: set `app` to the app name (it becomes `<app>.fly.dev`) and
+`fly.toml` is set for the hosted demo: `app = "spechunter"` (https://spechunter.fly.dev) and
+`primary_region = "iad"`. To deploy a copy of your own, set `app` to your app name (it becomes `<app>.fly.dev`) and
 `primary_region` to a Fly region code, for example `ams` (`fly platform regions` lists them). Then run, in order:
 
 ```sh
@@ -234,8 +235,10 @@ curl -fsS -H "Authorization: Bearer $api_token" "https://$app.fly.dev/api/v1/che
 server, shop and traffic generator starting with prefixed output. The health route `/site-api/v1/config` answers
 JSON with `publicDemo` set to `true`, `/lab` answers `200`, and the Hunt API lists the three demo-shop checks.
 
-To show the GitHub and video links on the Site, uncomment `SPECHUNTER_SITE_GITHUB_URL` and
-`SPECHUNTER_SITE_VIDEO_URL` in the `[env]` block of `fly.toml`, set them to https URLs, and run `fly deploy` again.
+The Site's GitHub and video links are already set as plain environment variables in the `[env]` block of
+`fly.toml`: `SPECHUNTER_SITE_GITHUB_URL` (https://github.com/Abdul-Jimoh/spechunter) and `SPECHUNTER_SITE_VIDEO_URL`
+(https://youtu.be/3uFXnbnwrAQ). They are public URLs, not Fly secrets. To change or hide a link, edit or remove its
+line and run `fly deploy` again; each must be an https URL.
 
 ### Secrets
 

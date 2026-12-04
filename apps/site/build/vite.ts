@@ -2,7 +2,8 @@ import { cpSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { InlineConfig, Plugin } from 'vite';
-import { injectShell } from './shell.js';
+import { OG_IMAGE_FILE, OG_IMAGE_SOURCE, PAGE_META, titleOf, withMeta } from './meta.js';
+import { injectShell, pageOfEntry } from './shell.js';
 
 /** The Site_Source root, `apps/site/`. */
 export const SITE_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -36,7 +37,21 @@ function siteShell(root: string): Plugin {
     name: 'spechunter-site-shell',
     transformIndexHtml: {
       order: 'pre',
-      handler: (html, ctx) => injectShell(html, relative(root, ctx.filename).split(sep).join('/')),
+      handler: (html, ctx) => {
+        const entry = relative(root, ctx.filename).split(sep).join('/');
+        return withMeta(injectShell(html, entry), { ...PAGE_META[pageOfEntry(entry)], title: titleOf(html) });
+      },
+    },
+  };
+}
+
+/** Copies the share image the Open Graph tags name to `<outDir>/og-image.png`, so it is served from the Site. */
+function shareImage(root: string, outDir: string): Plugin {
+  return {
+    name: 'spechunter-site-share-image',
+    apply: 'build',
+    writeBundle() {
+      cpSync(join(root, '..', '..', OG_IMAGE_SOURCE), join(outDir, OG_IMAGE_FILE));
     },
   };
 }
@@ -99,7 +114,7 @@ export function siteViteConfig(
     root,
     base: '/',
     publicDir: false,
-    plugins: [siteShell(root), vendoredFonts(root, outDir), siteFacts(factsPath)],
+    plugins: [siteShell(root), vendoredFonts(root, outDir), shareImage(root, outDir), siteFacts(factsPath)],
     build: {
       outDir,
       emptyOutDir: true,

@@ -119,6 +119,7 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting beyond t
 7. THE Hunt_Server SHALL send every Site response with the headers `Content-Security-Policy` allowing scripts, styles, fonts, images and connections from the Site's own origin only, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a `frame-ancestors 'none'` directive
 8. THE Site SHALL load every font, script, style and image from the Site's own origin and send no request to any other origin
 9. THE Hunt_Server SHALL keep the Hunt_API unchanged, still requiring the API_Token, whether or not the Site_Flag is set
+10. THE Site SHALL give every Site_Page, each Docs_Page included, a meta description of at most 160 characters and the Open Graph tags `og:title` (the page title), `og:description`, `og:type`, `og:url` (the page's path on `https://spechunter.fly.dev`) and `og:image`, naming a screenshot from `docs/images/` that the Site_Assets hold, with each Docs_Page described by its own opening text
 
 ### Requirement 2: Keep Secrets on the Server
 
@@ -268,7 +269,7 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting beyond t
 
 1. THE Site SHALL treat every Telemetry_Value in a Site_Views response as untrusted data
 2. WHEN the Site renders a Telemetry_Value, THE Site SHALL insert the Telemetry_Value as a text node, and never as HTML, an attribute name, a URL, a style or a script
-3. WHEN the Site shows a group of Telemetry_Values, THE Site SHALL show the Untrusted_Label directly above the group
+3. WHEN the Site shows a group of Telemetry_Values, THE Site SHALL place the Untrusted_Label directly above the group, visually hidden with the `visually-hidden` class and kept in the accessibility tree, so screen readers read it before the group and through the group's `aria-describedby` where the group has one
 4. WHEN a Telemetry_Value was cut to the Value_Cap, THE Site SHALL show the cut value followed by a mark stating the original length
 5. THE Site SHALL build every link and file name from Violation_Ids, Bugfix_Folders and fixed paths, and never from a Telemetry_Value
 6. THE Site SHALL write no Telemetry_Value into a heading, the page title or a Check_Title

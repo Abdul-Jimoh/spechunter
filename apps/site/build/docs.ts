@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import MarkdownIt, { type Token } from 'markdown-it';
 import { pageEntry } from '../../../src/site/static.js';
 import type { DocsIndex, DocsIndexSection } from '../src/docs/types.js';
+import { PAGE_META, shortDescription, withMeta, type PageMeta } from './meta.js';
 import { DEFAULT_OUT_DIR } from './vite.js';
 
 /** The Docs_Folder, `docs/guide/`, relative to the repository root. */
@@ -267,8 +268,16 @@ export function docsPageMarkup(pages: readonly RenderedDocsPage[], page: Rendere
   ].join('\n');
 }
 
-/** One Docs page from the built template: the fallback content and the title replaced. */
-export function docsPageHtml(template: string, markup: string, title: string): string {
+/**
+ * One Docs page from the built template: the fallback content, the title and, when `meta` is given, the description
+ * and Open Graph tags replaced.
+ */
+export function docsPageHtml(
+  template: string,
+  markup: string,
+  title: string,
+  meta?: Omit<PageMeta, 'title'>,
+): string {
   const start = template.indexOf(DOCS_START);
   const end = template.indexOf(DOCS_END);
   if (start === -1 || end < start || template.indexOf(DOCS_START, start + 1) !== -1) {
@@ -276,7 +285,8 @@ export function docsPageHtml(template: string, markup: string, title: string): s
   }
   const withBody = template.slice(0, start) + markup + template.slice(end + DOCS_END.length);
   if (!/<title>[^<]*<\/title>/.test(withBody)) throw new Error('the built docs/index.html has no <title>');
-  return withBody.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`);
+  const titled = withBody.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`);
+  return meta === undefined ? titled : withMeta(titled, { ...meta, title });
 }
 
 /** Reads a Docs_Folder file, failing when its real path lies outside the Docs_Folder (interface 19.3). */
@@ -304,12 +314,16 @@ export function writeDocs(outDir: string = DEFAULT_OUT_DIR, root: string = REPO_
   const templatePath = join(outDir, 'docs', 'index.html');
   const template = readFileSync(templatePath, 'utf8');
   mkdirSync(join(outDir, 'docs'), { recursive: true });
+  const intro = new Map(index.pages.map((p) => [p.slug, p.text]));
   for (const page of pages) {
-    const html = docsPageHtml(template, docsPageMarkup(pages, page), `${page.title} · Docs · SpecHunter`);
+    // A page's description is its opening text, or its title when it has none.
+    const description = shortDescription(intro.get(page.slug) || `${page.title}: part of the SpecHunter guide.`);
+    const meta = { path: `/docs/${page.slug}`, description };
+    const html = docsPageHtml(template, docsPageMarkup(pages, page), `${page.title} · Docs · SpecHunter`, meta);
     writeFileSync(join(outDir, 'docs', `${page.slug}.html`), html);
   }
   const first = pages[0]!;
-  writeFileSync(templatePath, docsPageHtml(template, docsPageMarkup(pages, first), 'Docs · SpecHunter'));
+  writeFileSync(templatePath, docsPageHtml(template, docsPageMarkup(pages, first), 'Docs · SpecHunter', PAGE_META.docs));
   writeFileSync(join(outDir, DOCS_INDEX_FILE), `${JSON.stringify(index)}\n`);
   return pages;
 }

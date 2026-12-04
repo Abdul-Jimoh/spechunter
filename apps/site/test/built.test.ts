@@ -105,6 +105,40 @@ describe('built Site_Assets', () => {
     expect(titles.size).toBe(htmlFiles().length);
   });
 
+  it('gives every page a description and Open Graph tags with its own URL and a same-origin image (interface 1.10)', () => {
+    const descriptions = new Map<string, string>();
+    const urls = new Set<string>();
+    for (const file of htmlFiles()) {
+      const from = relative(outDir, file);
+      const doc = new JSDOM(readFileSync(file, 'utf8')).window.document;
+      const meta = (selector: string): string => {
+        const els = doc.querySelectorAll(`meta[${selector}]`);
+        expect(els, `${from}: ${selector}`).toHaveLength(1);
+        return els[0]!.getAttribute('content') ?? '';
+      };
+      const description = meta('name="description"');
+      expect(description.length, from).toBeGreaterThan(20);
+      expect(description.length, from).toBeLessThanOrEqual(160);
+      expect(meta('property="og:description"'), from).toBe(description);
+      expect(meta('property="og:title"'), from).toBe(doc.title);
+      expect(meta('property="og:type"'), from).toBe('website');
+      const url = meta('property="og:url"');
+      expect(url, from).toMatch(/^https:\/\/spechunter\.fly\.dev\//);
+      // docs/index.html serves /docs; every other file serves the path of its name.
+      const path = from === 'index.html' ? '/' : `/${from.replace(/(\/index)?\.html$/, '')}`;
+      expect(new URL(url).pathname, from).toBe(path);
+      urls.add(url);
+      const image = new URL(meta('property="og:image"'));
+      expect(image.origin, from).toBe('https://spechunter.fly.dev');
+      assertLocal(image.pathname, from);
+      descriptions.set(from, description);
+    }
+    expect(urls.size).toBe(htmlFiles().length);
+    // Each Docs page is described by its own opening text.
+    const docsPages = [...descriptions].filter(([f]) => f.startsWith('docs/') && f !== 'docs/index.html');
+    expect(new Set(docsPages.map(([, d]) => d)).size).toBe(docsPages.length);
+    expect(new Set([...descriptions].filter(([f]) => !f.startsWith('docs/')).map(([, d]) => d)).size).toBe(4);
+  });
   it('writes no GitHub or video link into the Site_Assets (interface 20.4)', () => {
     const text = allFiles(outDir)
       .filter((f) => /\.(html|js|css|json)$/.test(f))
