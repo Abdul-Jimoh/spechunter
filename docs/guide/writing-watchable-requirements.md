@@ -39,6 +39,8 @@ WHEN an order is placed, THE system SHALL send a confirmation email within 30 se
 ## What stays unobservable
 
 - No number: "THE system SHALL respond quickly" gets the reason "ambiguous timing constraint".
+- A percentile: "within 300 ms for 99% of requests", "p99" or "95th percentile" gets the reason "percentile
+  latency is not supported", because a latency check bounds every call.
 - No measurable outcome: "THE system SHALL be easy to use" matches no shape.
 - A `FOR ALL` property line is skipped.
 

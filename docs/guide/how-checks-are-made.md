@@ -37,6 +37,8 @@ Each criterion gets one of three check shapes, or none:
 
 A criterion with no shape is listed as unobservable, with its reason. A response with a vague timing word such as
 "quickly" or "promptly" gets the reason "ambiguous timing constraint".
+A latency criterion that bounds only a share of the calls ("for 99% of requests", "p99", "95th percentile") gets
+the reason "percentile latency is not supported", because a latency check bounds every call.
 
 ## Bind
 

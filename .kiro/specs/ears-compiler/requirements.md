@@ -33,6 +33,7 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 - **Requirement_Heading**: A markdown heading whose text starts with the word "Requirement" followed by a whole number N, such as "### Requirement 3: Payments"
 - **Required_Phrase**: A clause phrase that decides what a check measures (the operation, the trigger event or the response event) and therefore needs a binding
 - **Ambiguous_Timing_Word**: One of the words or phrases quickly, promptly, fast, as soon as possible, immediately, in a timely manner and reasonable time, matched case-insensitively as whole words
+- **Percentile_Phrase**: A phrase that bounds only a share of the calls: "p" followed by a one- or two-digit number with an optional decimal part ("p99", "P99.9"), the word "percentile" or "percentiles", or a whole or decimal number followed by "%" or "percent" and the word "of" ("99% of requests"), matched case-insensitively as whole words outside double-quoted text
 
 ## Requirements
 
@@ -185,6 +186,7 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 4. WHEN a requirement references systems or events not defined in the binding file, THE Check_Compiler SHALL report the requirement as unbound and SHALL NOT compile a check for it
 5. WHEN the Check_Compiler encounters an internal error during compilation, THE Check_Compiler SHALL return a descriptive error message with the requirement text
 6. WHEN the Check_Compiler returns a compile error for a requirement, THE Check_Compiler SHALL set the error's requirementText to the requirement's verbatim source text, or to the text rebuilt from the requirement's clauses when the requirement has no source text
+7. WHEN a requirement matches the latency Check_Shape and any of its clauses contains a Percentile_Phrase, THE Check_Compiler SHALL classify the requirement as unobservable with reason "percentile latency is not supported" and SHALL NOT compile a check for it
 
 ### Requirement 10: Support Batch Processing
 

@@ -70,6 +70,23 @@ export function hasAmbiguousTimingWord(response: string): boolean {
   return AMBIGUOUS_TIMING_PATTERN.test(maskQuoted(response).text);
 }
 
+export const PERCENTILE_LATENCY_REASON = 'percentile latency is not supported';
+
+// "p99", "p99.9"; "95th percentile"; "99% of requests", "99.9 percent of calls".
+const PERCENTILE_PATTERN =
+  /(?<![\p{L}\p{N}_-])(?:p\d{1,2}(?:\.\d+)?(?![\p{L}\p{N}_-])|percentiles?(?![\p{L}\p{N}_-])|\d+(?:\.\d+)?\s*(?:%|percent\b)\s+of\b)/iu;
+
+/**
+ * A latency check bounds every call, so a requirement that bounds only a share of them ("99% of requests", "p99",
+ * "95th percentile") would be judged too strictly. Every clause is searched; double-quoted text is masked.
+ */
+export function hasPercentilePhrase(req: Requirement): boolean {
+  const { where, while: whileClause, when, if: ifClause, response } = req.clauses;
+  return [where, whileClause, when, ifClause, response].some(
+    (clause) => clause !== undefined && PERCENTILE_PATTERN.test(maskQuoted(clause).text),
+  );
+}
+
 export const GENERIC_SYSTEM_NAMES: readonly string[] = ['system', 'service', 'application', 'app'];
 
 export function isGenericSystemName(system: string): boolean {
@@ -150,6 +167,9 @@ export function classifyRequirement(req: Requirement, bindings: BindingFile): Cl
         ? 'ambiguous timing constraint'
         : 'No supported check shape matches this requirement',
     };
+  }
+  if (shape === 'latency' && hasPercentilePhrase(req)) {
+    return { observable: false, reason: PERCENTILE_LATENCY_REASON };
   }
 
   const bindingResult = resolveRequirementBindings(req, bindings);

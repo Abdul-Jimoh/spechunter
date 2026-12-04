@@ -6,6 +6,7 @@ import {
   compileErrorRateCheck,
   compileSequenceCheck,
   resolveRequirementBindings,
+  PERCENTILE_LATENCY_REASON,
 } from '../../src/checks/compiler.js';
 import { parseRequirements } from '../../src/ears/parser.js';
 import type { Requirement } from '../../src/ears/types.js';
@@ -929,6 +930,56 @@ describe('ambiguous timing words', () => {
     expect(result.unobservable).toEqual([]);
     expect(result.errors).toEqual([]);
     expect(result.checks.map(c => c.type)).toEqual(['latency']);
+  });
+});
+
+describe('percentile latency', () => {
+  const bindings: BindingFile = {
+    version: '1.0',
+    bindings: {
+      'a user authenticates': { spanName: 'auth.login' },
+      'an order is placed': { spanName: 'order.place' },
+      'confirmation email': { spanName: 'email.send' },
+    },
+  };
+
+  function compileOne(statement: string) {
+    const parsed = parseRequirements({ markdown: `#### Acceptance Criteria\n\n1. ${statement}\n` });
+    expect(parsed.errors).toEqual([]);
+    return compileRequirements({ requirements: parsed.requirements, bindings });
+  }
+
+  it.each([
+    'WHEN a user authenticates, THE system SHALL respond within 300 ms for 99% of requests',
+    'WHEN a user authenticates, THE system SHALL respond within 300 ms for 99.9 percent of requests',
+    'WHEN a user authenticates, THE system SHALL respond within 300 ms at p99',
+    'WHEN a user authenticates, THE system SHALL respond within 2 seconds at the P95',
+    'WHEN a user authenticates, THE system SHALL respond within 300 ms at the 95th percentile',
+    'WHERE latency is measured at p99.9, WHEN a user authenticates, THE system SHALL respond within 300 ms',
+  ])('makes "%s" unobservable with the percentile reason', statement => {
+    const result = compileOne(statement);
+    expect(result.checks).toEqual([]);
+    expect(result.errors).toEqual([]);
+    expect(result.unbound).toEqual([]);
+    expect(result.unobservable.map(u => u.reason)).toEqual([PERCENTILE_LATENCY_REASON]);
+    expect(PERCENTILE_LATENCY_REASON).toBe('percentile latency is not supported');
+  });
+
+  it.each([
+    'WHEN a user authenticates, THE system SHALL respond within 300 ms',
+    'WHEN a user authenticates, THE system SHALL respond within 300 ms for every request',
+    'WHEN a user authenticates, THE system SHALL respond within 300 ms and show the label "p99"',
+    'WHEN a user authenticates, THE system SHALL respond within 300 ms on app99 hosts',
+  ])('still compiles "%s" into a latency check', statement => {
+    const result = compileOne(statement);
+    expect(result.unobservable).toEqual([]);
+    expect(result.checks.map(c => c.type)).toEqual(['latency']);
+  });
+
+  it('leaves other shapes alone: a sequence check with a share of orders still compiles', () => {
+    const result = compileOne('WHEN an order is placed, THE system SHALL send the confirmation email within 30 seconds for 99% of orders');
+    expect(result.unobservable).toEqual([]);
+    expect(result.checks.map(c => c.type)).toEqual(['sequence']);
   });
 });
 

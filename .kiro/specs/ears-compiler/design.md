@@ -555,6 +555,12 @@ Any other unit (day, week, ms) does not match, so the compiler returns the exist
 
 Example: fixture requirement 2.3, "IF the payment gateway is unreachable, THEN THE system SHALL tell the shopper quickly", is unobservable with reason `ambiguous timing constraint`.
 
+**Percentile latency.** A latency check bounds every call in the window, so a requirement that bounds only a share of the calls ("within 300 ms for 99% of requests", "p99", "95th percentile") would be judged far too strictly as one. When `detectShape` gives `latency`, `classifyRequirement` searches every clause (`where`, `while`, `when`, `if`, `response`) for a Percentile_Phrase before resolving bindings (requirement 9.7):
+
+- Pattern (`hasPercentilePhrase` in `src/checks/compiler.ts`): `p` and a one- or two-digit number with an optional decimal part (`p99`, `P99.9`); `percentile` or `percentiles`; or a number, `%` or `percent`, then `of` (`99% of requests`, `99.9 percent of calls`). Case-insensitive, whole words (no letter, digit, underscore or hyphen before or after, so `app99` does not match), with double-quoted text masked first.
+- Reason: exactly `percentile latency is not supported` (`PERCENTILE_LATENCY_REASON`). The requirement is unobservable even when its phrases have no binding, since no binding would make the check right.
+- Only the latency shape is affected. Error-rate requirements state their ceiling as a percentage by design, and sequence requirements are left as they are.
+
 **Check ids for repeated requirement ids.** Requirement ids come from the caller and can repeat (the same requirement listed twice, or ids built from numbers that recur across files). `compileRequirements` keeps check ids unique within one result: the first check for an id uses the id itself, and later ones get `#2`, `#3`, … (the counter keeps going until it finds an unused id, so a literal input id such as `x#2` cannot collide). `metadata.requirementId` always keeps the original, unsuffixed id. Suffixing is per call, so compiling the same input twice gives the same ids. (Requirement 11.5) Covered by `test/batch.test.ts` ("gives a repeated requirement a #2 check id and keeps the original requirement id in metadata"), the Property 10 unique-id tests and "handles repeated requirement ids entry by entry and suffixes repeated check ids" in `test/checks/compiler.property.test.ts`, and the repeated-requirement case in `test/determinism.property.test.ts`.
 
 **Check metadata numbers.** `buildCheckMetadata` copies `parentRequirement` into `CheckMetadata.requirementNumber` and `requirementNumber` into `CheckMetadata.criterionNumber`, so a check from criterion 3.1 has `requirementNumber: "3"` and `criterionNumber: "3.1"`. Each field is left absent when its source is absent. (The code before this change copied the two fields the other way round. No parser output set them, so only tests that build requirements in code depended on the old mapping: the metadata test in `test/checks/compiler.test.ts` and Property 10 in `test/checks/compiler.property.test.ts`. Task 17.2 updates both.) (Requirement 11.6)
@@ -594,6 +600,7 @@ The compile error message has the form `conflicting correlation attributes for r
 
 **Unobservable Reasons** (exact strings the compiler returns today):
 - `ambiguous timing constraint`: no shape matched and the response clause contains an Ambiguous_Timing_Word (see "Ambiguous timing" above)
+- `percentile latency is not supported`: the latency shape matched and a clause contains a Percentile_Phrase (see "Percentile latency" above)
 - `No supported check shape matches this requirement`: every other unobservable requirement
 
 Reasons such as "describes internal state not exposed in telemetry" or "organizational, not system behavior" would need a classifier the compiler does not have; they are not produced.
@@ -912,7 +919,7 @@ test/
     bindings.test.ts                # Binding loader unit tests
     bindings.property.test.ts       # Properties 5, 23
     binding-resolution.test.ts      # Binding resolution examples
-    compiler.test.ts                # Compiler unit tests (incl. decimal percentages, correlation conflicts, window units, ambiguous timing, compile error text, mixed ambiguous/missing, metadata numbers)
+    compiler.test.ts                # Compiler unit tests (incl. decimal percentages, correlation conflicts, window units, ambiguous timing, compile error text, mixed ambiguous/missing, metadata numbers, percentile latency)
     compiler.property.test.ts       # Properties 6, 7, 8, 10, 21, 24
     serializer.test.ts
     serializer.property.test.ts     # Property 9
