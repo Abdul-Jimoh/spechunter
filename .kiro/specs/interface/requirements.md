@@ -284,7 +284,7 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting beyond t
 1. WHERE `SPECHUNTER_PUBLIC_DEMO` is unset or set to a value other than `1`, THE Hunt_Server SHALL serve no Fault_Proxy endpoint and answer those paths with status 404
 2. WHERE Public_Demo is on, IF `SPECHUNTER_SHOP_ADMIN_TOKEN` is unset or empty, THEN THE Hunt_Server SHALL exit at start-up with a message naming `SPECHUNTER_SHOP_ADMIN_TOKEN`
 3. WHERE Public_Demo is on, IF `SPECHUNTER_SHOP_URL` is set to a value that is not an http or https URL, THEN THE Hunt_Server SHALL exit at start-up with a message naming `SPECHUNTER_SHOP_URL`
-4. WHEN the Fault_Proxy receives `GET /site-api/v1/faults`, THE Fault_Proxy SHALL read `GET /admin/faults` from the Demo_Shop and return each Fault_Name's state, the time left before its automatic turn-off when the fault is on, and the Fault_Map entry of each fault
+4. WHEN the Fault_Proxy receives `GET /site-api/v1/faults`, THE Fault_Proxy SHALL read `GET /admin/faults` from the Demo_Shop and return each Fault_Name's state, the time left before its automatic turn-off (`autoOffInMs`) and the time since it was switched on (`onForMs`, the time since its turn-off time less the Fault_Hold) when the fault is on and held, and the Fault_Map entry of each fault
 5. WHEN the Fault_Proxy receives `POST /site-api/v1/faults/<Fault_Name>` with the body `{"enabled": true}` or `{"enabled": false}`, THE Fault_Proxy SHALL send `PUT /admin/faults/<Fault_Name>` with that body and the Shop_Admin_Token to the Demo_Shop and return the new state
 6. IF a Fault_Proxy request names a fault that is not a Fault_Name, THEN THE Fault_Proxy SHALL respond with status 404 and send no request to the Demo_Shop
 7. IF a Fault_Proxy request body is not exactly `{"enabled": true}` or `{"enabled": false}`, is larger than 1024 bytes, or lacks the content type `application/json`, THEN THE Fault_Proxy SHALL respond with status 400 or 413 and send no request to the Demo_Shop
@@ -295,6 +295,9 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting beyond t
 12. WHILE a fault switch request is in flight, THE Site SHALL mark the switch as busy and ignore further activation of that switch
 13. IF a fault switch request fails, THEN THE Site SHALL return the switch to the state the Fault_Proxy last reported and show the error beside the switch
 14. THE repository SHALL hold the Fault_Map and a test that compiles the demo-shop requirements with `demo/shop/bindings.json` and asserts that each Fault_Map entry names a Held_Check of the matching shape: `slow-db` latency, `payment-failure` error rate and `skip-email` sequence
+15. WHEN a visitor turns a fault on with a switch and the Fault_Proxy confirms it, THE Site SHALL remember in sessionStorage the Fault_Name and the time this browser turned it on, forget it once the Fault_Proxy reports the fault off or an on-time more than 10 s from the remembered one, and keep the record in memory for the page's life when sessionStorage is unavailable
+16. WHEN the Site shows a fault switch that is on with a time left, THE Site SHALL state "You switched this on N s ago; it turns off on its own in M:SS" when it remembers this browser turning that fault on, and "Someone else switched this on N s ago; it turns off on its own in M:SS" otherwise, with N the whole seconds since the fault was switched on and M:SS the time left
+17. WHEN a poll of the Fault_Proxy shows that a fault was switched on by someone else or was turned off, THE Site SHALL announce the change once in the polite live region, without announcing the countdown
 
 ### Requirement 12: Turn Faults Off on Their Own
 

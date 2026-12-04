@@ -80,6 +80,9 @@ of 50 products from Open Prices, live traffic, and three fault switches. Its own
   45 s. The email check is slower because a missing event can only be called missing once its deadline has passed.
 - Limits: only 3 of the demo shop's 79 requirements can be checked from traces (the other 76 are listed with the
   reason); three check shapes; a single server with SQLite; someone has to write the bindings file.
+- Shared switches: the hosted site is one public demo with one shop, so a fault switch any visitor turns on breaks
+  the shop for everyone. Each switch says whether you or someone else turned it on, and turns off on its own after
+  120 s.
 
 ## More
 

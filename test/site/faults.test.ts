@@ -237,7 +237,7 @@ describe('GET and POST /site-api/v1/faults', () => {
       { method: 'PUT', path: '/admin/faults/payment-failure', authorization: `Bearer ${TOKEN}`, body: '{"enabled":true}' },
     ]);
     const pf = json(r).faults.find((f: any) => f.name === 'payment-failure');
-    expect(pf).toEqual({ name: 'payment-failure', enabled: true, autoOffInMs: FAULT_HOLD_MS, spec: 'demo-shop', criterion: '6.2' });
+    expect(pf).toEqual({ name: 'payment-failure', enabled: true, autoOffInMs: FAULT_HOLD_MS, onForMs: 0, spec: 'demo-shop', criterion: '6.2' });
     expect(r.body).not.toContain(TOKEN);
     expect(events()).toEqual([['fault-on', 'payment-failure']]);
   });
@@ -250,7 +250,7 @@ describe('GET and POST /site-api/v1/faults', () => {
     expect(r.status).toBe(200);
     expect(shop.calls.at(-1)).toMatchObject({ method: 'GET', path: '/admin/faults', authorization: `Bearer ${TOKEN}` });
     expect(json(r).faults).toEqual([
-      { name: 'slow-db', enabled: true, autoOffInMs: 90_000, spec: 'demo-shop', criterion: '6.1' },
+      { name: 'slow-db', enabled: true, autoOffInMs: 90_000, onForMs: 30_000, spec: 'demo-shop', criterion: '6.1' },
       { name: 'payment-failure', enabled: false, spec: 'demo-shop', criterion: '6.2' },
       { name: 'skip-email', enabled: false, spec: 'demo-shop', criterion: '6.3' },
     ]);
@@ -437,7 +437,7 @@ describe('Automatic turn-off', () => {
     await p.answer(post('skip-email', ON));
     clock.advance(60_000);
     const again = await p.answer(post('skip-email', ON));
-    expect(json(again).faults.find((f: any) => f.name === 'skip-email').autoOffInMs).toBe(60_000);
+    expect(json(again).faults.find((f: any) => f.name === 'skip-email')).toMatchObject({ autoOffInMs: 60_000, onForMs: 60_000 });
     clock.advance(60_000);
     await waitFor(() => events().length === 2, 'fault-auto-off');
     expect(events()).toEqual([

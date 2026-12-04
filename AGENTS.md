@@ -126,3 +126,5 @@ in the repository.
 - Only three check shapes exist (latency, error rate, sequence); every other requirement is listed as unobservable.
 - The Recompile hook fires on saves by the Kiro agent only, not on saves by hand in the editor.
 - The hosted demo is one machine with one volume and no replica.
+- The fault switches are shared: there is one public demo, so a switch any visitor turns on affects everyone. Each
+  turns off on its own after 120 s, and the switch says whether this browser or someone else turned it on.

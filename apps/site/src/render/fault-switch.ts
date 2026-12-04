@@ -19,6 +19,8 @@ export interface FaultView {
   name: FaultName;
   enabled: boolean;
   autoOffInMs?: number;
+  /** How long ago the fault was switched on, while the Fault_Proxy holds it. */
+  onForMs?: number;
   spec?: string;
   criterion?: string;
 }
@@ -40,6 +42,7 @@ export function parseFaults(body: unknown): FaultView[] | undefined {
     if (typeof f.autoOffInMs === 'number' && Number.isFinite(f.autoOffInMs) && f.autoOffInMs >= 0) {
       view.autoOffInMs = f.autoOffInMs;
     }
+    if (typeof f.onForMs === 'number' && Number.isFinite(f.onForMs) && f.onForMs >= 0) view.onForMs = f.onForMs;
     if (typeof f.spec === 'string') view.spec = f.spec;
     if (typeof f.criterion === 'string') view.criterion = f.criterion;
     out.push(view);
@@ -59,11 +62,84 @@ export function shapeText(shape: FaultShape): string {
   return SHAPE_TEXT[shape];
 }
 
+/** Time left as M:SS, rounded up to the second: "1:58", "0:07". */
 export function formatTimeLeft(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return m > 0 ? `${m} min ${String(s).padStart(2, '0')} s` : `${s} s`;
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/**
+ * The state line of a switch that is on (interface 11.16). The public demo is shared, so it says whether this
+ * browser switched the fault on or someone else did, how long ago, and how long is left before it turns off.
+ */
+export function onStateText(owner: 'you' | 'someone', onForMs: number | undefined, autoOffInMs: number | undefined): string {
+  if (autoOffInMs === undefined) return 'On';
+  const who = owner === 'you' ? 'You switched this on' : 'Someone else switched this on';
+  const ago = onForMs === undefined ? '' : ` ${Math.floor(Math.max(0, onForMs) / 1000)} s ago`;
+  return `${who}${ago}; it turns off on its own in ${formatTimeLeft(autoOffInMs)}`;
+}
+
+/** The sessionStorage key holding, per Fault_Name, when this browser switched it on (its own clock, Unix ms). */
+export const OWN_SWITCHES_KEY = 'spechunter.fault-switches.mine';
+/**
+ * A record of this browser's own switch-on counts only while it agrees with the Fault_Proxy's on-time to within
+ * this much, so a record left from an earlier hold does not claim a fault someone else switched on later.
+ */
+export const OWN_MATCH_MS = 10_000;
+
+export type OwnStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** sessionStorage, or undefined where the browser refuses it (private modes, blocked storage). */
+function sessionStore(): OwnStorage | undefined {
+  try {
+    const store = globalThis.sessionStorage;
+    store.getItem(OWN_SWITCHES_KEY);
+    return store;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * When this browser switched each fault on. Kept in `storage` so a reload in the same tab still knows; without
+ * storage, or when it throws, the record lives in memory for the page's life.
+ */
+function ownSwitches(storage: OwnStorage | undefined) {
+  let memory: Record<string, number> = {};
+  const read = (): Record<string, number> => {
+    if (storage === undefined) return memory;
+    try {
+      const parsed: unknown = JSON.parse(storage.getItem(OWN_SWITCHES_KEY) ?? '{}');
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+      const out: Record<string, number> = {};
+      for (const [k, v] of Object.entries(parsed)) if (isFaultName(k) && typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+      return out;
+    } catch {
+      return memory;
+    }
+  };
+  const write = (next: Record<string, number>): void => {
+    memory = next;
+    if (storage === undefined) return;
+    try {
+      if (Object.keys(next).length === 0) storage.removeItem(OWN_SWITCHES_KEY);
+      else storage.setItem(OWN_SWITCHES_KEY, JSON.stringify(next));
+    } catch {
+      // The in-memory copy still holds it.
+    }
+  };
+  return {
+    onAt: (name: FaultName): number | undefined => read()[name],
+    set(name: FaultName, at: number): void {
+      write({ ...read(), [name]: at });
+    },
+    clear(name: FaultName): void {
+      const current = read();
+      if (!(name in current)) return;
+      const { [name]: _gone, ...rest } = current;
+      write(rest);
+    },
+  };
 }
 
 export interface FaultSwitchOptions {
@@ -83,6 +159,8 @@ export interface FaultSwitchOptions {
   place?: (name: FaultName, row: HTMLElement) => void;
   /** False leaves out the "Breaks ..." line and the requirement reference under each switch; default true. */
   showMeta?: boolean;
+  /** Where this browser remembers the faults it switched on; default sessionStorage, `null` for memory only. */
+  storage?: OwnStorage | null;
 }
 
 /** What a switch says: its Fault_Map switch label and the title of the requirement it breaks. */
@@ -188,6 +266,7 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
   const spoken = (name: FaultName): string => (labels.has(name) ? `"${shown(name)}"` : name);
   let polling: Promise<void> | undefined;
   let loadFailed = false;
+  const own = ownSwitches(options.storage === null ? undefined : (options.storage ?? sessionStore()));
 
   const status = el(doc, 'p', 'fault-switches__status');
   status.textContent = 'Reading the fault switches…';
@@ -231,21 +310,50 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
     if (busy.has(name)) {
       p.state.textContent = p.button.getAttribute('aria-checked') === 'true' ? 'Turning on…' : 'Turning off…';
     } else if (view.enabled) {
-      p.state.textContent =
-        view.autoOffInMs === undefined
-          ? 'On'
-          : `On · turns off on its own in ${formatTimeLeft(view.autoOffInMs - (now() - at))}`;
+      const text = onLine(name, view, at);
+      if (p.state.textContent !== text) p.state.textContent = text;
     } else p.state.textContent = 'Off';
+  }
+
+  function onLine(name: FaultName, view: FaultView, at: number): string {
+    const elapsed = now() - at;
+    const mine = own.onAt(name);
+    const onFor = view.onForMs !== undefined ? view.onForMs + elapsed : mine === undefined ? undefined : now() - mine;
+    const left = view.autoOffInMs === undefined ? undefined : view.autoOffInMs - elapsed;
+    return onStateText(mine === undefined ? 'someone' : 'you', onFor, left);
+  }
+
+  /** Forgets this browser's record of a fault that is off, or that the Fault_Proxy says went on at another time. */
+  function checkOwn(view: FaultView, at: number): void {
+    const mine = own.onAt(view.name);
+    if (mine === undefined) return;
+    if (!view.enabled) own.clear(view.name);
+    else if (view.onForMs !== undefined && Math.abs(at - view.onForMs - mine) > OWN_MATCH_MS) own.clear(view.name);
   }
 
   function renderAll(): void {
     for (const name of names) render(name);
   }
 
-  function accept(faults: readonly FaultView[]): void {
+  /** `pressed` names the switch this browser just pressed; `send` announces its change, not this. */
+  function accept(faults: readonly FaultView[], pressed?: FaultName): void {
     const at = now();
-    for (const view of faults) if (!busy.has(view.name)) reported.set(view.name, { view, at });
-    announceIf(loadFailed, 'The fault switches are reachable again.');
+    const messages: string[] = [];
+    if (loadFailed) messages.push('The fault switches are reachable again.');
+    for (const view of faults) {
+      if (busy.has(view.name)) continue;
+      const before = reported.get(view.name)?.view.enabled;
+      checkOwn(view, at);
+      reported.set(view.name, { view, at });
+      // Announced once per change seen by a poll; the countdown is never announced.
+      if (before === undefined || before === view.enabled || view.name === pressed || !names.includes(view.name)) continue;
+      if (!view.enabled) messages.push(`${spoken(view.name)} is off.`);
+      else if (own.onAt(view.name) === undefined) {
+        const left = view.autoOffInMs === undefined ? '' : `; it turns off on its own in ${formatTimeLeft(view.autoOffInMs)}`;
+        messages.push(`Someone else switched ${spoken(view.name)} on${left}.`);
+      }
+    }
+    if (messages.length > 0) announce(doc, messages.join(' '));
     loadFailed = false;
     list.hidden = options.place !== undefined;
     for (const p of parts.values()) p.row.hidden = false;
@@ -330,9 +438,19 @@ export function startFaultSwitches(doc: Document, container: HTMLElement, option
     const p = parts.get(name)!;
     const confirmed = faults?.find((f) => f.name === name);
     if (faults !== undefined && confirmed !== undefined) {
-      accept(faults);
+      // A fault that was already on when this press reached the proxy was switched on by someone else first.
+      const switchedHere = confirmed.enabled && enabled && (confirmed.onForMs ?? 0) <= OWN_MATCH_MS;
+      if (switchedHere) own.set(name, now() - (confirmed.onForMs ?? 0));
+      accept(faults, name);
       const time = confirmed.autoOffInMs === undefined ? '' : `; it turns off on its own in ${formatTimeLeft(confirmed.autoOffInMs)}`;
-      announce(doc, confirmed.enabled ? `${spoken(name)} is on${time}.` : `${spoken(name)} is off.`);
+      announce(
+        doc,
+        !confirmed.enabled
+          ? `${spoken(name)} is off.`
+          : switchedHere
+            ? `You switched ${spoken(name)} on${time}.`
+            : `${spoken(name)} was already on; someone else switched it on${time}.`,
+      );
       if (confirmed.enabled === enabled) options.onSwitched?.(name, enabled);
       return;
     }

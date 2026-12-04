@@ -368,7 +368,10 @@ export function createFaultProxy(config: FaultProxyConfig, deps: FaultProxyDeps)
         return {
           name,
           enabled: state[name],
-          ...(state[name] && hold !== undefined && { autoOffInMs: Math.max(0, hold.deadline - at) }),
+          // Every hold's deadline is its fault-on time plus the Fault_Hold, and re-enabling keeps it, so the time
+          // since the switch went on is read from the deadline; a turn-off still retrying past it keeps counting.
+          ...(state[name] &&
+            hold !== undefined && { autoOffInMs: Math.max(0, hold.deadline - at), onForMs: Math.max(0, at - (hold.deadline - holdMs)) }),
           ...(entry !== undefined && { spec: entry.spec, criterion: entry.criterion }),
         };
       }),

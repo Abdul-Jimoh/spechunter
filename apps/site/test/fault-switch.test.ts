@@ -3,14 +3,20 @@ import { shellHtml } from '../build/shell.js';
 import {
   FAULT_POLL_MS,
   FAULTS_PATH,
+  onStateText,
+  OWN_SWITCHES_KEY,
   startFaultSwitches,
   type FaultSwitches,
+  type OwnStorage,
 } from '../src/render/fault-switch.js';
 
 const NOW = Date.UTC(2026, 10, 20, 12, 0, 0);
 
 type Faults = Record<string, boolean>;
 let shop: Faults;
+/** When each fault went on, by the test clock; one missing from here went on just now. */
+let onAt: Record<string, number>;
+const HOLD = 120_000;
 let postAnswer: (name: string, enabled: boolean) => Promise<Response>;
 let fetchMock: ReturnType<typeof vi.fn>;
 let handle: FaultSwitches | undefined;
@@ -21,12 +27,12 @@ const MAP: Record<string, [string, string]> = {
   'skip-email': ['demo-shop', '6.3'],
 };
 
-function faultsBody(autoOffInMs = 120_000): unknown {
+function faultsBody(): unknown {
   return {
     faults: Object.entries(shop).map(([name, enabled]) => ({
       name,
       enabled,
-      ...(enabled && { autoOffInMs }),
+      ...(enabled && { autoOffInMs: HOLD - (Date.now() - (onAt[name] ?? Date.now())), onForMs: Date.now() - (onAt[name] ?? Date.now()) }),
       spec: MAP[name]![0],
       criterion: MAP[name]![1],
     })),
@@ -42,10 +48,15 @@ function mount(): HTMLElement {
   return document.getElementById('slot')!;
 }
 
-async function start(): Promise<void> {
-  handle = startFaultSwitches(document, mount(), { fetchFn: fetchMock as unknown as typeof fetch });
+async function start(storage?: OwnStorage | null): Promise<void> {
+  handle = startFaultSwitches(document, mount(), {
+    fetchFn: fetchMock as unknown as typeof fetch,
+    ...(storage !== undefined && { storage }),
+  });
   await handle.settled();
 }
+
+const stateText = (name: string): string => row(name).querySelector('.fault-switch__state')!.textContent ?? '';
 
 const button = (name: string): HTMLButtonElement =>
   document.querySelector<HTMLButtonElement>(`[data-fault="${name}"] button`)!;
@@ -56,7 +67,10 @@ const live = (): string => document.querySelector('[data-live-region]')?.textCon
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   shop = { 'slow-db': false, 'payment-failure': false, 'skip-email': false };
+  onAt = {};
+  sessionStorage.clear();
   postAnswer = async (name, enabled) => {
+    if (enabled && !shop[name]) onAt[name] = Date.now();
     shop[name] = enabled;
     return json(faultsBody());
   };
@@ -89,9 +103,9 @@ describe('fault switches', () => {
     expect(row('payment-failure').querySelector('.fault-switch__ref')!.textContent).toBe("Requirement 6.2 in the shop's spec");
     handle!.setLabels(new Map([['payment-failure', { switchLabel: 'Make payments fail', title: 'Card payments' }]]));
     expect(row('payment-failure').querySelector('.fault-switch__meta')!.textContent).toBe('Breaks Card payments');
-    expect(row('slow-db').querySelector('.fault-switch__state')!.textContent).toBe('On · turns off on its own in 2 min 00 s');
+    expect(stateText('slow-db')).toBe('Someone else switched this on 0 s ago; it turns off on its own in 2:00');
     await vi.advanceTimersByTimeAsync(1000);
-    expect(row('slow-db').querySelector('.fault-switch__state')!.textContent).toMatch(/1 min 5[89] s/);
+    expect(stateText('slow-db')).toMatch(/on 1 s ago; it turns off on its own in 1:5[89]$/);
   });
 
   it('keeps spec ids out of the main text and names the requirement at most once per switch', async () => {
@@ -121,7 +135,95 @@ describe('fault switches', () => {
     expect(init.body).toBe('{"enabled":true}');
     expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
     expect(button('payment-failure').getAttribute('aria-checked')).toBe('true');
-    expect(live()).toBe('payment-failure is on; it turns off on its own in 2 min 00 s.');
+    expect(live()).toBe('You switched payment-failure on; it turns off on its own in 2:00.');
+  });
+
+  it('words the state of a switch that is on by who switched it and how long is left (11.16)', () => {
+    expect(onStateText('you', 4_200, 115_800)).toBe('You switched this on 4 s ago; it turns off on its own in 1:56');
+    expect(onStateText('someone', 63_000, 57_000)).toBe('Someone else switched this on 63 s ago; it turns off on its own in 0:57');
+    expect(onStateText('someone', undefined, 9_500)).toBe('Someone else switched this on; it turns off on its own in 0:10');
+    expect(onStateText('you', 1_000, undefined)).toBe('On');
+  });
+
+  it('says someone else switched a fault on, from the on-time the Fault_Proxy reports, and counts both times', async () => {
+    shop['skip-email'] = true;
+    onAt['skip-email'] = NOW - 30_000;
+    await start();
+    expect(stateText('skip-email')).toBe('Someone else switched this on 30 s ago; it turns off on its own in 1:30');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(stateText('skip-email')).toBe('Someone else switched this on 31 s ago; it turns off on its own in 1:29');
+  });
+
+  it('remembers in sessionStorage that this browser switched a fault on, across a reload, until it is off', async () => {
+    await start();
+    button('payment-failure').click();
+    await handle!.settled();
+    expect(stateText('payment-failure')).toBe('You switched this on 0 s ago; it turns off on its own in 2:00');
+    expect(JSON.parse(sessionStorage.getItem(OWN_SWITCHES_KEY)!)).toEqual({ 'payment-failure': NOW });
+
+    handle!.stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    await start();
+    expect(stateText('payment-failure')).toBe('You switched this on 5 s ago; it turns off on its own in 1:55');
+
+    // Turned off on its own: the record goes, and a later switch-on by someone else is theirs.
+    shop['payment-failure'] = false;
+    await vi.advanceTimersByTimeAsync(FAULT_POLL_MS);
+    await handle!.settled();
+    expect(sessionStorage.getItem(OWN_SWITCHES_KEY)).toBeNull();
+    shop['payment-failure'] = true;
+    onAt['payment-failure'] = Date.now();
+    await vi.advanceTimersByTimeAsync(FAULT_POLL_MS);
+    await handle!.settled();
+    expect(stateText('payment-failure')).toMatch(/^Someone else switched this on/);
+  });
+
+  it('drops a record from an earlier hold that does not match the reported on-time', async () => {
+    sessionStorage.setItem(OWN_SWITCHES_KEY, JSON.stringify({ 'slow-db': NOW - 600_000 }));
+    shop['slow-db'] = true;
+    onAt['slow-db'] = NOW - 2_000;
+    await start();
+    expect(stateText('slow-db')).toBe('Someone else switched this on 2 s ago; it turns off on its own in 1:58');
+    expect(sessionStorage.getItem(OWN_SWITCHES_KEY)).toBeNull();
+  });
+
+  it('still knows its own switch for the page when storage is unavailable', async () => {
+    const refusing: OwnStorage = {
+      getItem: () => {
+        throw new DOMException('denied', 'SecurityError');
+      },
+      setItem: () => {
+        throw new DOMException('denied', 'SecurityError');
+      },
+      removeItem: () => {
+        throw new DOMException('denied', 'SecurityError');
+      },
+    };
+    await start(refusing);
+    button('skip-email').click();
+    await handle!.settled();
+    expect(stateText('skip-email')).toBe('You switched this on 0 s ago; it turns off on its own in 2:00');
+    handle!.stop();
+    await start(null);
+    expect(stateText('skip-email')).toMatch(/^Someone else switched this on/);
+  });
+
+  it("announces another visitor's switch once, not on every tick or poll", async () => {
+    await start();
+    expect(live()).toBe('');
+    shop['payment-failure'] = true;
+    onAt['payment-failure'] = Date.now();
+    await vi.advanceTimersByTimeAsync(FAULT_POLL_MS);
+    await handle!.settled();
+    expect(live()).toBe('Someone else switched payment-failure on; it turns off on its own in 1:58.');
+    document.querySelector('[data-live-region]')!.textContent = '';
+    await vi.advanceTimersByTimeAsync(3 * FAULT_POLL_MS);
+    await handle!.settled();
+    expect(live()).toBe('');
+    shop['payment-failure'] = false;
+    await vi.advanceTimersByTimeAsync(FAULT_POLL_MS);
+    await handle!.settled();
+    expect(live()).toBe('payment-failure is off.');
   });
 
   it('marks a switch busy while its request is in flight and ignores further presses', async () => {

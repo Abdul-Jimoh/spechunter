@@ -134,8 +134,10 @@ query parameter is 400, and a body is capped at 1 MiB:
 With `SPECHUNTER_PUBLIC_DEMO=1` as well, the fault proxy (`src/site/faults.ts`) serves the shop's fault switches;
 without it these paths are 404:
 
-- `GET /site-api/v1/faults`: each switch's state, the milliseconds left before it turns off, and the criterion it
-  breaks, from `demo/shop/fault-map.json`. One shop read answers every client for 1 s.
+- `GET /site-api/v1/faults`: each switch's state, the milliseconds left before it turns off (`autoOffInMs`) and
+  since it was switched on (`onForMs`), and the criterion it breaks, from `demo/shop/fault-map.json`. One shop read
+  answers every client for 1 s. The Site remembers in sessionStorage the faults this browser switched on, so a
+  switch says "You switched this on" or "Someone else switched this on".
 - `POST /site-api/v1/faults/<name>`: body exactly `{"enabled": true}` or `{"enabled": false}` as
   `application/json`, at most 1024 bytes. A request with an `Origin` from another host is 403. Requests are
   limited to 6 per client address and 60 in total in any 60 s, counted before anything else is checked (429 with
