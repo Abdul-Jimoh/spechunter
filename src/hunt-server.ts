@@ -470,6 +470,7 @@ export async function startHuntServer(
       publicDemo,
       lastSpanTime: () => lastStoredAt,
       huntStartMs,
+      settleMs: config.settleMs,
       ...(faultMap !== undefined && { faultMap }),
     };
     const viewsDeps: SiteViewsDeps = {

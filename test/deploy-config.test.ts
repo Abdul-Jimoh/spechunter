@@ -211,6 +211,7 @@ describe('health check (26.10)', () => {
         load: { compiled: { checks: [], unobservable: [], unbound: [], errors: [] }, counts: { checks: 0, unobservable: 0, unbound: 0, parseErrors: 0, compileErrors: 0 }, files: [] },
         cwd: '/app',
         publicDemo: true,
+        settleMs: 0,
         lab: () => {
           throw new Error('the health route must not build the Lab snapshot');
         },

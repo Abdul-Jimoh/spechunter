@@ -47,6 +47,11 @@ export interface LabDeps {
   faultMap?: FaultMap;
   /** Hunt_Start; sequence triggers that started before it are left out of the Measurement_Series. */
   huntStartMs?: number;
+  /**
+   * The hunt's Settle_Delay. A Violation's `openedAt` is its evaluation time, `settleMs` before the wall-clock
+   * time it was recorded, so Caught_After and Time_To_Open add it back.
+   */
+  settleMs: number;
 }
 
 // Type aliases rather than interfaces, so the snapshot passes straight to evidenceJson.
@@ -89,7 +94,10 @@ export type LabCheck = {
   faultOn: boolean;
   /** When the fault was switched on, while it is on. */
   faultOnSince: number | null;
-  /** The open Violation's opening time less the time of the fault-on before it, when the fault was on then. */
+  /**
+   * The wall-clock time the open Violation was recorded less the time of the fault-on before it, when the
+   * Violation's evaluation time fell while the fault was on.
+   */
   caughtAfterMs: number | null;
   medianTimeToOpenMs: number | null;
 };
@@ -220,14 +228,19 @@ export function labSummary(checks: readonly Pick<LabCheck, 'state'>[]): LabSumma
   };
 }
 
-/** The Time_To_Open of the open Violation: only when it opened after the fault-on and before the fault went off. */
+/**
+ * The Caught_After of the open Violation: only when its evaluation time `openedAt` fell after the fault-on and
+ * before the fault went off. It is measured to the wall-clock time the Violation was recorded, `openedAt` plus
+ * the Settle_Delay.
+ */
 export function caughtAfterMs(
   openedAt: number | undefined,
   period: { onAt: number; offAt?: number } | undefined,
+  settleMs: number,
 ): number | null {
   if (openedAt === undefined || period === undefined) return null;
   if (openedAt <= period.onAt || (period.offAt !== undefined && openedAt >= period.offAt)) return null;
-  return openedAt - period.onAt;
+  return openedAt + settleMs - period.onAt;
 }
 
 function seconds(ms: number): string {
@@ -263,13 +276,13 @@ function titleOf(check: CompiledCheck, faultMap: FaultMap | undefined): string {
 /** Time_To_Open samples of one fault for one check, newest first, read once per snapshot. */
 type Samples = (faultName: string, checkId: string) => TimeToOpenSample[];
 
-function sampleMemo(reader: HuntReader): Samples {
+function sampleMemo(reader: HuntReader, settleMs: number): Samples {
   const memo = new Map<string, TimeToOpenSample[]>();
   return (faultName, checkId) => {
     const key = `${faultName}\u0000${checkId}`;
     let samples = memo.get(key);
     if (samples === undefined) {
-      samples = reader.timeToOpenSamples(faultName, checkId, ALL_SAMPLES);
+      samples = reader.timeToOpenSamples(faultName, checkId, ALL_SAMPLES, settleMs);
       memo.set(key, samples);
     }
     return samples;
@@ -312,7 +325,7 @@ function labCheck(check: CompiledCheck, deps: LabDeps, now: number, samples: Sam
     ...(faultView !== undefined && { fault: faultView }),
     faultOn,
     faultOnSince: faultOn ? period.onAt : null,
-    caughtAfterMs: caughtAfterMs(open?.openedAt, period),
+    caughtAfterMs: caughtAfterMs(open?.openedAt, period, deps.settleMs),
     medianTimeToOpenMs: medianMs ?? null,
   };
 }
@@ -401,7 +414,7 @@ function requirementsWithChecks(checks: readonly CompiledCheck[]): number {
 export function buildLabSnapshot(deps: LabDeps, now: number): LabSnapshot {
   const held = deps.heldChecks();
   const ordered = [...held].sort((a, b) => compareChecks(checkOrderKey(a), checkOrderKey(b)));
-  const samples = sampleMemo(deps.reader);
+  const samples = sampleMemo(deps.reader, deps.settleMs);
   const checks = ordered.map((check) => labCheck(check, deps, now, samples));
   const ctx: ViewContext = { reader: deps.reader, held: heldIndex(held), cwd: deps.cwd };
   const { counts } = deps.load;

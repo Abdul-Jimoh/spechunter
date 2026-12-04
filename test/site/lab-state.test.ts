@@ -35,16 +35,20 @@ describe('labSummary', () => {
 });
 
 describe('caughtAfterMs', () => {
-  it('is the open time less the fault-on time when the Violation opened while the fault was on', () => {
-    expect(caughtAfterMs(16_000, { onAt: 1000 })).toBe(15_000);
-    expect(caughtAfterMs(16_000, { onAt: 1000, offAt: 20_000 })).toBe(15_000);
+  it('is the recorded time (evaluation time plus Settle_Delay) less the fault-on time', () => {
+    expect(caughtAfterMs(16_000, { onAt: 1000 }, 0)).toBe(15_000);
+    expect(caughtAfterMs(16_000, { onAt: 1000, offAt: 20_000 }, 0)).toBe(15_000);
+    // Evaluated at 6 s after the fault-on and recorded 10 s later: caught after 16 s.
+    expect(caughtAfterMs(106_000, { onAt: 100_000 }, 10_000)).toBe(16_000);
+    // The pairing uses the evaluation time, so a Violation recorded after the fault-off still counts.
+    expect(caughtAfterMs(105_000, { onAt: 100_000, offAt: 110_000 }, 10_000)).toBe(15_000);
   });
-  it('is null with no open Violation, no fault-on, or a Violation opened outside the fault period', () => {
-    expect(caughtAfterMs(undefined, { onAt: 1000 })).toBeNull();
-    expect(caughtAfterMs(16_000, undefined)).toBeNull();
-    expect(caughtAfterMs(500, { onAt: 1000 })).toBeNull();
-    expect(caughtAfterMs(1000, { onAt: 1000 })).toBeNull();
-    expect(caughtAfterMs(25_000, { onAt: 1000, offAt: 20_000 })).toBeNull();
+  it('is null with no open Violation, no fault-on, or a Violation evaluated outside the fault period', () => {
+    expect(caughtAfterMs(undefined, { onAt: 1000 }, 10_000)).toBeNull();
+    expect(caughtAfterMs(16_000, undefined, 10_000)).toBeNull();
+    expect(caughtAfterMs(500, { onAt: 1000 }, 10_000)).toBeNull();
+    expect(caughtAfterMs(1000, { onAt: 1000 }, 10_000)).toBeNull();
+    expect(caughtAfterMs(25_000, { onAt: 1000, offAt: 20_000 }, 10_000)).toBeNull();
   });
 });
 

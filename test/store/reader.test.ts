@@ -191,7 +191,7 @@ describe('HuntReader', () => {
     const events = JSON.stringify(r.recentSiteEvents(10));
     r.recentEvents(10);
     r.lastSpanTime();
-    r.timeToOpenSamples('slow-db', 'req-1', 10);
+    r.timeToOpenSamples('slow-db', 'req-1', 10, 0);
     expect(JSON.stringify(r.recentSiteEvents(10))).toBe(events);
     expect(JSON.stringify(store.violations('req-1')) + JSON.stringify(store.history('req-1'))).toBe(before);
   });
@@ -277,20 +277,20 @@ describe('site events', () => {
       open(store, 'req-2', 205000); // another check
       const second = open(store, 'req-1', 215000);
       fault('fault-off', 230000, 'payment-failure');
-      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 20)).toEqual([
-        { eventId: on2, faultAt: 200000, violationId: second, openedAt: 215000, ms: 15000 },
-        { eventId: on1, faultAt: 1000, violationId: first, openedAt: 13000, ms: 12000 },
+      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 20, 0)).toEqual([
+        { eventId: on2, faultAt: 200000, violationId: second, openedAt: 215000, recordedAt: 215000, ms: 15000 },
+        { eventId: on1, faultAt: 1000, violationId: first, openedAt: 13000, recordedAt: 13000, ms: 12000 },
       ]);
-      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 1).map((s) => s.ms)).toEqual([15000]);
-      expect(store.reader.timeToOpenSamples('payment-failure', 'req-2', 20).map((s) => s.ms)).toEqual([5000]);
-      expect(store.reader.timeToOpenSamples('slow-db', 'req-1', 20)).toEqual([]);
+      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 1, 0).map((s) => s.ms)).toEqual([15000]);
+      expect(store.reader.timeToOpenSamples('payment-failure', 'req-2', 20, 0).map((s) => s.ms)).toEqual([5000]);
+      expect(store.reader.timeToOpenSamples('slow-db', 'req-1', 20, 0)).toEqual([]);
     });
 
     it('gives no sample for a fault turned off before any Violation opened', () => {
       fault('fault-on', 1000, 'payment-failure');
       fault('fault-off', 5000, 'payment-failure');
       open(store, 'req-1', 8000);
-      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 20)).toEqual([]);
+      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 20, 0)).toEqual([]);
     });
 
     it('ignores another fault turning off, and a Violation already open before the fault-on', () => {
@@ -299,8 +299,27 @@ describe('site events', () => {
       fault('fault-off', 2000, 'slow-db');
       close(store, 'req-1', 2500, early);
       const v = open(store, 'req-1', 9000);
-      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 20)).toEqual([
-        { eventId: on, faultAt: 1000, violationId: v, openedAt: 9000, ms: 8000 },
+      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 20, 0)).toEqual([
+        { eventId: on, faultAt: 1000, violationId: v, openedAt: 9000, recordedAt: 9000, ms: 8000 },
+      ]);
+    });
+
+    it('measures to the wall-clock time the Violation was recorded: its evaluation time plus the Settle_Delay', () => {
+      // The fault goes on at 100 s; the runner, evaluating now - 10 s, records at 116 s a Violation whose
+      // evaluation time is 106 s. The catch took 16 s, not 6 s.
+      const on = fault('fault-on', 100_000, 'payment-failure');
+      const v = open(store, 'req-1', 106_000);
+      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 20, 10_000)).toEqual([
+        { eventId: on, faultAt: 100_000, violationId: v, openedAt: 106_000, recordedAt: 116_000, ms: 16_000 },
+      ]);
+    });
+
+    it('pairs on evaluation times, so a Violation recorded after the fault-off still counts when its moment was in the fault period', () => {
+      const on = fault('fault-on', 100_000, 'payment-failure');
+      fault('fault-off', 110_000, 'payment-failure');
+      const v = open(store, 'req-1', 105_000);
+      expect(store.reader.timeToOpenSamples('payment-failure', 'req-1', 20, 10_000)).toEqual([
+        { eventId: on, faultAt: 100_000, violationId: v, openedAt: 105_000, recordedAt: 115_000, ms: 15_000 },
       ]);
     });
   });

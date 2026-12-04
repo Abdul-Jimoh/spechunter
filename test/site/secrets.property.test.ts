@@ -252,6 +252,7 @@ function siteDeps(c: Case, seeded: ReturnType<typeof seedStore>): SiteViewsDeps 
     load,
     cwd: '/repo',
     publicDemo: true,
+    settleMs: 0,
     faultMap: FAULT_MAP,
   };
   const faults = createFaultProxy(

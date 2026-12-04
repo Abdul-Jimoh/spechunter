@@ -61,12 +61,17 @@ export interface ViolationEventRow {
 
 export type EventRow = SiteEventRow | ViolationEventRow;
 
-/** One Time_To_Open: a `fault-on` Site_Event paired with the first Violation of the check opened after it. */
+/**
+ * One Time_To_Open: a `fault-on` Site_Event paired with the first Violation of the check opened after it.
+ * `openedAt` is the Violation's evaluation time, `recordedAt` the wall-clock time it was recorded
+ * (`openedAt` plus the Settle_Delay), and `ms` is `recordedAt - faultAt`.
+ */
 export interface TimeToOpenSample {
   eventId: number;
   faultAt: number;
   violationId: number;
   openedAt: number;
+  recordedAt: number;
   ms: number;
 }
 
@@ -107,8 +112,10 @@ export interface HuntReader {
   /**
    * Time_To_Open samples of one fault for one check, newest `fault-on` first, at most `limit`. A `fault-on`
    * whose fault went off (`fault-off` or `fault-auto-off`) before any Violation of the check opened gives none.
+   * The pairing compares evaluation times; `settleMs` is the hunt's Settle_Delay, added to each Violation's
+   * evaluation time to give the wall-clock time it was recorded.
    */
-  timeToOpenSamples(faultName: string, checkId: string, limit: number): TimeToOpenSample[];
+  timeToOpenSamples(faultName: string, checkId: string, limit: number, settleMs: number): TimeToOpenSample[];
   /**
    * The newest `fault-on` of one fault in recording order, with the time of the first `fault-off` or
    * `fault-auto-off` of the same fault recorded after it, or undefined when no `fault-on` is kept.
@@ -384,16 +391,19 @@ export function createHuntReader(db: DatabaseSync): HuntReader {
       return t === null ? undefined : (t as number);
     },
 
-    timeToOpenSamples(faultName, checkId, limit) {
+    timeToOpenSamples(faultName, checkId, limit, settleMs) {
       return (selectTimeToOpen.all({ faultName, checkId, limit }) as Row[]).map((r) => {
         const faultAt = r.fault_at as number;
         const openedAt = r.opened_at as number;
+        // The runner evaluates the moment now - settleMs, so the Violation was recorded settleMs later.
+        const recordedAt = openedAt + settleMs;
         return {
           eventId: Number(r.event_id),
           faultAt,
           violationId: Number(r.violation_id),
           openedAt,
-          ms: openedAt - faultAt,
+          recordedAt,
+          ms: recordedAt - faultAt,
         };
       });
     },

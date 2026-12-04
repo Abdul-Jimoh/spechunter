@@ -149,6 +149,7 @@ function labDeps(over: Partial<LabDeps> = {}): LabDeps {
     load,
     cwd: '/repo',
     publicDemo: false,
+    settleMs: 0,
     faultMap: { 'payment-failure': { spec: 'demo-shop', criterion: '6.2', title: 'Card payments', switchLabel: 'Make payments fail' } },
     ...over,
   };
@@ -352,6 +353,14 @@ describe('GET /site-api/v1/lab', () => {
       { faultName: 'payment-failure', spec: 'demo-shop', criterion: '6.2', sampleCount: 1, medianMs: 500, newestSampleCount: 1, newestMedianMs: 500 },
     ]);
     expect(lab.publicDemo).toBe(false);
+  });
+
+  it('measures Caught_After, Time_To_Open and the event text to when the Violation was recorded, adding the Settle_Delay', () => {
+    // The Violation's evaluation time is 500 ms after the fault-on; the runner recorded it 10 s later.
+    const lab = buildLabSnapshot(labDeps({ settleMs: 10_000 }), NOW);
+    expect(lab.checks[1]).toMatchObject({ checkId: 'err', caughtAfterMs: 10_500, medianTimeToOpenMs: 10_500 });
+    expect(lab.events[0]!.text).toBe('SpecHunter caught Card payments breaking (11 s)');
+    expect(lab.timeToOpen[0]).toMatchObject({ medianMs: 10_500, newestMedianMs: 10_500 });
   });
 
   it('shows a check recovering once its fault is off, and breaking while its fault is on with nothing open', () => {

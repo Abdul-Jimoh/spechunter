@@ -592,6 +592,7 @@ describe('Mounting in the Site_Views', () => {
       load,
       cwd: '/repo',
       publicDemo,
+      settleMs: 0,
       lab: () => {
         throw new Error('not used');
       },

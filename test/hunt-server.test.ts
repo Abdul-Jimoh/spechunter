@@ -497,7 +497,7 @@ describe('startHuntServer with the Site', () => {
       traceIds: [],
       spanKeys: [],
     });
-    expect(hunt.store.reader.timeToOpenSamples('payment-failure', checkId, 20)).toEqual([]);
+    expect(hunt.store.reader.timeToOpenSamples('payment-failure', checkId, 20, 0)).toEqual([]);
   });
 
   it('starts without waiting for an unreachable shop and logs one retry line for the start-up turn-off', async () => {
