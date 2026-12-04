@@ -74,7 +74,7 @@ of 50 products from Open Prices, live traffic, and three fault switches. Its own
 
 ## Results
 
-- `npm test`: 147 test files, 1,507 tests, all passing (four type-checks run first).
+- `npm test`: 147 test files, 1,559 tests, all passing (four type-checks run first).
 - Time from switching a fault on to the requirement opening as violated, three end-to-end runs
   (`npm run test:e2e:demo`): payment failures 13 to 16 s, slow database 13 to 15 s, skipped confirmation email 41 to
   45 s. The email check is slower because a missing event can only be called missing once its deadline has passed.
