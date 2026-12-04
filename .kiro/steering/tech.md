@@ -168,7 +168,9 @@ Environment variables read by `npm run hunt`:
 | `SPECHUNTER_REPO_DIR` | checkout of the monitored code, searched to fill a bugfix spec's Suspected Area (the bugfix downloads too); unset or empty skips the search | unset |
 
 The Suspected Area search reads only the files git tracks (`git ls-files`) when the directory is a git checkout,
-so git-ignored files are never read.
+so git-ignored files are never read. It skips tests (`test/`, `tests/`, `e2e/`, `fixtures/`, `*.test.*` and
+`*.spec.*` scripts), markdown files, `.kiro/` and `docs/`, reads files under a `src` folder first, and stops after
+10 files with a match.
 
 Environment variables for the Site, also read by `npm run hunt` (`src/site/config.ts`). A bad value stops start-up
 with a message; the start-up log shows tokens only as `set` or `not set`:

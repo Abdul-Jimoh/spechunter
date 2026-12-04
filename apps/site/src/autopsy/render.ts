@@ -352,7 +352,7 @@ export function renderArea(doc: Document, area: AreaView | { kind: 'loading' } |
       }
       body.append(list);
       if (area.stoppedAtLimit) {
-        body.append(node(doc, 'p', 'autopsy-note', 'The search stopped at 20 files with a match, so more files may name the terms.'));
+        body.append(node(doc, 'p', 'autopsy-note', 'The search stopped at 10 files with a match, so more files may name the terms.'));
       }
       return body;
     }

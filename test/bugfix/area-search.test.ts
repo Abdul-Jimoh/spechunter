@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AREA_SIZE_LIMIT, searchArea, searchText, walkRepo } from '../../src/bugfix/area-search.js';
+import { AREA_FILE_LIMIT, AREA_SIZE_LIMIT, isSkippedPath, searchArea, searchText, walkRepo } from '../../src/bugfix/area-search.js';
 
 const TERM = 'GET /products/:id';
 const temps: string[] = [];
@@ -98,6 +98,50 @@ describe('walkRepo', () => {
     expect(await walkedPaths(second)).toEqual(expected);
     expect(await searchArea(first, [TERM])).toEqual(await searchArea(second, [TERM]));
   });
+
+  it('lists files under a src folder first, then the rest, each in walk order', async () => {
+    const root = await tempDir();
+    for (const f of ['a.ts', 'b/z.ts', 'scripts/run.ts', 'x/src/y.ts', 'src/a.ts', 'src.ts']) await put(root, f, TERM);
+    expect(await walkedPaths(root)).toEqual(['src/a.ts', 'x/src/y.ts', 'a.ts', 'b/z.ts', 'scripts/run.ts', 'src.ts']);
+  });
+
+  it('skips tests, fixtures, e2e, docs, .kiro and markdown files', async () => {
+    const root = await tempDir();
+    for (const f of [
+      'test/a.ts',
+      'tests/a.ts',
+      'src/e2e/flow.ts',
+      'test/fixtures/x.json',
+      'pkg/fixtures/x.json',
+      'docs/guide.ts',
+      '.kiro/specs/s/requirements.md',
+      'src/pay.test.ts',
+      'src/pay.spec.js',
+      'README.md',
+      'src/notes.MD',
+      'src/pay.ts',
+      'src/testing.ts',
+      'src/latest.ts',
+    ]) {
+      await put(root, f, TERM);
+    }
+    expect(await walkedPaths(root)).toEqual(['src/latest.ts', 'src/pay.ts', 'src/testing.ts']);
+  });
+});
+
+describe('isSkippedPath', () => {
+  it.each([
+    'test/a.ts', 'a/tests/b.ts', 'demo/shop/e2e/x.ts', 'test/fixtures/y.json', 'docs/z.ts', '.kiro/a.json',
+    'src/a.test.ts', 'src/a.test.tsx', 'src/a.spec.mjs', 'README.md', 'node_modules/a.js', 'dist/a.js', '.env.local', 'CLAUDE.md',
+  ])('skips %s', (path) => {
+    expect(isSkippedPath(path)).toBe(true);
+  });
+  it.each(['src/a.ts', 'src/test-helpers.ts', 'src/docs.ts', 'contest/a.ts', 'src/fixtures.ts', 'Dockerfile', 'src/a.mdx'])(
+    'keeps %s',
+    (path) => {
+      expect(isSkippedPath(path)).toBe(false);
+    },
+  );
 });
 
 describe('searchArea', () => {
@@ -122,10 +166,10 @@ describe('searchArea', () => {
     });
   });
 
-  it('orders tracked files src first, then as the walk does, and skips private names even when tracked', async () => {
+  it('orders tracked files src first, then as the walk does, and skips private names, tests and docs even when tracked', async () => {
     const root = await tempDir();
     git(root, 'init', '-q');
-    for (const f of ['b/z.ts', 'b.ts', 'a.ts', 'x/src/y.ts', 'src.ts', 'src/a.ts', 'CLAUDE.md', '.claude/x.md', '.env.local', 'dist/x.ts']) {
+    for (const f of ['b/z.ts', 'b.ts', 'a.ts', 'x/src/y.ts', 'src.ts', 'src/a.ts', 'CLAUDE.md', '.claude/x.md', '.env.local', 'dist/x.ts', 'test/a.ts', 'src/a.test.ts', 'docs/a.md', '.kiro/x.json', 'notes.md']) {
       await put(root, f, TERM);
     }
     git(root, 'add', '-f', '.');
@@ -172,22 +216,23 @@ describe('searchArea', () => {
     });
   });
 
-  it('stops after the 20th matching file', async () => {
+  it('stops after the 10th matching file', async () => {
+    expect(AREA_FILE_LIMIT).toBe(10);
     const root = await tempDir();
-    for (let i = 0; i < 25; i += 1) await put(root, `f${String(i).padStart(2, '0')}.ts`, TERM);
+    for (let i = 0; i < 15; i += 1) await put(root, `f${String(i).padStart(2, '0')}.ts`, TERM);
     await put(root, 'a-miss.ts', 'nothing');
     const result = await searchArea(root, [TERM]);
     expect(result.kind).toBe('searched');
     if (result.kind !== 'searched') return;
     expect(result.files.map((f) => f.path)).toEqual(
-      Array.from({ length: 20 }, (_, i) => `f${String(i).padStart(2, '0')}.ts`),
+      Array.from({ length: 10 }, (_, i) => `f${String(i).padStart(2, '0')}.ts`),
     );
     expect(result.stoppedAtLimit).toBe(true);
   });
 
-  it('does not set stoppedAtLimit below 20 matching files', async () => {
+  it('does not set stoppedAtLimit below 10 matching files', async () => {
     const root = await tempDir();
-    for (let i = 0; i < 19; i += 1) await put(root, `f${i}.ts`, TERM);
+    for (let i = 0; i < 9; i += 1) await put(root, `f${i}.ts`, TERM);
     const result = await searchArea(root, [TERM]);
     expect(result).toMatchObject({ kind: 'searched', stoppedAtLimit: false });
   });

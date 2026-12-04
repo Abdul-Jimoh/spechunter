@@ -116,7 +116,7 @@ export const TEMPLATE = {
 
   area: {
     searched: 'SpecHunter searched the source directory set in SPECHUNTER_REPO_DIR for the span names and routes that the binding file binds to the violated check.',
-    stoppedAtLimit: 'The search stopped at the limit of 20 files with a match, so more files may name the terms.',
+    stoppedAtLimit: 'The search stopped at the limit of 10 files with a match, so more files may name the terms.',
     noMatch: 'The suspected area is unknown, because no file under the source directory set in SPECHUNTER_REPO_DIR names any of the search terms below.',
     noRepoDir: 'The suspected area is unknown, because no source directory was configured. Set SPECHUNTER_REPO_DIR to search one for the terms below.',
   },
