@@ -61,6 +61,7 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 16. WHEN a numbered criterion with list number M appears under a Requirement_Heading for requirement N, THE EARS_Parser SHALL set the criterion's requirementNumber to "N.M" and the criterion's parentRequirement to "N"
 17. WHEN a numbered criterion appears before the first Requirement_Heading or after a heading of level 1 to 3 that is not a Requirement_Heading, THE EARS_Parser SHALL leave the criterion's requirementNumber and parentRequirement unset
 18. WHEN a timing phrase such as "within 2 seconds" appears only inside double-quoted text, THE EARS_Parser SHALL leave the requirement without a timing constraint
+19. WHEN a requirement statement holds the word "where" or "while" in lowercase, THE EARS_Parser SHALL read the word as clause text and not as the "WHERE" or "WHILE" keyword, matching those keywords in capitals only as it matches "WHEN", "IF" and "THE"
 
 ### Requirement 2: Pretty Print Requirements
 

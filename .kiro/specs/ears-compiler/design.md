@@ -157,6 +157,8 @@ The parser recognizes six EARS patterns based on keyword presence:
 5. **Optional feature**: `WHERE <option>, THE <system> SHALL <response>`
 6. **Complex**: Multiple clauses in order: WHERE → WHILE → WHEN/IF → THE → SHALL
 
+Every keyword is matched in capitals only (1.19): a lowercase "where" or "while" inside a WHEN clause or a response is ordinary text, as a lowercase "the" or "when" already was.
+
 #### Implementation Notes
 
 - Use a **two-pass approach**: First pass identifies requirement blocks and boundaries, second pass parses individual statements

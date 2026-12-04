@@ -49,6 +49,33 @@ describe('EARS Parser', () => {
       }
     });
 
+    it('reads lowercase "where" and "while" inside a sentence as text, not as keywords', () => {
+      for (const [text, when] of [
+        ['WHEN a user saves a draft while offline, THE app SHALL keep it', 'a user saves a draft while offline'],
+        ['WHEN a user opens a page where ads are shown, THE app SHALL hide them', 'a user opens a page where ads are shown'],
+      ]) {
+        const result = parseRequirementStatement(text, 1);
+        if ('type' in result) throw new Error(result.message);
+        expect(result.pattern, text).toBe('event-driven');
+        expect(result.clauses, text).toEqual({ when, system: 'app', response: text.split(' SHALL ')[1] });
+      }
+
+      const lower = parseRequirementStatement('where admin mode is on, THE system SHALL show debug info', 1);
+      if ('type' in lower) throw new Error(lower.message);
+      expect(lower.pattern).toBe('ubiquitous');
+      expect(lower.clauses.where).toBeUndefined();
+    });
+
+    it('still reads capitalised WHERE and WHILE together as keywords', () => {
+      const result = parseRequirementStatement(
+        'WHERE sync is enabled, WHILE the device is online, THE app SHALL upload drafts',
+        1,
+      );
+      if ('type' in result) throw new Error(result.message);
+      expect(result.pattern).toBe('complex');
+      expect(result.clauses).toMatchObject({ where: 'sync is enabled', while: 'the device is online', system: 'app' });
+    });
+
     it('should parse unwanted-event pattern', () => {
       const result = parseRequirementStatement('IF authentication fails, THEN THE system SHALL log the attempt', 1);
       expect('pattern' in result).toBe(true);

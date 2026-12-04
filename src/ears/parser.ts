@@ -159,12 +159,13 @@ function extractClauses(source: string): RequirementClauses {
 function extractMaskedClauses(text: string): RequirementClauses {
   const clauses: Partial<RequirementClauses> = {};
   
-  const whereMatch = text.match(/WHERE\s+(.+?),\s*(WHILE|WHEN|IF|THE)/i);
+  // Keywords count in capitals only, as for WHEN, IF and THE, so "where" or "while" inside a sentence is text.
+  const whereMatch = text.match(/\bWHERE\s+(.+?),\s*(WHILE|WHEN|IF|THE)/);
   if (whereMatch) {
     clauses.where = whereMatch[1].trim();
   }
   
-  const whileMatch = text.match(/WHILE\s+(.+?),\s*(WHEN|IF|THE)/i);
+  const whileMatch = text.match(/\bWHILE\s+(.+?),\s*(WHEN|IF|THE)/);
   if (whileMatch) {
     clauses.while = whileMatch[1].trim();
   }
