@@ -14,6 +14,9 @@ export interface ViolationRow {
   closedAt?: number;
   closedSeq?: number;
   reason: string;
+  /** The Latest_Window: the reason and Evaluation_Time of the latest failing evaluation after the opening one. */
+  latestReason?: string;
+  latestAt?: number;
   traceCount: number;
   spanCount: number;
 }
@@ -150,6 +153,10 @@ function toViolationRow(row: Row): ViolationRow {
   };
   if (row.closed_at !== null) out.closedAt = row.closed_at as number;
   if (row.closed_seq !== null) out.closedSeq = Number(row.closed_seq);
+  if (row.latest_reason !== null && row.latest_reason !== undefined) {
+    out.latestReason = row.latest_reason as string;
+    out.latestAt = row.latest_at as number;
+  }
   return out;
 }
 
@@ -160,6 +167,8 @@ function readCheck(row: Row | undefined): CompiledCheck | undefined {
 }
 
 const VIOLATION_COLUMNS = `v.id, v.check_id, v.opened_at, v.closed_at, v.closed_seq, v.reason,
+  (SELECT l.reason FROM violation_latest l WHERE l.violation_id = v.id) AS latest_reason,
+  (SELECT l.evaluation_time FROM violation_latest l WHERE l.violation_id = v.id) AS latest_at,
   (SELECT COUNT(*) FROM violation_traces t WHERE t.violation_id = v.id) AS trace_count,
   (SELECT COUNT(*) FROM violation_spans s WHERE s.violation_id = v.id) AS span_count`;
 

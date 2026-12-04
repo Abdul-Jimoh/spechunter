@@ -19,6 +19,12 @@ export interface ViolationItem {
   evidenceTraceCount: number;
   evidenceSpanCount: number;
   headline: TelemetryString;
+  /** The window the headline describes: the Latest_Window of an open Violation, or the opening one. */
+  headlineWindow?: 'latest' | 'opened';
+  /** That window's Evaluation_Time. */
+  headlineAt?: number;
+  /** The Latest_Window's reason, when the headline describes it. */
+  latestReason?: TelemetryString;
 }
 
 export interface ViolationPage {
@@ -101,7 +107,10 @@ function isItem(v: unknown): v is ViolationItem {
     isTelemetryString(v.reason) &&
     isNum(v.evidenceTraceCount) &&
     isNum(v.evidenceSpanCount) &&
-    isTelemetryString(v.headline)
+    isTelemetryString(v.headline) &&
+    (v.headlineWindow === undefined || v.headlineWindow === 'latest' || v.headlineWindow === 'opened') &&
+    optNum(v.headlineAt) &&
+    (v.latestReason === undefined || isTelemetryString(v.latestReason))
   );
 }
 
@@ -161,8 +170,14 @@ export function parseViolationPage(body: unknown): ViolationPage | undefined {
 
 export function parseViolationDetail(body: unknown): ViolationDetail | undefined {
   if (!isObj(body) || !isObj(body.violation)) return undefined;
-  // The Site_Views add the Measurement_Headline beside the detail; the item carries it here.
-  const violation = { ...body.violation, headline: body.headline };
+  // The Site_Views add the Measurement_Headline and its window beside the detail; the item carries them here.
+  const violation = {
+    ...body.violation,
+    headline: body.headline,
+    ...(body.headlineWindow !== undefined && { headlineWindow: body.headlineWindow }),
+    ...(body.headlineAt !== undefined && { headlineAt: body.headlineAt }),
+    ...(body.latestReason !== undefined && { latestReason: body.latestReason }),
+  };
   const { check, evidenceTraceIds, evidenceSpans, missingSpanKeys } = body;
   if (!isItem(violation) || !isCheck(check) || !isNum(body.evidenceSpanTotal)) return undefined;
   if (!Array.isArray(evidenceTraceIds) || !evidenceTraceIds.every(isTelemetryString)) return undefined;

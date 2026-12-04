@@ -343,7 +343,7 @@ interface OpenViolationView { evidenceTraceIds: ReadonlySet<string>; evidenceSpa
 type ViolationAction =
   | { kind: 'none' }
   | { kind: 'open'; reason: string; traceIds: string[]; spanKeys: SpanKey[] }
-  | { kind: 'extend'; violationId: number; traceIds: string[]; spanKeys: SpanKey[] }   // only the new ones
+  | { kind: 'extend'; violationId: number; reason: string; traceIds: string[]; spanKeys: SpanKey[] }   // only the new ones
   | { kind: 'close'; violationId: number };
 
 function nextViolationAction(open: (OpenViolationView & { id: number }) | undefined,
@@ -355,7 +355,7 @@ function evidenceOf(result: EvaluationResult): { traceIds: string[]; spanKeys: S
 |---|---|---|---|
 | none | pass | `none` | |
 | none | violation | `open` with the result's reason and evidence | 8.1 |
-| yes | violation | `extend` with the trace ids and span keys the open one lacks (possibly empty); reason unchanged | 8.2 |
+| yes | violation | `extend` with the trace ids and span keys the open one lacks (possibly empty) and the result's reason, stored as the Latest_Window in `violation_latest`; the opening reason is unchanged | 8.2 |
 | yes | pass | `close`; the store sets `closed_at` to the Evaluation_Time | 8.3 |
 
 `applyEvaluation` writes the Check_Result and the action in one transaction, so a crash cannot leave a result without its Violation change.
@@ -494,7 +494,9 @@ CREATE TABLE IF NOT EXISTS violation_spans (
 ) WITHOUT ROWID;
 ```
 
-Extending a violation is `INSERT OR IGNORE` into `violation_traces` and `violation_spans`, so adding a trace id or span key the Violation already has does nothing.
+Extending a violation is `INSERT OR IGNORE` into `violation_traces` and `violation_spans`, so adding a trace id or span key the Violation already has does nothing. It also upserts the Latest_Window into `violation_latest (violation_id INTEGER PRIMARY KEY, evaluation_time REAL NOT NULL, reason TEXT NOT NULL)`, one row per Violation. The table was added after schema version 3 without a version change, created by `CREATE TABLE IF NOT EXISTS` like the `spans_by_name_end` index; code from before it ignores it. Reading the latest window from the store is one row per Violation, where computing it again from the stored spans would repeat the evaluator outside it.
+
+The error-rate reason names the first and last span end of its window as ISO 8601 UTC times (`formatInstant` in `src/evaluator/reference.ts`), such as `covering span ends 2026-11-28T21:03:30.041Z to 2026-11-28T21:03:54.041Z`; a time outside the range of `Date` is printed as its Unix-ms number. Reasons stored before this change print Unix ms, and `parseReason` reads both forms.
 
 ### Span Row Mapping
 

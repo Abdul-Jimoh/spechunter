@@ -75,7 +75,8 @@ describe('parseReason against evaluate() output', () => {
     );
     const reason = reasonOf(evaluate({ check: errorRateCheck, traces }));
     expect(reason).toBe(
-      '2 of 3 "payment.charge" spans failed (66.67%) in a 30 s window covering span ends 1000 to 3000, above the 5% ceiling',
+      '2 of 3 "payment.charge" spans failed (66.67%) in a 30 s window covering span ends ' +
+        '1970-01-01T00:00:01.000Z to 1970-01-01T00:00:03.000Z, above the 5% ceiling',
     );
     expect(parseReason(reason, 'error-rate')).toEqual({
       shape: 'error-rate',
@@ -84,6 +85,27 @@ describe('parseReason against evaluate() output', () => {
       percentage: 66.67,
       windowMs: 30_000,
     });
+  });
+
+  it('reads an error-rate reason stored before span ends were ISO 8601, in Unix ms', () => {
+    const stored =
+      '13 of 25 "payment.charge" spans failed (52%) in a 30 s window covering span ends 1795899810041 to 1795899834041, above the 5% ceiling';
+    expect(parseReason(stored, 'error-rate')).toEqual({
+      shape: 'error-rate',
+      errorCount: 13,
+      total: 25,
+      percentage: 52,
+      windowMs: 30_000,
+    });
+  });
+
+  it('reads an error-rate reason whose span ends are outside the ISO 8601 range', () => {
+    const traces = [8.7e15].map((end, i) =>
+      span({ spanId: `s${i}`, spanName: 'payment.charge', startTime: end - 10, endTime: end, status: 'ERROR' }),
+    );
+    const reason = reasonOf(evaluate({ check: { ...errorRateCheck, minRequestCount: 1 }, traces }));
+    expect(reason).toContain('covering span ends 8700000000000000 to 8700000000000000,');
+    expect(parseReason(reason, 'error-rate')).toMatchObject({ shape: 'error-rate', errorCount: 1, total: 1 });
   });
 
   it('reads a sequence reason in the same trace', () => {

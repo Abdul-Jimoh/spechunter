@@ -56,6 +56,14 @@ CREATE TABLE IF NOT EXISTS violations (
 );
 CREATE INDEX IF NOT EXISTS violations_by_check ON violations (check_id, opened_at);
 
+-- Added after version 3 without a version change, like spans_by_name_end: older code never reads it. One row per
+-- Violation that failed again after opening: the latest failing Evaluation_Time and its reason, the Latest_Window.
+CREATE TABLE IF NOT EXISTS violation_latest (
+  violation_id    INTEGER PRIMARY KEY REFERENCES violations (id),
+  evaluation_time REAL NOT NULL,
+  reason          TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS violation_traces (
   violation_id INTEGER NOT NULL REFERENCES violations (id),
   trace_id     TEXT NOT NULL,

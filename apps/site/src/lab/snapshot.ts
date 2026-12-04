@@ -49,6 +49,10 @@ export interface LabCheck {
   openViolationId?: number;
   openedAt?: number;
   headline?: TelemetryString;
+  headlineWindow?: 'latest' | 'opened';
+  headlineAt?: number;
+  /** For an error-rate check with an Open_Violation: the failure percentage of the headline's window. */
+  windowFailedPercent?: number;
   series: (number | null)[];
   state: CheckState;
   /** The fault the Fault_Map says breaks this check, with the words on its switch. */
@@ -181,6 +185,9 @@ function isWireCheck(v: unknown): v is WireCheck {
     (v.openViolationId === undefined || isNum(v.openViolationId)) &&
     (v.openedAt === undefined || isNum(v.openedAt)) &&
     (v.headline === undefined || isTelemetryString(v.headline)) &&
+    (v.headlineWindow === undefined || v.headlineWindow === 'latest' || v.headlineWindow === 'opened') &&
+    (v.headlineAt === undefined || isNum(v.headlineAt)) &&
+    (v.windowFailedPercent === undefined || isNum(v.windowFailedPercent)) &&
     Array.isArray(v.series) &&
     v.series.every((x) => x === null || isNum(x)) &&
     (v.state === undefined || CHECK_STATES.includes(v.state as CheckState)) &&

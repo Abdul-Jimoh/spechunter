@@ -189,8 +189,13 @@ export function stateBadge(check: LabCheck, serverNow: number): { badge: string;
   }
 }
 
-function latestLine(check: LabCheck): string {
-  const latest = latestValue(check.series);
+/**
+ * The card's latest figure. While an error-rate check has an Open_Violation it is the failure percentage of the
+ * headline's window, so the two lines never disagree; otherwise the newest Measurement_Series value.
+ */
+export function latestLine(check: LabCheck): string {
+  const fromHeadline = check.status === 'violated' ? check.windowFailedPercent : undefined;
+  const latest = fromHeadline ?? latestValue(check.series);
   const limit = thresholdLabel(check.threshold);
   return latest === undefined ? `No measurement yet · ${limit}` : `Latest ${formatMeasurement(check.shape, latest)} · ${limit}`;
 }

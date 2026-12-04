@@ -206,7 +206,7 @@ const cases: [string, ViolationDetail, AreaResult][] = [
     detail(
       errorRate,
       7,
-      `13 of 25 "payment.charge" spans failed (52%) in a 30 s window covering span ends ${T0 - 29959} to ${T0 - 5959}, above the 5% ceiling`,
+      `13 of 25 "payment.charge" spans failed (52%) in a 30 s window covering span ends ${new Date(T0 - 29959).toISOString()} to ${new Date(T0 - 5959).toISOString()}, above the 5% ceiling`,
       Array.from({ length: 25 }, (_, i) =>
         span(i + 1, 'payment.charge', T0 - 30000 + i * 1000, 41, { status: i % 2 === 0 ? 'ERROR' : 'OK' }),
       ),

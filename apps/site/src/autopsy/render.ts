@@ -55,6 +55,14 @@ function where(specName: string | undefined, criterion: string | undefined): str
 
 const stateText = (v: ViolationItem): string => (v.closedAt === undefined ? 'Open' : 'Closed');
 
+/** Which window the Measurement_Headline describes (interface 7.5). */
+export function windowLabel(v: Pick<ViolationItem, 'headlineWindow' | 'headlineAt'>): string {
+  if (v.headlineWindow === 'latest') {
+    return v.headlineAt === undefined ? 'Latest window' : `Latest window, evaluated ${formatUtc(v.headlineAt)}`;
+  }
+  return 'When it opened';
+}
+
 /** One row of the Autopsy_Index (interface 7.2): its link comes from the Violation_Id alone. */
 export function renderIndexRow(doc: Document, v: ViolationItem): HTMLLIElement {
   const item = node(doc, 'li', 'autopsy-row');
@@ -70,7 +78,9 @@ export function renderIndexRow(doc: Document, v: ViolationItem): HTMLLIElement {
   const times = node(doc, 'span', 'autopsy-row__times');
   times.append('Opened ', timeEl(doc, v.openedAt));
   if (v.closedAt !== undefined) times.append(' · closed ', timeEl(doc, v.closedAt));
-  item.append(head, state, times, telemetry(doc, 'span', 'autopsy-row__headline', v.headline));
+  const measure = node(doc, 'span', 'autopsy-row__measure');
+  measure.append(node(doc, 'span', 'autopsy-row__window', windowLabel(v)), telemetry(doc, 'span', 'autopsy-row__headline', v.headline));
+  item.append(head, state, times, measure);
   return item;
 }
 
@@ -166,7 +176,8 @@ export function renderAutopsyHero(doc: Document, detail: ViolationDetail, h1: HT
 
   const left = node(doc, 'div', 'autopsy-hero__figure');
   left.append(node(doc, 'span', 'pill', `Autopsy · violation ${v.violationId}`));
-  const figure = headlineFigure(v.reason, check);
+  // The figure reads the same window as the headline.
+  const figure = headlineFigure(v.latestReason ?? v.reason, check);
   if (figure !== undefined) {
     const fig = node(doc, 'p', 'autopsy-figure');
     fig.dataset.figure = '';
@@ -177,9 +188,21 @@ export function renderAutopsyHero(doc: Document, detail: ViolationDetail, h1: HT
   const right = node(doc, 'div', 'autopsy-hero__text');
   right.append(h1);
   right.append(untrustedLabel(doc));
+  const window = node(doc, 'p', 'autopsy-hero__window', windowLabel(v));
+  window.dataset.headlineWindow = v.headlineWindow ?? 'opened';
+  right.append(window);
   right.append(telemetry(doc, 'p', 'autopsy-hero__headline', v.headline));
   const reason = node(doc, 'div', 'autopsy-hero__reason');
-  reason.append(node(doc, 'p', 'autopsy-hero__reason-label', 'Reason'), telemetry(doc, 'p', 'autopsy-hero__reason-text', v.reason));
+  if (v.latestReason !== undefined) {
+    reason.append(
+      node(doc, 'p', 'autopsy-hero__reason-label', 'Reason in the latest window'),
+      telemetry(doc, 'p', 'autopsy-hero__reason-text', v.latestReason),
+      node(doc, 'p', 'autopsy-hero__reason-label', 'Reason when it opened'),
+      telemetry(doc, 'p', 'autopsy-hero__reason-text', v.reason),
+    );
+  } else {
+    reason.append(node(doc, 'p', 'autopsy-hero__reason-label', 'Reason'), telemetry(doc, 'p', 'autopsy-hero__reason-text', v.reason));
+  }
   right.append(reason);
   if (check.requirementText !== undefined) right.append(node(doc, 'p', 'autopsy-hero__requirement mono', check.requirementText));
 

@@ -9,6 +9,7 @@ import {
   filterByTimeWindow,
   toMilliseconds,
   formatDuration,
+  formatInstant,
   isErrorSpan,
 } from '../../src/evaluator/reference.js';
 import type { TimingConstraint } from '../../src/ears/types.js';
@@ -91,6 +92,13 @@ describe('formatDuration', () => {
   });
 });
 
+describe('formatInstant', () => {
+  it('prints ISO 8601 UTC, whole milliseconds, and the plain number outside the Date range', () => {
+    expect(formatInstant(Date.UTC(2026, 10, 28, 21, 4, 0))).toBe('2026-11-28T21:04:00.000Z');
+    expect(formatInstant(1500.75)).toBe('1970-01-01T00:00:01.500Z');
+    expect(formatInstant(8.7e15)).toBe('8700000000000000');
+  });
+});
 describe('matchesBinding', () => {
   it('requires the span name to match', () => {
     expect(matchesBinding(span({ spanName: 'a' }), { spanName: 'a' })).toBe(true);

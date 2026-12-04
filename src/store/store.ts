@@ -194,6 +194,10 @@ export function openHuntStore(path: string): HuntStore {
   const insertViolation = db.prepare(
     'INSERT INTO violations (check_id, opened_at, reason) VALUES (?, ?, ?)',
   );
+  const upsertLatest = db.prepare(
+    `INSERT INTO violation_latest (violation_id, evaluation_time, reason) VALUES (?, ?, ?)
+     ON CONFLICT (violation_id) DO UPDATE SET evaluation_time = excluded.evaluation_time, reason = excluded.reason`,
+  );
   const insertViolationTrace = db.prepare(
     'INSERT OR IGNORE INTO violation_traces (violation_id, trace_id) VALUES (?, ?)',
   );
@@ -351,6 +355,7 @@ export function openHuntStore(path: string): HuntStore {
           }
           case 'extend':
             addEvidence(action.violationId, action.traceIds, action.spanKeys);
+            upsertLatest.run(action.violationId, evaluationTime, action.reason);
             break;
           case 'close':
             closeViolation.run(evaluationTime, action.violationId);

@@ -194,6 +194,36 @@ describe('the Autopsy_Page', () => {
     expect(document.querySelector('[data-problem="not-found"]')).not.toBeNull();
   });
 
+  it('labels the headline window and reads the figure from the latest window of an open Violation (7.5, 7.6)', async () => {
+    const latestReason =
+      '3 of 12 "payment.charge" spans failed (25%) in a 30 s window covering span ends ' +
+      '2026-11-20T23:52:00.000Z to 2026-11-20T23:52:20.000Z, above the 5% ceiling';
+    const { closedAt: _closed, ...openViolation } = DETAIL.violation;
+    routeDetail();
+    routes.set('/site-api/v1/violations/2', () =>
+      json({
+        ...DETAIL,
+        violation: openViolation,
+        headline: '3 of 12 payment.charge calls failed in 30 s',
+        headlineWindow: 'latest',
+        headlineAt: OPENED + 30_000,
+        latestReason,
+      }),
+    );
+    await open('/autopsy/2');
+    expect(text('.autopsy-hero__window')).toBe('Latest window, evaluated 2026-11-20 23:52:05 UTC');
+    expect(text('.autopsy-figure__value')).toBe('25%');
+    expect(text('.autopsy-hero__headline')).toBe('3 of 12 payment.charge calls failed in 30 s');
+    const reasons = Array.from(document.querySelectorAll('.autopsy-hero__reason-text')).map((p) => p.textContent);
+    expect(reasons).toEqual([latestReason, DETAIL.violation.reason]);
+  });
+
+  it('labels the headline of a closed Violation as from when it opened', async () => {
+    routeDetail();
+    await open('/autopsy/2');
+    expect(text('.autopsy-hero__window')).toBe('When it opened');
+  });
+
   it('shows a load error with a link back to the index (7.11)', async () => {
     routes.set('/site-api/v1/violations/2', () => json({ error: { message: 'data unavailable' } }, 503));
     await open('/autopsy/2');

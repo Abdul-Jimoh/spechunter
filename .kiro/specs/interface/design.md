@@ -124,8 +124,8 @@ flowchart TD
 | --- | --- |
 | `GET /site-api/v1/lab` | Lab_Snapshot (component 4), 500 ms cache |
 | `GET /site-api/v1/requirements` | Load_Summary unobservable/unbound/error lists |
-| `GET /site-api/v1/violations` | reuse `violationsEndpoint` logic, `status`/`limit` 1–50 default 20/`cursor` |
-| `GET /site-api/v1/violations/<id>` | `violationDetail` view |
+| `GET /site-api/v1/violations` | reuse `violationsEndpoint` logic, `status`/`limit` 1–50 default 20/`cursor`; each item adds `headline`, `headlineWindow` (`latest` or `opened`), `headlineAt` and, for `latest`, `latestReason` (`headlineFields` in `src/site/lab.ts`) |
+| `GET /site-api/v1/violations/<id>` | `violationDetail` view, with the same headline fields beside it |
 | `GET /site-api/v1/violations/<id>/traces/<traceId>` | `traceSpansPage`, but 404 unless `traceId` ∈ that violation's evidence trace ids (3.8) |
 | `GET /site-api/v1/violations/<id>/bugfix.md` | `renderBugfixSpec` (component 6) |
 | `GET /site-api/v1/violations/<id>/bugfix.zip` | Spec_Archive (component 6) |
@@ -241,7 +241,8 @@ interface LabSnapshot {
   spanIndicator: { receiving: boolean; lastSpanAt?: number };
   publicDemo: boolean;
 }
-interface LabCheck { ...describedFields; status: 'alive'|'violated'|'waiting'; series: (number|null)[]; threshold: ThresholdView; headline?: string }
+interface LabCheck { ...describedFields; status: 'alive'|'violated'|'waiting'; series: (number|null)[]; threshold: ThresholdView; headline?: string;
+  headlineWindow?: 'latest'|'opened'; headlineAt?: number; windowFailedPercent?: number }   // 4.22: one window for the headline and the latest value
 interface SiteEventView { kind: EventKind; at: number; faultName?: FaultName; violationId?: number; criterion?: string }
 interface FaultView { name: FaultName; enabled: boolean; msUntilAutoOff?: number; spec: string; criterion: string }
 interface SiteConfig { publicDemo: boolean; githubUrl?: string; videoUrl?: string }

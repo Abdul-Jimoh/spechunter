@@ -17,9 +17,12 @@ const DURATION = String.raw`(${NUM}) (ms|s)`;
 // after each name has no quote in it. The regexes mirror the reason formats of
 // src/evaluator/reference.ts; test/bugfix/reason.test.ts pins them to evaluate() output.
 const LATENCY = new RegExp(String.raw`^(\d+) ".*" span\(s\) exceeded ${DURATION}; slowest took ${DURATION}$`, 's');
+// formatInstant's forms: ISO 8601 UTC, or the plain number outside Date's range. Reasons stored before the ISO
+// form print span ends as Unix ms, which the number form also reads.
+const INSTANT = String.raw`(?:[+-]?\d{4,6}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z|${NUM})`;
 const ERROR_RATE = new RegExp(
   String.raw`^(\d+) of (\d+) ".*" spans failed \((${NUM})%\) in a ${DURATION} window ` +
-    String.raw`covering span ends ${NUM} to ${NUM}, above the ${NUM}% ceiling$`,
+    String.raw`covering span ends ${INSTANT} to ${INSTANT}, above the ${NUM}% ceiling$`,
   's',
 );
 const SEQUENCE = new RegExp(

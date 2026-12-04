@@ -19,7 +19,8 @@ There is no separate streaming evaluator: the Reference_Evaluator defines check 
 - **Ingest_Token**: An optional shared secret read from the environment variable `SPECHUNTER_INGEST_TOKEN`
 - **Hunt_Store**: The SQLite persistence layer for spans, check definitions, Check_Results and Violations
 - **Check_Result**: One stored record of one evaluation of one check: check id, Evaluation_Time and status pass or violation
-- **Violation**: A stored record for one check holding the opening Evaluation_Time, the Reference_Evaluator's reason, the Evidence_Trace_IDs, the evidence Span_Keys and, once the check passes again, the closing Evaluation_Time
+- **Violation**: A stored record for one check holding the opening Evaluation_Time, the Reference_Evaluator's reason at opening, the Latest_Window once the check fails again, the Evidence_Trace_IDs, the evidence Span_Keys and, once the check passes again, the closing Evaluation_Time
+- **Latest_Window**: The Evaluation_Time and the Reference_Evaluator's reason of the latest violation result of a check after the one that opened its Open_Violation
 - **Open_Violation**: A Violation with no closing Evaluation_Time
 - **Evidence_Trace_IDs**: The distinct traceIds of the violating spans in a Reference_Evaluator violation result
 - **Retention_Period**: How long the Hunt_Store keeps spans and Check_Results; 24 hours (86400000 ms) unless configured with the environment variable `SPECHUNTER_RETENTION_MS`
@@ -174,7 +175,7 @@ Note on criterion 14: this criterion was added by the fix "Hunt runner: ignore s
 #### Acceptance Criteria
 
 1. WHEN the Reference_Evaluator returns a violation for a check with no Open_Violation, THE Hunt_Runner SHALL open a new Violation with the Evaluation_Time, the reason, the Evidence_Trace_IDs and the evidence Span_Keys
-2. WHEN the Reference_Evaluator returns a violation for a check with an Open_Violation, THE Hunt_Runner SHALL add the result's Evidence_Trace_IDs and evidence Span_Keys that the Open_Violation lacks to the Open_Violation and open no new Violation
+2. WHEN the Reference_Evaluator returns a violation for a check with an Open_Violation, THE Hunt_Runner SHALL add the result's Evidence_Trace_IDs and evidence Span_Keys that the Open_Violation lacks to the Open_Violation, record the Evaluation_Time and the result's reason as the Open_Violation's Latest_Window, keep the reason the Open_Violation opened with, and open no new Violation
 3. WHEN the Reference_Evaluator returns pass for a check with an Open_Violation, THE Hunt_Runner SHALL set the Open_Violation's closing Evaluation_Time to the Evaluation_Time
 4. WHEN the Hunt_Runner opens a Violation, THE Hunt_Store SHALL keep the spans cited by the Violation's evidence Span_Keys while the Violation is a Kept_Violation
 5. FOR ALL sequences of evaluation statuses for one check, the number of Violations opened SHALL equal the number of changes from pass or no prior result to violation (one violation per incident property)

@@ -7,7 +7,7 @@ import type { RenderedBugfixSpec } from '../bugfix/writer.js';
 import { encodeCursor } from '../api/cursor.js';
 import { fitPage, utf8Length } from '../api/paging.js';
 import { ParamError, parseLimit, parseQuery, parseStatus, parseTraceId, parseViolationId } from '../api/query.js';
-import type { SpanView, TelemetryString, ViolationItem } from '../api/types.js';
+import type { SpanView, ViolationItem } from '../api/types.js';
 import { describeCheck, heldIndex, spanView, violationDetail, violationItem, type ViewContext } from '../api/views.js';
 import type { Requirement } from '../ears/types.js';
 import { prettyPrint } from '../ears/pretty-printer.js';
@@ -16,7 +16,7 @@ import { ALWAYS_ALLOWED, allowedAttributesOf } from '../evidence/guard.js';
 import { evidenceJson, evidenceString, type EvidenceValue } from '../evidence/literal.js';
 import type { Logger } from '../logger.js';
 import { displaySpecPath, specNameOf } from '../spec-name.js';
-import { measurementHeadline, type LabDeps, type LabSnapshot } from './lab.js';
+import { headlineFields, type LabDeps, type LabSnapshot } from './lab.js';
 import { SITE_API_PREFIX } from './listener.js';
 import { zipArchive } from './archive.js';
 import { faultRequestFromHttp, isFaultsPath, type FaultProxy } from './faults.js';
@@ -168,11 +168,7 @@ function requirementsBody(deps: SiteViewsDeps): string {
   });
 }
 
-type SiteViolationItem = ViolationItem & { headline: TelemetryString };
-
-function headlineOf(reason: string, checkId: string, ctx: ViewContext): TelemetryString {
-  return measurementHeadline(reason, describeCheck(checkId, ctx)?.check);
-}
+type SiteViolationItem = ViolationItem & ReturnType<typeof headlineFields>;
 
 function violationsEndpoint(search: URLSearchParams, deps: SiteViewsDeps, cap: number): Handler | ParamError {
   const q = parseQuery(search, ['status', 'limit', 'cursor'] as const);
@@ -197,7 +193,7 @@ function violationsEndpoint(search: URLSearchParams, deps: SiteViewsDeps, cap: n
     });
     const candidates = rows.map((row): SiteViolationItem => {
       const described = describeCheck(row.checkId, ctx);
-      return { ...violationItem(row, ctx, described), headline: measurementHeadline(row.reason, described?.check) };
+      return { ...violationItem(row, ctx, described), ...headlineFields(row, described?.check) };
     });
     return fitPage<SiteViolationItem>({
       candidates,
@@ -224,7 +220,7 @@ function violationEndpoint(segment: string, search: URLSearchParams, deps: SiteV
     const row = deps.reader.violation(id);
     if (row === undefined) throw new NotFound(`violation ${id} not found`);
     const ctx = viewContext(deps);
-    return evidenceJson({ ...violationDetail(row, ctx), headline: headlineOf(row.reason, row.checkId, ctx) });
+    return evidenceJson({ ...violationDetail(row, ctx), ...headlineFields(row, describeCheck(row.checkId, ctx)?.check) });
   });
 }
 

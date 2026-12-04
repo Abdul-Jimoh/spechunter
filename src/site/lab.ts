@@ -5,7 +5,7 @@ import type { CompileResult, CompiledCheck } from '../checks/types.js';
 import { formatDuration } from '../evaluator/reference.js';
 import { capValue } from '../evidence/guard.js';
 import { displaySpecPath, specNameOf } from '../spec-name.js';
-import type { EventRow, HuntReader, TimeToOpenSample } from '../store/reader.js';
+import type { EventRow, HuntReader, TimeToOpenSample, ViolationRow } from '../store/reader.js';
 import type { HuntStore } from '../store/store.js';
 import { FAULT_HOLD_MS } from './faults.js';
 import { measurementSeries, type MeasurementSeries } from './series.js';
@@ -88,6 +88,14 @@ export type LabCheck = {
   openViolationId?: number;
   openedAt?: number;
   headline?: TelemetryString;
+  /** The window the headline describes and its Evaluation_Time, beside `headline`. */
+  headlineWindow?: HeadlineWindow;
+  headlineAt?: number;
+  /**
+   * For an error-rate check with an Open_Violation, the failure percentage of the headline's window, so the card's
+   * latest figure and its headline come from the same window (interface 4.22).
+   */
+  windowFailedPercent?: number;
   series: MeasurementSeries;
   /** The fault the Fault_Map says breaks this check. */
   fault?: { name: string; switchLabel: string };
@@ -186,6 +194,39 @@ export function measurementHeadline(reason: string, check: CompiledCheck | undef
       break;
   }
   return capValue(reason);
+}
+
+/**
+ * Which window a Measurement_Headline describes: `latest` is the Latest_Window of an Open_Violation that failed
+ * again after opening, `opened` the window of the opening evaluation. `at` is that window's Evaluation_Time.
+ */
+export type HeadlineWindow = 'latest' | 'opened';
+
+export type HeadlineSource = { reason: string; window: HeadlineWindow; at: number };
+
+/** The reason a Violation's Measurement_Headline reads: the Latest_Window while it is open, else the opening one. */
+export function headlineSource(row: Pick<ViolationRow, 'reason' | 'openedAt' | 'closedAt' | 'latestReason' | 'latestAt'>): HeadlineSource {
+  if (row.closedAt === undefined && row.latestReason !== undefined && row.latestAt !== undefined) {
+    return { reason: row.latestReason, window: 'latest', at: row.latestAt };
+  }
+  return { reason: row.reason, window: 'opened', at: row.openedAt };
+}
+
+/**
+ * The Site_Views fields beside a Violation's Measurement_Headline: the window it describes, that window's time and,
+ * for the Latest_Window, its reason as a Telemetry_Value.
+ */
+export function headlineFields(
+  row: Pick<ViolationRow, 'reason' | 'openedAt' | 'closedAt' | 'latestReason' | 'latestAt'>,
+  check: CompiledCheck | undefined,
+): { headline: TelemetryString; headlineWindow: HeadlineWindow; headlineAt: number; latestReason?: TelemetryString } {
+  const source = headlineSource(row);
+  return {
+    headline: measurementHeadline(source.reason, check),
+    headlineWindow: source.window,
+    headlineAt: source.at,
+    ...(source.window === 'latest' && { latestReason: capValue(source.reason) }),
+  };
 }
 
 /**
@@ -289,6 +330,21 @@ function sampleMemo(reader: HuntReader, settleMs: number): Samples {
   };
 }
 
+function openFields(
+  open: ViolationRow,
+  check: CompiledCheck,
+): Pick<LabCheck, 'openedAt' | 'headline' | 'headlineWindow' | 'headlineAt' | 'windowFailedPercent'> {
+  const source = headlineSource(open);
+  const parsed = check.type === 'error-rate' ? parseReason(source.reason, 'error-rate') : undefined;
+  return {
+    openedAt: open.openedAt,
+    headline: measurementHeadline(source.reason, check),
+    headlineWindow: source.window,
+    headlineAt: source.at,
+    ...(parsed?.shape === 'error-rate' && { windowFailedPercent: parsed.percentage }),
+  };
+}
+
 function labCheck(check: CompiledCheck, deps: LabDeps, now: number, samples: Samples): LabCheck {
   const { filePath, criterionNumber, lineNumber, requirementText } = check.metadata;
   const specName = filePath === undefined ? undefined : specNameOf(filePath);
@@ -320,7 +376,7 @@ function labCheck(check: CompiledCheck, deps: LabDeps, now: number, samples: Sam
     status,
     state,
     ...(openId !== undefined && { openViolationId: openId }),
-    ...(open !== undefined && { openedAt: open.openedAt, headline: measurementHeadline(open.reason, check) }),
+    ...(open !== undefined && openFields(open, check)),
     series: measurementSeries(check, deps.store, now, deps.huntStartMs),
     ...(faultView !== undefined && { fault: faultView }),
     faultOn,

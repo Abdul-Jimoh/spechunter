@@ -90,7 +90,8 @@ export function evaluateErrorRate(check: ErrorRateCheck, traces: TraceSpan[]): E
           reason:
             `${errorCount} of ${total} "${check.spanBinding.spanName}" spans failed ` +
             `(${formatPercentage(percentage)}%) in a ${formatDuration(windowMs)} window ` +
-            `covering span ends ${ends[i]} to ${ends[j]}, above the ${check.thresholdPercentage}% ceiling`,
+            `covering span ends ${formatInstant(ends[i])} to ${formatInstant(ends[j])}, ` +
+            `above the ${check.thresholdPercentage}% ceiling`,
           timestamp: ends[j],
         },
       };
@@ -191,6 +192,15 @@ export function formatDuration(ms: number): string {
   if (Math.abs(ms) < 1000) return `${ms} ms`;
   // Round to whole milliseconds so values like 1234.5678 / 1000 don't print float noise.
   return `${Number((ms / 1000).toFixed(3))} s`;
+}
+
+/**
+ * A Unix-ms time as ISO 8601 UTC, such as 2026-11-28T21:04:00.000Z. Date keeps whole milliseconds, so a fractional
+ * time loses its sub-millisecond part; a time outside Date's range prints as the plain number.
+ */
+export function formatInstant(ms: number): string {
+  const date = new Date(ms);
+  return Number.isNaN(date.getTime()) ? String(ms) : date.toISOString();
 }
 
 /**

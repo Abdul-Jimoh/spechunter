@@ -48,7 +48,8 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting beyond t
 - **Chart_Window**: The time span of a Measurement_Series: the last 600000 ms (10 minutes)
 - **Chart_Bucket**: The length of one point of a Measurement_Series: 10000 ms
 - **Measurement_Series**: For one Held_Check, one value per Chart_Bucket over the Chart_Window, computed from the stored spans with the span matching, error condition and windows that `src/evaluator/reference.ts` applies: for a latency check, the longest duration of a bound span that ended in the bucket; for an error-rate check, the failure percentage of the check's time window ending at the bucket's end, or no value when the window holds fewer spans than the check's minimum request count; for a sequence check, the number of trigger spans that ended in the bucket and had no response span within the check's time window, or no value while that window has not passed
-- **Measurement_Headline**: A one-line statement of an Open_Violation's measurement, built from `parseReason` in `src/bugfix/reason.ts`, such as "20 of 20 payment.charge calls failed in 30 s"; when `parseReason` returns `unknown`, the Measurement_Headline is the Violation's reason shown as a Telemetry_Value
+- **Measurement_Headline**: A one-line statement of a Violation's measurement in its Headline_Window, built from `parseReason` in `src/bugfix/reason.ts` over the Headline_Window's reason, such as "20 of 20 payment.charge calls failed in 30 s"; when `parseReason` returns `unknown`, the Measurement_Headline is that reason shown as a Telemetry_Value
+- **Headline_Window**: The window a Measurement_Headline describes: the Latest_Window of the telemetry-hunt spec while the Violation is open and has one, otherwise the window of the evaluation that opened the Violation
 - **Check_Title**: The heading of a check card whose Held_Check has no Fault_Map entry, built from the Held_Check's shape, bound span name and threshold, never written by hand
 - **Span_Indicator**: The Lab's statement of whether the OTLP_Receiver stored a span in the last 30000 ms, built from the time of the last stored span kept by the Hunt_Server process
 - **Site_Event**: A row of the new Hunt_Store table `site_events`: an event kind, an Evaluation_Time or wall-clock time, and fields from the event's source
@@ -179,6 +180,7 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting beyond t
 19. WHERE Public_Demo is off, THE Lab SHALL show on the card of each Held_Check that has a Fault_Map entry the sentence "The fault switches are off on this server." and a link to For judges
 20. THE Lab SHALL show on each card a badge naming the Check_State as "Healthy", "Breaking…", "Broken", "Recovering" or "Waiting", with the seconds since the fault went on added to the Breaking badge
 21. WHEN a Held_Check is in the Breaking, Recovering or Waiting Check_State, THE Lab SHALL show beside its badge a note: for Breaking, the median Time_To_Open of its fault when one exists; for Recovering, what closes the Open_Violation; for Waiting, that there is no data yet
+22. WHEN a Violated_Check is an error-rate check and `parseReason` returns a measurement for the reason of its Open_Violation's Headline_Window, THE Lab SHALL show on its card, as the latest value beside the check's threshold, the failure percentage of that window, so the latest value and the Measurement_Headline describe the same window
 
 ### Requirement 5: Compute the Measurement Series
 
@@ -215,11 +217,11 @@ Out of scope: user accounts and sign-in; the GitHub connection; hosting beyond t
 #### Acceptance Criteria
 
 1. THE Site navigation link "Autopsies" SHALL open the Autopsy_Index
-2. THE Autopsy_Index SHALL list Violations newest first with the Violation_Id, Spec_Name, Criterion_Number, open or closed state, opening time, closing time when set and Measurement_Headline, each linking to its Autopsy_Page
+2. THE Autopsy_Index SHALL list Violations newest first with the Violation_Id, Spec_Name, Criterion_Number, open or closed state, opening time, closing time when set and Measurement_Headline with the label of its Headline_Window, each linking to its Autopsy_Page
 3. THE Autopsy_Index SHALL load further Violations through `nextCursor` when the user asks for more
 4. WHEN the Hunt_Store holds no Violation, THE Autopsy_Index SHALL state that no requirement has been violated yet and, WHERE Public_Demo is on, link to the For judges tour
-5. WHEN the Autopsy_Page opens, THE Autopsy_Page SHALL show the Violation_Id, the Spec_Name, the Criterion_Number, the verbatim requirement text, the Spec_Path, the open or closed state with opening and closing times, the Measurement_Headline and the Violation's reason
-6. WHEN `parseReason` returns a measurement for the Violation, THE Autopsy_Page SHALL show the measurement as its headline figure beside the check's threshold: the failure percentage for an error-rate check, the slowest duration for a latency check, and the number of unanswered triggers for a sequence check
+5. WHEN the Autopsy_Page opens, THE Autopsy_Page SHALL show the Violation_Id, the Spec_Name, the Criterion_Number, the verbatim requirement text, the Spec_Path, the open or closed state with opening and closing times, the Measurement_Headline with a label naming its Headline_Window ("Latest window" with the window's Evaluation_Time, or "When it opened"), the reason of a Latest_Window when the Headline_Window is one, and the reason the Violation opened with
+6. WHEN `parseReason` returns a measurement for the reason of the Violation's Headline_Window, THE Autopsy_Page SHALL show the measurement as its headline figure beside the check's threshold: the failure percentage for an error-rate check, the slowest duration for a latency check, and the number of unanswered triggers for a sequence check
 7. THE Autopsy_Page SHALL list the Violation's evidence trace ids with each trace's evidence span names and statuses, and state how many of the total are shown
 8. WHEN a Violation has Span_Keys whose spans the Hunt_Store no longer holds, THE Autopsy_Page SHALL list those Span_Keys as missing
 9. THE Autopsy_Page SHALL show the Suspected_Area from the Area_Search: the Search_Terms and, WHERE a Repo_Dir is set, each matching file path with its line numbers and the Search_Term each line matched

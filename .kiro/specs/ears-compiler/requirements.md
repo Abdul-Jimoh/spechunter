@@ -159,6 +159,7 @@ This component enables SpecHunter to bridge the gap between aerospace-grade requ
 9. WHEN evaluating a sequence check, THE Reference_Evaluator SHALL count each response span as the answer to at most one trigger span
 10. WHEN evaluating a sequence check, THE Reference_Evaluator SHALL take trigger spans in ascending endTime order, breaking endTime ties by input order, and pair each trigger span with the earliest-starting unpaired Related_Response whose startTime lies in the inclusive range [trigger endTime, trigger endTime + time window], breaking startTime ties by input order
 11. WHEN two "order placed" trigger spans with the same correlation value are followed by one "confirmation email" response span with that correlation value starting within the time window of both triggers, THE Reference_Evaluator SHALL return a violation whose evidence is the later-ending "order placed" span alone
+12. WHEN evaluating an error-rate check finds a violation, THE Reference_Evaluator SHALL write the first and last span end of the violating window into the reason as ISO 8601 UTC times, or as Unix milliseconds for a time outside the range of an ISO 8601 date
 
 ### Requirement 8: Validate Compiled Checks with Property-Based Tests
 

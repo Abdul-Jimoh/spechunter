@@ -341,6 +341,10 @@ describe('The Lab page', () => {
     expect(broken.querySelector('.check-card__headline')?.textContent).toBe('20 of 20 payment.charge calls failed in 30 s');
     expect(broken.querySelector('.check-card__headline')?.classList.contains('telemetry')).toBe(true);
     expect(stateBadge(brokenCheck({ caughtAfterMs: null }), NOW).note).toBe('open for 4 min');
+    // The latest figure comes from the headline's window, not the newest series bucket (4.22).
+    const latest = renderCheckCard(document, brokenCheck({ headline: '4 of 10 payment.charge calls failed in 30 s', windowFailedPercent: 40 }), NOW);
+    expect(latest.querySelector('.check-card__latest')?.textContent).toBe('Latest 40% failed · ceiling 5%');
+    expect(broken.querySelector('.check-card__latest')?.textContent).toBe('Latest 100% failed · ceiling 5%');
 
     const recovering = renderCheckCard(document, brokenCheck({ state: 'recovering', faultOn: false, faultOnSince: null }), NOW);
     expect([badge(recovering), note(recovering)]).toEqual(['Recovering', 'closes after a clean 30 s window']);

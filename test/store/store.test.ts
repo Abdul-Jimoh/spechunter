@@ -137,6 +137,7 @@ describe('HuntStore in memory', () => {
     store.applyEvaluation(latencyCheck.id, 2000, 'violation', {
       kind: 'extend',
       violationId: open!.id,
+      reason: 'span took 3100 ms',
       traceIds: [T1, T3],
       spanKeys: [
         { traceId: T1, spanId: S1 },
@@ -152,6 +153,12 @@ describe('HuntStore in memory', () => {
     ]);
     expect(extended.reason).toBe('span took 2500 ms');
     expect(extended.openedAt).toBe(1000);
+    // The opening reason stays; the Latest_Window is read beside it.
+    expect(store.reader.violation(open!.id)).toMatchObject({
+      reason: 'span took 2500 ms',
+      latestReason: 'span took 3100 ms',
+      latestAt: 2000,
+    });
 
     store.applyEvaluation(latencyCheck.id, 3000, 'pass', { kind: 'close', violationId: open!.id });
     expect(store.openViolation(latencyCheck.id)).toBeUndefined();

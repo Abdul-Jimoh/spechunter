@@ -113,6 +113,20 @@
   color: var(--muted);
 }
 
+.autopsy-row__measure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.autopsy-row__window,
+.autopsy-hero__window {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--muted);
+}
+.autopsy-hero__window {
+  margin: 0;
+}
 .autopsy-row__headline {
   font-size: 15px;
 }
@@ -659,7 +673,7 @@
   }
 
   .autopsy-row__times,
-  .autopsy-row__headline {
+  .autopsy-row__measure {
     grid-column: 1 / -1;
   }
 }

@@ -504,6 +504,39 @@ describe('GET /site-api/v1/violations/<id>', () => {
     expect(JSON.stringify(d)).not.toContain('4111111111111111');
   });
 
+  it('reads the headline of an open Violation from its Latest_Window and of a closed one from its opening (7.5, 4.22)', () => {
+    const before = body(get('/site-api/v1/violations/2'));
+    expect(before).toMatchObject({ headlineWindow: 'opened', headlineAt: BASE + 3000 });
+    expect(before).not.toHaveProperty('latestReason');
+
+    const latest =
+      '2 of 10 "payment.charge" spans failed (20%) in a 30 s window covering span ends ' +
+      '2026-11-28T21:04:00.000Z to 2026-11-28T21:04:20.000Z, above the 5% ceiling';
+    seeded.store.applyEvaluation('err', BASE + 4000, 'violation', {
+      kind: 'extend',
+      violationId: 2,
+      reason: latest,
+      traceIds: [],
+      spanKeys: [],
+    });
+    const d = body(get('/site-api/v1/violations/2'));
+    expect(d).toMatchObject({
+      headline: '2 of 10 payment.charge calls failed in 30 s',
+      headlineWindow: 'latest',
+      headlineAt: BASE + 4000,
+      latestReason: latest,
+    });
+    // The opening reason is kept as it was.
+    expect(d.violation.reason).toBe(ERR_REASON);
+    const items = body(get('/site-api/v1/violations')).items;
+    expect(items[0]).toMatchObject({ violationId: 2, headlineWindow: 'latest', headline: '2 of 10 payment.charge calls failed in 30 s' });
+    expect(items[1]).toMatchObject({ violationId: 1, headlineWindow: 'opened', headlineAt: BASE + 500 });
+
+    // The Lab card's headline and its latest figure come from the same window.
+    const card = buildLabSnapshot(labDeps(), NOW).checks.find((c) => c.checkId === 'err')!;
+    expect(card).toMatchObject({ headline: '2 of 10 payment.charge calls failed in 30 s', headlineWindow: 'latest', windowFailedPercent: 20 });
+  });
+
   it('answers 404 for a Violation not in the store (3.7)', () => {
     const r = get('/site-api/v1/violations/999');
     expect(r.status).toBe(404);

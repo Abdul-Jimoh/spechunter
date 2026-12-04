@@ -129,7 +129,7 @@ const errorRateReport = report(
   errorRateCheck,
   {
     closedAt: T0 + 60000,
-    reason: `13 of 25 "payment.charge" spans failed (52%) in a 30 s window covering span ends ${T0 - 29959} to ${T0 - 5959}, above the 5% ceiling`,
+    reason: `13 of 25 "payment.charge" spans failed (52%) in a 30 s window covering span ends ${new Date(T0 - 29959).toISOString()} to ${new Date(T0 - 5959).toISOString()}, above the 5% ceiling`,
   },
   {
     evidenceSpans: errorRateSpans,

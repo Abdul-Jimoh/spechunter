@@ -4,7 +4,8 @@ import type { EvaluationResult } from './types.js';
 export type ViolationAction =
   | { kind: 'none' }
   | { kind: 'open'; reason: string; traceIds: string[]; spanKeys: SpanKey[] }
-  | { kind: 'extend'; violationId: number; traceIds: string[]; spanKeys: SpanKey[] }
+  /** `reason` is this evaluation's, the Violation's latest window; the opening reason is kept as it was. */
+  | { kind: 'extend'; violationId: number; reason: string; traceIds: string[]; spanKeys: SpanKey[] }
   | { kind: 'close'; violationId: number };
 
 export interface OpenViolationView {
@@ -47,12 +48,14 @@ export function nextViolationAction(
     return open === undefined ? { kind: 'none' } : { kind: 'close', violationId: open.id };
   }
   const { traceIds, spanKeys } = evidenceOf(result);
+  const reason = result.evidence?.reason ?? 'violation';
   if (open === undefined) {
-    return { kind: 'open', reason: result.evidence?.reason ?? 'violation', traceIds, spanKeys };
+    return { kind: 'open', reason, traceIds, spanKeys };
   }
   return {
     kind: 'extend',
     violationId: open.id,
+    reason,
     traceIds: traceIds.filter((id) => !open.evidenceTraceIds.has(id)),
     spanKeys: spanKeys.filter((key) => !open.evidenceSpanKeys.has(spanKeyString(key))),
   };
