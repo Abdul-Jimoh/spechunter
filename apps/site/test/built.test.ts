@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { JSDOM } from 'jsdom';
@@ -7,8 +7,10 @@ import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pageEntry } from '../../../src/site/static.js';
 import { writeDocs } from '../build/docs.js';
+import { collectFacts, nodeReader, REPO_ROOT } from '../build/facts.js';
 import { siteViteConfig } from '../build/vite.js';
 
+let workDir: string;
 let outDir: string;
 
 function allFiles(dir: string): string[] {
@@ -27,14 +29,19 @@ function assertLocal(ref: string, from: string): void {
   expect(existsSync(file), `${from}: ${ref} is not in the build output`).toBe(true);
 }
 
+// The test writes its own Site_Facts rather than reading dist/site-facts.json, so it needs no `npm run build:site`
+// first; `global-setup.ts` compiles the dist/mcp/tools.js the facts read when it is missing.
 beforeAll(async () => {
-  outDir = mkdtempSync(join(tmpdir(), 'site-build-'));
-  await build({ ...siteViteConfig(outDir), logLevel: 'silent' });
+  workDir = mkdtempSync(join(tmpdir(), 'site-build-'));
+  outDir = join(workDir, 'site-assets');
+  const factsPath = join(workDir, 'site-facts.json');
+  writeFileSync(factsPath, JSON.stringify(await collectFacts(nodeReader(REPO_ROOT))));
+  await build({ ...siteViteConfig(outDir, undefined, factsPath), logLevel: 'silent' });
   writeDocs(outDir);
 }, 60000);
 
 afterAll(() => {
-  rmSync(outDir, { recursive: true, force: true });
+  rmSync(workDir, { recursive: true, force: true });
 });
 
 describe('built Site_Assets', () => {

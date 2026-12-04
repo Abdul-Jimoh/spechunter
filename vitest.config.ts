@@ -24,6 +24,7 @@ export default defineConfig({
           name: 'site',
           environment: 'jsdom',
           include: ['apps/site/test/**/*.test.ts'],
+          globalSetup: ['apps/site/test/global-setup.ts'],
           exclude,
         },
       },

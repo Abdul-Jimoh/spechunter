@@ -1,6 +1,5 @@
 // @vitest-environment node
-import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join, relative, sep } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CHECK_SHAPES } from '../../../src/checks/shapes.js';
@@ -9,7 +8,6 @@ import {
   checkListPath,
   collectFacts,
   frontMatterInclusion,
-  MCP_SERVER_MODULE,
   nodeReader,
   REPO_ROOT,
   type FactsReader,
@@ -45,10 +43,8 @@ const tokenEnvReads: string[] = [];
 let envEnumerated = false;
 let facts: SiteFacts;
 
+// `global-setup.ts` compiles dist/mcp/tools.js first when it is missing.
 beforeAll(async () => {
-  if (!existsSync(join(REPO_ROOT, MCP_SERVER_MODULE))) {
-    execFileSync(process.execPath, [join(REPO_ROOT, 'node_modules/typescript/bin/tsc')], { cwd: REPO_ROOT });
-  }
   const real = nodeReader(REPO_ROOT);
   const recording: FactsReader = {
     readText: (path) => (reads.push(rel(path)), real.readText(path)),
