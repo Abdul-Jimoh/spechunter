@@ -15,7 +15,7 @@ kill_timeout = 25
 [env]
   # The links the Site shows; they must be https. Remove a line to hide its link.
   SPECHUNTER_SITE_GITHUB_URL = "https://github.com/Abdul-Jimoh/spechunter"
-  SPECHUNTER_SITE_VIDEO_URL = "https://youtu.be/3uFXnbnwrAQ"
+  SPECHUNTER_SITE_VIDEO_URL = "https://youtu.be/TE0By-rpvM0"
 
 [http_service]
   internal_port = 4318

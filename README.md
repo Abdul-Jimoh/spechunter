@@ -15,7 +15,7 @@ export SHOP_ADMIN_TOKEN="$(openssl rand -hex 32)" SPECHUNTER_API_TOKEN="$(openss
 SPECHUNTER_PUBLIC_DEMO=1 npm run demo     # then open http://127.0.0.1:4318/
 ```
 
-Demo video (2:41): <https://youtu.be/3uFXnbnwrAQ>
+Demo video (2:41): <https://youtu.be/TE0By-rpvM0>
 
 ![SpecHunter home page](docs/images/home.png)
 
@@ -240,7 +240,7 @@ JSON with `publicDemo` set to `true`, `/lab` answers `200`, and the Hunt API lis
 
 The Site's GitHub and video links are already set as plain environment variables in the `[env]` block of
 `fly.toml`: `SPECHUNTER_SITE_GITHUB_URL` (https://github.com/Abdul-Jimoh/spechunter) and `SPECHUNTER_SITE_VIDEO_URL`
-(https://youtu.be/3uFXnbnwrAQ). They are public URLs, not Fly secrets. To change or hide a link, edit or remove its
+(https://youtu.be/TE0By-rpvM0). They are public URLs, not Fly secrets. To change or hide a link, edit or remove its
 line and run `fly deploy` again; each must be an https URL.
 
 ### Secrets
